@@ -43,6 +43,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   protected isDead = false;
   protected facing: 1 | -1 = -1;
   protected waveOwned = false;
+  protected clampToCamera = true;
 
   constructor(
     scene: Phaser.Scene,
@@ -145,6 +146,17 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
 
     this.updateAI(time, delta, player, cameraScrollX);
+
+    // Anti-softlock clamp: keep wave-owned non-boss enemies inside the locked viewport
+    if (this.waveOwned && this.clampToCamera && this.active && !this.isDead) {
+      const minX = cameraScrollX + 14;
+      const maxX = cameraScrollX + GAME_CONFIG.WIDTH - 14;
+      if (this.x < minX) {
+        this.x = minX;
+      } else if (this.x > maxX) {
+        this.x = maxX;
+      }
+    }
   }
 
   protected onActivated(_time: number): void {

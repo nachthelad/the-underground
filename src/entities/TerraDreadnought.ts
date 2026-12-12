@@ -33,14 +33,16 @@ export interface BossCallbacks extends EnemyCallbacks {
 type BossState =
   | 'entering'
   | 'idle'
+  | 'cannon_charge'
   | 'cannon'
+  | 'mortar_charge'
   | 'mortar'
   | 'beam_charge'
   | 'beam_fire';
 
 export class TerraDreadnought extends Enemy {
   private readonly bossCallbacks: BossCallbacks;
-  private readonly beamGraphics: Phaser.GameObjects.Graphics;
+  private readonly fxGraphics: Phaser.GameObjects.Graphics;
 
   private aiState: BossState = 'entering';
   private enraged = false;
@@ -65,19 +67,22 @@ export class TerraDreadnought extends Enemy {
     );
 
     this.bossCallbacks = callbacks;
+    this.clampToCamera = false;
     this.setOrigin(0.5, 1);
 
+    // Covers full hull, upper armor deck, and front drill so shots from both
+    // lower floor and upper scaffolding always register cleanly
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
     body.setImmovable(true);
-    body.setSize(108, 100, false);
-    body.setOffset(20, 16);
+    body.setSize(118, 114, false);
+    body.setOffset(10, 2);
 
     this.facing = -1;
-    this.beamGraphics = scene.add.graphics().setDepth(DEPTHS.FX + 1);
+    this.fxGraphics = scene.add.graphics().setDepth(DEPTHS.FX + 1);
     this.once(Phaser.GameObjects.Events.DESTROY, () => {
-      if (this.beamGraphics.scene) {
-        this.beamGraphics.destroy();
+      if (this.fxGraphics.scene) {
+        this.fxGraphics.destroy();
       }
     });
   }
@@ -86,14 +91,20 @@ export class TerraDreadnought extends Enemy {
     return this.enraged;
   }
 
+  public clearTelegraphFx(): void {
+    if (this.fxGraphics.scene) {
+      this.fxGraphics.clear();
+    }
+  }
+
   public override takeDamage(amount: number, source: DamageSource): HitResult {
-    // Ignore hits while still mostly offscreen during initial entry roll-in
-    if (this.x > GAME_CONFIG.WORLD_WIDTH - 10) {
+    // Allow hits as soon as the front hull enters the visible arena
+    if (this.aiState === 'entering' && this.x > GAME_CONFIG.WORLD_WIDTH + 20) {
       return 'ignored';
     }
 
     const result = super.takeDamage(amount, source);
-    if (result === 'damaged' || result === 'killed') {
+    if (result === 'damaged') {
       if (!this.enraged && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
         this.enraged = true;
         this.setTexture(TEXTURE_KEYS.BOSS_HULL_DAMAGED);
@@ -120,7 +131,7 @@ export class TerraDreadnought extends Enemy {
     cameraScrollX: number
   ): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
-    this.beamGraphics.clear();
+    this.fxGraphics.clear();
 
     if (player.getIsDead()) {
       return;
@@ -141,7 +152,7 @@ export class TerraDreadnought extends Enemy {
       if (this.x <= cfg.HOME_X) {
         this.x = cfg.HOME_X;
         this.aiState = 'idle';
-        this.nextActionAt = time + 950;
+        this.nextActionAt = time + 900;
       }
       return;
     }
@@ -161,7 +172,25 @@ export class TerraDreadnought extends Enemy {
       return;
     }
 
-    // 3. Pattern A: Twin Turret Cannon Barrage
+    // 3a. Pattern A Telegraph: Twin Turret Charge Glow
+    if (this.aiState === 'cannon_charge') {
+      const pulse = Math.floor(time / 60) % 2 === 0;
+      const mx = this.x - 56;
+      this.fxGraphics.fillStyle(0xf97316, pulse ? 0.9 : 0.45);
+      this.fxGraphics.fillCircle(mx, this.y - 74, pulse ? 6 : 4);
+      this.fxGraphics.fillCircle(mx, this.y - 66, pulse ? 6 : 4);
+      this.fxGraphics.fillStyle(0xffffff, 1);
+      this.fxGraphics.fillCircle(mx, this.y - 74, 2);
+      this.fxGraphics.fillCircle(mx, this.y - 66, 2);
+
+      if (time >= this.nextActionAt) {
+        this.aiState = 'cannon';
+        this.nextActionAt = time;
+      }
+      return;
+    }
+
+    // 3b. Pattern A: Twin Turret Cannon Barrage
     if (this.aiState === 'cannon') {
       if (time >= this.nextActionAt) {
         this.fireCannonSalvo(player);
@@ -175,7 +204,24 @@ export class TerraDreadnought extends Enemy {
       return;
     }
 
-    // 4. Pattern B: Arcing Mortar Shells
+    // 4a. Pattern B Telegraph: Mortar Pod Warning Glow
+    if (this.aiState === 'mortar_charge') {
+      const pulse = Math.floor(time / 65) % 2 === 0;
+      this.fxGraphics.fillStyle(0xfbbf24, pulse ? 0.95 : 0.4);
+      this.fxGraphics.fillCircle(this.x - 4, this.y - 115, pulse ? 7 : 4);
+      this.fxGraphics.fillCircle(this.x + 18, this.y - 115, pulse ? 7 : 4);
+      this.fxGraphics.fillStyle(0xffffff, 1);
+      this.fxGraphics.fillCircle(this.x - 4, this.y - 115, 2);
+      this.fxGraphics.fillCircle(this.x + 18, this.y - 115, 2);
+
+      if (time >= this.nextActionAt) {
+        this.aiState = 'mortar';
+        this.nextActionAt = time;
+      }
+      return;
+    }
+
+    // 4b. Pattern B: Arcing Mortar Shells
     if (this.aiState === 'mortar') {
       if (time >= this.nextActionAt) {
         this.launchMortarShell(player, cameraScrollX);
@@ -195,14 +241,12 @@ export class TerraDreadnought extends Enemy {
 
     if (this.aiState === 'beam_charge') {
       const pulse = Math.floor(time / 70) % 2 === 0;
-      // Flashing laser sightline across entire lower floor
-      this.beamGraphics.lineStyle(pulse ? 2 : 1, pulse ? 0xfef08a : 0xef4444, 0.9);
-      this.beamGraphics.lineBetween(cameraScrollX, beamY, emitterX, beamY);
-      // Charging core orb at emitter port
-      this.beamGraphics.fillStyle(0xef4444, 0.85);
-      this.beamGraphics.fillCircle(emitterX, beamY, pulse ? 10 : 7);
-      this.beamGraphics.fillStyle(0xffffff, 1);
-      this.beamGraphics.fillCircle(emitterX, beamY, pulse ? 5 : 3);
+      this.fxGraphics.lineStyle(pulse ? 2 : 1, pulse ? 0xfef08a : 0xef4444, 0.9);
+      this.fxGraphics.lineBetween(cameraScrollX, beamY, emitterX, beamY);
+      this.fxGraphics.fillStyle(0xef4444, 0.85);
+      this.fxGraphics.fillCircle(emitterX, beamY, pulse ? 10 : 7);
+      this.fxGraphics.fillStyle(0xffffff, 1);
+      this.fxGraphics.fillCircle(emitterX, beamY, pulse ? 5 : 3);
 
       if (time >= this.nextActionAt) {
         this.aiState = 'beam_fire';
@@ -218,17 +262,21 @@ export class TerraDreadnought extends Enemy {
       const beamHeight = 24;
       const beamWidth = emitterX - cameraScrollX;
 
-      this.beamGraphics.fillStyle(0xdc2626, 0.78);
-      this.beamGraphics.fillRect(cameraScrollX, beamTop - 3, beamWidth, beamHeight + 6);
-      this.beamGraphics.fillStyle(0xf97316, 0.92);
-      this.beamGraphics.fillRect(cameraScrollX, beamTop, beamWidth, beamHeight);
-      this.beamGraphics.fillStyle(0xfef08a, 1);
-      this.beamGraphics.fillRect(cameraScrollX, beamY - 5, beamWidth, 10);
-      this.beamGraphics.fillStyle(0xffffff, 1);
-      this.beamGraphics.fillRect(cameraScrollX, beamY - 2, beamWidth, 4);
-      this.beamGraphics.fillCircle(emitterX, beamY, 13);
+      this.fxGraphics.fillStyle(0xdc2626, 0.78);
+      this.fxGraphics.fillRect(
+        cameraScrollX,
+        beamTop - 3,
+        beamWidth,
+        beamHeight + 6
+      );
+      this.fxGraphics.fillStyle(0xf97316, 0.92);
+      this.fxGraphics.fillRect(cameraScrollX, beamTop, beamWidth, beamHeight);
+      this.fxGraphics.fillStyle(0xfef08a, 1);
+      this.fxGraphics.fillRect(cameraScrollX, beamY - 5, beamWidth, 10);
+      this.fxGraphics.fillStyle(0xffffff, 1);
+      this.fxGraphics.fillRect(cameraScrollX, beamY - 2, beamWidth, 4);
+      this.fxGraphics.fillCircle(emitterX, beamY, 13);
 
-      // Check player overlap with lower-deck beam (climbing left scaffolding safely dodges it!)
       const pBody = player.body as Phaser.Physics.Arcade.Body;
       const beamBottom = beamTop + beamHeight;
       const overlapsX = pBody.right > cameraScrollX && pBody.left < emitterX;
@@ -245,25 +293,26 @@ export class TerraDreadnought extends Enemy {
 
   private startNextAttack(time: number): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
-    const cycle: Array<'cannon' | 'mortar' | 'beam_charge'> = [
-      'cannon',
-      'mortar',
+    const cycle: Array<'cannon_charge' | 'mortar_charge' | 'beam_charge'> = [
+      'cannon_charge',
+      'mortar_charge',
       'beam_charge',
     ];
     const next = cycle[this.attackCycleIndex % cycle.length];
     this.attackCycleIndex += 1;
 
-    if (next === 'cannon') {
-      this.aiState = 'cannon';
+    if (next === 'cannon_charge') {
+      this.aiState = 'cannon_charge';
       this.shotsRemaining = this.enraged ? 4 : 3;
-      this.nextActionAt = time + 120;
-    } else if (next === 'mortar') {
-      this.aiState = 'mortar';
+      this.nextActionAt = time + (this.enraged ? 240 : 320);
+    } else if (next === 'mortar_charge') {
+      this.aiState = 'mortar_charge';
       this.shotsRemaining = this.enraged ? 3 : 2;
-      this.nextActionAt = time + 160;
+      this.nextActionAt = time + (this.enraged ? 260 : 340);
     } else {
       this.aiState = 'beam_charge';
-      this.nextActionAt = time + (this.enraged ? cfg.BEAM_CHARGE_MS - 180 : cfg.BEAM_CHARGE_MS);
+      this.nextActionAt =
+        time + (this.enraged ? cfg.BEAM_CHARGE_MS - 180 : cfg.BEAM_CHARGE_MS);
       this.bossCallbacks.onBeamChargeStart();
     }
   }
@@ -279,7 +328,6 @@ export class TerraDreadnought extends Enemy {
     const muzzleY = this.y - (this.shotsRemaining % 2 === 0 ? 74 : 66);
     const targetY = player.y - (player.getIsCrouching() ? 10 : 18);
 
-    // Slight aim tracking toward player's height, clamped to fair frontal cone
     const rawAngle = Phaser.Math.Angle.Between(
       muzzleX,
       muzzleY,
@@ -307,7 +355,6 @@ export class TerraDreadnought extends Enemy {
     const launchX = this.x + (this.shotsRemaining % 2 === 0 ? -4 : 18);
     const launchY = this.y - 114;
 
-    // Target near player's X with slight spread so player keeps moving
     const targetX = Phaser.Math.Clamp(
       player.x + Phaser.Math.Between(-36, 36),
       cameraScrollX + 26,
@@ -317,7 +364,9 @@ export class TerraDreadnought extends Enemy {
     const vx = (targetX - launchX) / flightTimeSec;
     const targetY = GAME_CONFIG.GROUND_Y;
     const vy =
-      (targetY - launchY - 0.5 * cfg.MORTAR_GRAVITY * flightTimeSec * flightTimeSec) /
+      (targetY -
+        launchY -
+        0.5 * cfg.MORTAR_GRAVITY * flightTimeSec * flightTimeSec) /
       flightTimeSec;
 
     this.bossCallbacks.onMortar({

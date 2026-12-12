@@ -270,7 +270,7 @@ export class GameScene extends Phaser.Scene {
       { x: 2050, y: 184, width: 128 },
       // Boss Arena left-side two-tier metal scaffolding (2720..3200)
       { x: 2742, y: 186, width: 128 },
-      { x: 2766, y: 134, width: 96 },
+      { x: 2766, y: 144, width: 96 },
     ];
 
     for (const def of platforms) {
@@ -293,8 +293,8 @@ export class GameScene extends Phaser.Scene {
     scaffoldPoles.fillStyle(0x334155, 0.85);
     scaffoldPoles.fillRect(2748, 186, 4, GAME_CONFIG.GROUND_Y - 186);
     scaffoldPoles.fillRect(2860, 186, 4, GAME_CONFIG.GROUND_Y - 186);
-    scaffoldPoles.fillRect(2772, 134, 4, 52);
-    scaffoldPoles.fillRect(2852, 134, 4, 52);
+    scaffoldPoles.fillRect(2772, 144, 4, 42);
+    scaffoldPoles.fillRect(2852, 144, 4, 42);
   }
 
   private createCrates(): void {
@@ -570,7 +570,9 @@ export class GameScene extends Phaser.Scene {
     this.emitBossHp(true, boss.hp, boss.maxHp, false);
 
     // Periodic reinforcement supply drop onto left scaffolding during Boss Fight
-    const supplyCycle: PickupKind[] = ['ROCKET', 'LASER', 'BOMB', 'SHOTGUN'];
+    // Capped at 2 uncollected arena drops; prioritizes special weapons if player is on Pistol
+    const weaponCycle: PickupKind[] = ['ROCKET', 'LASER', 'SHOTGUN'];
+    const fullCycle: PickupKind[] = ['ROCKET', 'LASER', 'BOMB', 'SHOTGUN'];
     this.bossSupplyEvent = this.time.addEvent({
       delay: cfg.SUPPLY_DROP_INTERVAL_MS,
       loop: true,
@@ -583,8 +585,18 @@ export class GameScene extends Phaser.Scene {
         ) {
           return;
         }
-        const kind = supplyCycle[this.bossSupplyIndex % supplyCycle.length];
+        const arenaPickups = (this.pickups.getChildren() as Pickup[]).filter(
+          (p) => p.active && p.x >= 2720
+        );
+        if (arenaPickups.length >= 2) {
+          return;
+        }
+
+        const onPistol = this.player.getAmmo() === null;
+        const pool = onPistol ? weaponCycle : fullCycle;
+        const kind = pool[this.bossSupplyIndex % pool.length];
         this.bossSupplyIndex += 1;
+
         const dropX = 2814;
         const pickup = new Pickup(this, dropX, 42, kind, false);
         this.pickups.add(pickup);
@@ -603,6 +615,7 @@ export class GameScene extends Phaser.Scene {
 
   private detonateBossMortar(mortar: BossMortar): void {
     if (!mortar.markExploded()) return;
+    if (this.isGameOver || this.isMissionComplete) return;
     const mx = mortar.x;
     const my = mortar.y;
     const blastRadius = 28;
@@ -903,6 +916,7 @@ export class GameScene extends Phaser.Scene {
       this.player,
       this.enemyProjectiles,
       (_playerObj, projObj) => {
+        if (this.isGameOver || this.isMissionComplete) return;
         if (!(projObj instanceof EnemyProjectile) || !projObj.active) return;
         if (this.player.isInvulnerable(this.time.now)) return;
 
@@ -936,6 +950,7 @@ export class GameScene extends Phaser.Scene {
       this.player,
       this.enemies,
       (_playerObj, enemyObj) => {
+        if (this.isGameOver || this.isMissionComplete) return;
         if (!(enemyObj instanceof Enemy) || enemyObj.getIsDead()) return;
         if (this.player.isInvulnerable(this.time.now)) return;
         this.player.takeHit(this.time.now, enemyObj.x);
@@ -1027,6 +1042,7 @@ export class GameScene extends Phaser.Scene {
       },
     });
 
+    this.game.events.emit(HUD_EVENTS.GAME_RESET);
     this.emitBossHp(false, 0, ENEMY_CONFIG.TERRA_DREADNOUGHT.HP, false);
     this.emitHudState();
   }
@@ -1217,17 +1233,15 @@ export class GameScene extends Phaser.Scene {
     this.boss = null;
     this.countdownEvent?.remove(false);
     this.bossSupplyEvent?.remove(false);
+    this.player.setVictoryMode();
 
-    // Clear remaining enemy hazards so player cannot die post-victory
-    for (const p of this.enemyProjectiles.getChildren() as EnemyProjectile[]) {
-      p.deactivate();
+    // Clear all remaining enemy hazards & stray enemies so player cannot die post-victory
+    this.clearActiveEnemyHazards();
+    for (const enemy of [...(this.enemies.getChildren() as Enemy[])]) {
+      if (enemy.active && !enemy.getIsDead()) {
+        enemy.destroy();
+      }
     }
-    for (const m of this.bossMortars.getChildren() as BossMortar[]) {
-      m.markExploded();
-    }
-
-    const pBody = this.player.body as Phaser.Physics.Arcade.Body;
-    pBody.setVelocity(0, 0);
 
     this.emitBossHp(false, 0, ENEMY_CONFIG.TERRA_DREADNOUGHT.HP, false);
 
@@ -1329,6 +1343,8 @@ export class GameScene extends Phaser.Scene {
     this.isGameOver = true;
     this.countdownEvent?.remove(false);
     this.bossSupplyEvent?.remove(false);
+    this.boss?.clearTelegraphFx();
+    this.clearActiveEnemyHazards();
     soundManager.playExplosion(true);
     this.spawnExplosionFx(this.player.x, this.player.y - 14, 38);
     this.cameras.main.shake(
@@ -1337,6 +1353,15 @@ export class GameScene extends Phaser.Scene {
     );
     this.emitBossHp(false, 0, ENEMY_CONFIG.TERRA_DREADNOUGHT.HP, false);
     this.emitHudState();
+  }
+
+  private clearActiveEnemyHazards(): void {
+    for (const p of this.enemyProjectiles.getChildren() as EnemyProjectile[]) {
+      p.deactivate();
+    }
+    for (const m of this.bossMortars.getChildren() as BossMortar[]) {
+      m.markExploded();
+    }
   }
 
   private spawnMuzzleFlash(x: number, y: number, angleRad: number): void {
@@ -1369,7 +1394,9 @@ export class GameScene extends Phaser.Scene {
       alpha: 0,
       delay: 280,
       duration: 180,
-      onComplete: () => shell.destroy(),
+      onComplete: () => {
+        if (shell.active) shell.destroy();
+      },
     });
   }
 

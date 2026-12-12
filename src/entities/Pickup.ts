@@ -21,6 +21,7 @@ const PICKUP_LABELS: Record<PickupKind, string> = {
 export class Pickup extends Phaser.Physics.Arcade.Sprite {
   public readonly kind: PickupKind;
   public readonly popupLabel: string;
+  private readonly pulseTween: Phaser.Tweens.Tween;
   private collected = false;
 
   constructor(
@@ -53,7 +54,7 @@ export class Pickup extends Phaser.Physics.Arcade.Sprite {
     }
 
     // Subtle arcade blink/pulse so pickups stand out cleanly
-    scene.tweens.add({
+    this.pulseTween = scene.tweens.add({
       targets: this,
       scaleX: 1.08,
       scaleY: 1.08,
@@ -61,6 +62,10 @@ export class Pickup extends Phaser.Physics.Arcade.Sprite {
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
+    });
+
+    this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.pulseTween.stop();
     });
   }
 

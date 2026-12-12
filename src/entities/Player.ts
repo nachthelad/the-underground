@@ -66,6 +66,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private lives: number = PLAYER_CONFIG.INITIAL_LIVES;
   private invulnerableUntil = 0;
   private isDead = false;
+  private victoryLocked = false;
 
   private currentWeapon: WeaponConfig = WEAPONS.PISTOL;
   private currentAmmo: number | null = WEAPONS.PISTOL.defaultAmmo;
@@ -140,7 +141,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   public isInvulnerable(now: number): boolean {
-    return this.isDead || now < this.invulnerableUntil;
+    return this.isDead || this.victoryLocked || now < this.invulnerableUntil;
+  }
+
+  public setVictoryMode(): void {
+    this.victoryLocked = true;
+    this.pointerShootHeld = false;
+    this.setAlpha(1);
+    this.clearTint();
+    const body = this.body as Phaser.Physics.Arcade.Body | null;
+    if (body) {
+      body.setVelocity(0, 0);
+    }
   }
 
   public getIsDead(): boolean {

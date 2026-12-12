@@ -220,9 +220,11 @@ export class Grenade extends Phaser.Physics.Arcade.Sprite {
 
     this.angle += this.spinSpeed * (delta / 1000);
 
+    const cam = this.scene.cameras.main;
+    const margin = 48;
     if (
-      this.x < -32 ||
-      this.x > GAME_CONFIG.WORLD_WIDTH + 32 ||
+      this.x < cam.scrollX - margin ||
+      this.x > cam.scrollX + cam.width + margin ||
       this.y > GAME_CONFIG.WORLD_HEIGHT + 32
     ) {
       this.exploded = true;
@@ -270,9 +272,11 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
 
     this.angle -= 360 * (delta / 1000);
 
+    const cam = this.scene.cameras.main;
+    const margin = 48;
     if (
-      this.x < -32 ||
-      this.x > GAME_CONFIG.WORLD_WIDTH + 32 ||
+      this.x < cam.scrollX - margin ||
+      this.x > cam.scrollX + cam.width + margin ||
       this.y > GAME_CONFIG.WORLD_HEIGHT + 32
     ) {
       this.exploded = true;

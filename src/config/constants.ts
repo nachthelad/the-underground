@@ -80,7 +80,7 @@ export const ENEMY_CONFIG = {
     MORTAR_GRAVITY: 540,
     BEAM_CHARGE_MS: 950,
     BEAM_ACTIVE_MS: 700,
-    SUPPLY_DROP_INTERVAL_MS: 14500,
+    SUPPLY_DROP_INTERVAL_MS: 12000,
   },
 } as const;
 
@@ -167,6 +167,7 @@ export const HUD_EVENTS = {
   STATE_UPDATED: 'hud:state-updated',
   REQUEST_SYNC: 'hud:request-sync',
   RESTART_REQUESTED: 'hud:restart-requested',
+  GAME_RESET: 'hud:game-reset',
   GO_PROMPT: 'hud:go-prompt',
   BOSS_WARNING: 'hud:boss-warning',
   BOSS_HP_UPDATED: 'hud:boss-hp-updated',

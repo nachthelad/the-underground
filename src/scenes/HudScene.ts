@@ -148,19 +148,28 @@ export class HudScene extends Phaser.Scene {
     const handleMissionComplete = (summary: MissionCompleteSnapshot): void => {
       this.showMissionComplete(summary);
     };
+    const handleGameReset = (): void => {
+      this.resetAllOverlays();
+    };
 
     this.game.events.on(HUD_EVENTS.STATE_UPDATED, handleStateUpdate);
     this.game.events.on(HUD_EVENTS.GO_PROMPT, handleGoPrompt);
     this.game.events.on(HUD_EVENTS.BOSS_WARNING, handleBossWarning);
     this.game.events.on(HUD_EVENTS.BOSS_HP_UPDATED, handleBossHp);
     this.game.events.on(HUD_EVENTS.MISSION_COMPLETE, handleMissionComplete);
+    this.game.events.on(HUD_EVENTS.GAME_RESET, handleGameReset);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.goHideTimer?.remove(false);
+      this.bossWarningTimer?.remove(false);
+      this.goBlinkTween?.stop();
+      this.bossWarningTween?.stop();
       this.game.events.off(HUD_EVENTS.STATE_UPDATED, handleStateUpdate);
       this.game.events.off(HUD_EVENTS.GO_PROMPT, handleGoPrompt);
       this.game.events.off(HUD_EVENTS.BOSS_WARNING, handleBossWarning);
       this.game.events.off(HUD_EVENTS.BOSS_HP_UPDATED, handleBossHp);
       this.game.events.off(HUD_EVENTS.MISSION_COMPLETE, handleMissionComplete);
+      this.game.events.off(HUD_EVENTS.GAME_RESET, handleGameReset);
     });
 
     this.updateMuteLabel(soundManager.isMuted());
@@ -504,10 +513,35 @@ export class HudScene extends Phaser.Scene {
       .setDepth(105);
   }
 
+  private resetAllOverlays(): void {
+    this.isGameOver = false;
+    this.isMissionComplete = false;
+
+    this.goHideTimer?.remove(false);
+    this.goHideTimer = null;
+    this.goBlinkTween?.stop();
+    this.goBlinkTween = null;
+    this.goContainer.setVisible(false);
+    this.goContainer.setAlpha(1);
+
+    this.bossWarningTimer?.remove(false);
+    this.bossWarningTimer = null;
+    this.bossWarningTween?.stop();
+    this.bossWarningTween = null;
+    this.bossWarningContainer.setVisible(false);
+    this.bossWarningContainer.setAlpha(1);
+
+    this.bossHpContainer.setVisible(false);
+    this.gameOverContainer.setVisible(false);
+    this.missionCompleteContainer.setVisible(false);
+  }
+
   private showMissionComplete(summary: MissionCompleteSnapshot): void {
     this.isMissionComplete = true;
+    this.goHideTimer?.remove(false);
     this.goBlinkTween?.stop();
     this.goContainer.setVisible(false);
+    this.bossWarningTimer?.remove(false);
     this.bossWarningTween?.stop();
     this.bossWarningContainer.setVisible(false);
     this.bossHpContainer.setVisible(false);
@@ -552,8 +586,10 @@ export class HudScene extends Phaser.Scene {
     }
 
     if (snapshot.isGameOver) {
+      this.goHideTimer?.remove(false);
       this.goBlinkTween?.stop();
       this.goContainer.setVisible(false);
+      this.bossWarningTimer?.remove(false);
       this.bossWarningTween?.stop();
       this.bossWarningContainer.setVisible(false);
       this.bossHpContainer.setVisible(false);
