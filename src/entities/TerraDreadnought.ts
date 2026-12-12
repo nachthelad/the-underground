@@ -1,0 +1,331 @@
+import Phaser from 'phaser';
+import {
+  DEPTHS,
+  ENEMY_CONFIG,
+  GAME_CONFIG,
+  TEXTURE_KEYS,
+} from '../config/constants';
+import {
+  Enemy,
+  type DamageSource,
+  type EnemyCallbacks,
+  type HitResult,
+} from './Enemy';
+import type { Player } from './Player';
+
+export interface BossMortarRequest {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravityY: number;
+}
+
+export interface BossCallbacks extends EnemyCallbacks {
+  onMortar: (req: BossMortarRequest) => void;
+  onBeamChargeStart: () => void;
+  onBeamFireStart: () => void;
+  onBeamHitPlayer: (fromX: number) => void;
+  onHpChanged: (hp: number, maxHp: number, enraged: boolean) => void;
+  onPhase2Triggered: (x: number, y: number) => void;
+}
+
+type BossState =
+  | 'entering'
+  | 'idle'
+  | 'cannon'
+  | 'mortar'
+  | 'beam_charge'
+  | 'beam_fire';
+
+export class TerraDreadnought extends Enemy {
+  private readonly bossCallbacks: BossCallbacks;
+  private readonly beamGraphics: Phaser.GameObjects.Graphics;
+
+  private aiState: BossState = 'entering';
+  private enraged = false;
+  private nextActionAt = 0;
+  private shotsRemaining = 0;
+  private attackCycleIndex = 0;
+  private nextSmokeAt = 0;
+
+  constructor(
+    scene: Phaser.Scene,
+    y: number,
+    callbacks: BossCallbacks
+  ) {
+    super(
+      scene,
+      ENEMY_CONFIG.TERRA_DREADNOUGHT.ENTRY_X,
+      y,
+      TEXTURE_KEYS.BOSS_HULL,
+      ENEMY_CONFIG.TERRA_DREADNOUGHT.HP,
+      ENEMY_CONFIG.TERRA_DREADNOUGHT.SCORE,
+      callbacks
+    );
+
+    this.bossCallbacks = callbacks;
+    this.setOrigin(0.5, 1);
+
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.setAllowGravity(false);
+    body.setImmovable(true);
+    body.setSize(108, 100, false);
+    body.setOffset(20, 16);
+
+    this.facing = -1;
+    this.beamGraphics = scene.add.graphics().setDepth(DEPTHS.FX + 1);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      if (this.beamGraphics.scene) {
+        this.beamGraphics.destroy();
+      }
+    });
+  }
+
+  public isEnraged(): boolean {
+    return this.enraged;
+  }
+
+  public override takeDamage(amount: number, source: DamageSource): HitResult {
+    // Ignore hits while still mostly offscreen during initial entry roll-in
+    if (this.x > GAME_CONFIG.WORLD_WIDTH - 10) {
+      return 'ignored';
+    }
+
+    const result = super.takeDamage(amount, source);
+    if (result === 'damaged' || result === 'killed') {
+      if (!this.enraged && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
+        this.enraged = true;
+        this.setTexture(TEXTURE_KEYS.BOSS_HULL_DAMAGED);
+        this.bossCallbacks.onPhase2Triggered(this.x - 16, this.y - 58);
+      }
+      this.bossCallbacks.onHpChanged(
+        Math.max(0, this.hp),
+        this.maxHp,
+        this.enraged
+      );
+    }
+    return result;
+  }
+
+  protected override onActivated(time: number): void {
+    this.aiState = 'entering';
+    this.nextActionAt = time + 1200;
+  }
+
+  protected override updateAI(
+    time: number,
+    delta: number,
+    player: Player,
+    cameraScrollX: number
+  ): void {
+    const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
+    this.beamGraphics.clear();
+
+    if (player.getIsDead()) {
+      return;
+    }
+
+    // Smoke puffs in enraged Phase 2
+    if (this.enraged && this.callbacks.onSmoke && time >= this.nextSmokeAt) {
+      this.nextSmokeAt = time + 150;
+      this.callbacks.onSmoke(
+        this.x + Phaser.Math.Between(-36, 32),
+        this.y - Phaser.Math.Between(46, 98)
+      );
+    }
+
+    // 1. Dramatic entry roll-in from right edge
+    if (this.aiState === 'entering') {
+      this.x = Math.max(cfg.HOME_X, this.x - cfg.ENTRY_SPEED * (delta / 1000));
+      if (this.x <= cfg.HOME_X) {
+        this.x = cfg.HOME_X;
+        this.aiState = 'idle';
+        this.nextActionAt = time + 950;
+      }
+      return;
+    }
+
+    // Subtle mechanical engine vibration around HOME_X
+    const rumbleOffset =
+      this.aiState === 'beam_fire'
+        ? Math.sin(time * 0.09) * 1.6
+        : Math.sin(time * 0.025) * 0.7;
+    this.x = cfg.HOME_X + rumbleOffset;
+
+    // 2. Idle pause before picking next attack pattern
+    if (this.aiState === 'idle') {
+      if (time >= this.nextActionAt) {
+        this.startNextAttack(time);
+      }
+      return;
+    }
+
+    // 3. Pattern A: Twin Turret Cannon Barrage
+    if (this.aiState === 'cannon') {
+      if (time >= this.nextActionAt) {
+        this.fireCannonSalvo(player);
+        this.shotsRemaining -= 1;
+        if (this.shotsRemaining > 0) {
+          this.nextActionAt = time + (this.enraged ? 220 : 280);
+        } else {
+          this.enterIdle(time);
+        }
+      }
+      return;
+    }
+
+    // 4. Pattern B: Arcing Mortar Shells
+    if (this.aiState === 'mortar') {
+      if (time >= this.nextActionAt) {
+        this.launchMortarShell(player, cameraScrollX);
+        this.shotsRemaining -= 1;
+        if (this.shotsRemaining > 0) {
+          this.nextActionAt = time + (this.enraged ? 340 : 440);
+        } else {
+          this.enterIdle(time);
+        }
+      }
+      return;
+    }
+
+    // 5. Pattern C1: Lower-Deck Plasma Cutter Charge (telegraph to climb scaffolding!)
+    const emitterX = this.x - 42;
+    const beamY = GAME_CONFIG.GROUND_Y - 24; // Sweeps lower deck (y = 214)
+
+    if (this.aiState === 'beam_charge') {
+      const pulse = Math.floor(time / 70) % 2 === 0;
+      // Flashing laser sightline across entire lower floor
+      this.beamGraphics.lineStyle(pulse ? 2 : 1, pulse ? 0xfef08a : 0xef4444, 0.9);
+      this.beamGraphics.lineBetween(cameraScrollX, beamY, emitterX, beamY);
+      // Charging core orb at emitter port
+      this.beamGraphics.fillStyle(0xef4444, 0.85);
+      this.beamGraphics.fillCircle(emitterX, beamY, pulse ? 10 : 7);
+      this.beamGraphics.fillStyle(0xffffff, 1);
+      this.beamGraphics.fillCircle(emitterX, beamY, pulse ? 5 : 3);
+
+      if (time >= this.nextActionAt) {
+        this.aiState = 'beam_fire';
+        this.nextActionAt = time + cfg.BEAM_ACTIVE_MS;
+        this.bossCallbacks.onBeamFireStart();
+      }
+      return;
+    }
+
+    // 6. Pattern C2: Active Lower-Deck Plasma Cutter Beam
+    if (this.aiState === 'beam_fire') {
+      const beamTop = beamY - 12;
+      const beamHeight = 24;
+      const beamWidth = emitterX - cameraScrollX;
+
+      this.beamGraphics.fillStyle(0xdc2626, 0.78);
+      this.beamGraphics.fillRect(cameraScrollX, beamTop - 3, beamWidth, beamHeight + 6);
+      this.beamGraphics.fillStyle(0xf97316, 0.92);
+      this.beamGraphics.fillRect(cameraScrollX, beamTop, beamWidth, beamHeight);
+      this.beamGraphics.fillStyle(0xfef08a, 1);
+      this.beamGraphics.fillRect(cameraScrollX, beamY - 5, beamWidth, 10);
+      this.beamGraphics.fillStyle(0xffffff, 1);
+      this.beamGraphics.fillRect(cameraScrollX, beamY - 2, beamWidth, 4);
+      this.beamGraphics.fillCircle(emitterX, beamY, 13);
+
+      // Check player overlap with lower-deck beam (climbing left scaffolding safely dodges it!)
+      const pBody = player.body as Phaser.Physics.Arcade.Body;
+      const beamBottom = beamTop + beamHeight;
+      const overlapsX = pBody.right > cameraScrollX && pBody.left < emitterX;
+      const overlapsY = pBody.bottom > beamTop && pBody.top < beamBottom;
+      if (overlapsX && overlapsY && !player.isInvulnerable(time)) {
+        this.bossCallbacks.onBeamHitPlayer(emitterX);
+      }
+
+      if (time >= this.nextActionAt) {
+        this.enterIdle(time);
+      }
+    }
+  }
+
+  private startNextAttack(time: number): void {
+    const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
+    const cycle: Array<'cannon' | 'mortar' | 'beam_charge'> = [
+      'cannon',
+      'mortar',
+      'beam_charge',
+    ];
+    const next = cycle[this.attackCycleIndex % cycle.length];
+    this.attackCycleIndex += 1;
+
+    if (next === 'cannon') {
+      this.aiState = 'cannon';
+      this.shotsRemaining = this.enraged ? 4 : 3;
+      this.nextActionAt = time + 120;
+    } else if (next === 'mortar') {
+      this.aiState = 'mortar';
+      this.shotsRemaining = this.enraged ? 3 : 2;
+      this.nextActionAt = time + 160;
+    } else {
+      this.aiState = 'beam_charge';
+      this.nextActionAt = time + (this.enraged ? cfg.BEAM_CHARGE_MS - 180 : cfg.BEAM_CHARGE_MS);
+      this.bossCallbacks.onBeamChargeStart();
+    }
+  }
+
+  private enterIdle(time: number): void {
+    this.aiState = 'idle';
+    this.nextActionAt = time + (this.enraged ? 780 : 1220);
+  }
+
+  private fireCannonSalvo(player: Player): void {
+    const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
+    const muzzleX = this.x - 56;
+    const muzzleY = this.y - (this.shotsRemaining % 2 === 0 ? 74 : 66);
+    const targetY = player.y - (player.getIsCrouching() ? 10 : 18);
+
+    // Slight aim tracking toward player's height, clamped to fair frontal cone
+    const rawAngle = Phaser.Math.Angle.Between(
+      muzzleX,
+      muzzleY,
+      player.x,
+      targetY
+    );
+    const minAngle = Math.PI - 0.34;
+    const maxAngle = Math.PI + 0.34;
+    const clampedAngle =
+      rawAngle < 0
+        ? Phaser.Math.Clamp(rawAngle + Math.PI * 2, minAngle, maxAngle)
+        : Phaser.Math.Clamp(rawAngle, minAngle, maxAngle);
+
+    this.callbacks.onFire({
+      x: muzzleX,
+      y: muzzleY,
+      angleRad: clampedAngle,
+      speed: cfg.CANNON_SPEED + (this.enraged ? 28 : 0),
+      textureKey: TEXTURE_KEYS.ENEMY_HEAVY_BULLET,
+    });
+  }
+
+  private launchMortarShell(player: Player, cameraScrollX: number): void {
+    const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
+    const launchX = this.x + (this.shotsRemaining % 2 === 0 ? -4 : 18);
+    const launchY = this.y - 114;
+
+    // Target near player's X with slight spread so player keeps moving
+    const targetX = Phaser.Math.Clamp(
+      player.x + Phaser.Math.Between(-36, 36),
+      cameraScrollX + 26,
+      this.x - 76
+    );
+    const flightTimeSec = 1.05;
+    const vx = (targetX - launchX) / flightTimeSec;
+    const targetY = GAME_CONFIG.GROUND_Y;
+    const vy =
+      (targetY - launchY - 0.5 * cfg.MORTAR_GRAVITY * flightTimeSec * flightTimeSec) /
+      flightTimeSec;
+
+    this.bossCallbacks.onMortar({
+      x: launchX,
+      y: launchY,
+      vx,
+      vy,
+      gravityY: cfg.MORTAR_GRAVITY,
+    });
+  }
+}

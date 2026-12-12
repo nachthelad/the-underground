@@ -1,0 +1,150 @@
+import Phaser from 'phaser';
+import { ENEMY_CONFIG, TEXTURE_KEYS } from '../config/constants';
+import {
+  Enemy,
+  type DamageSource,
+  type EnemyCallbacks,
+} from './Enemy';
+import type { Player } from './Player';
+
+export interface ShieldTrooperOptions {
+  patrolMinX?: number;
+  patrolMaxX?: number;
+}
+
+export class ShieldTrooper extends Enemy {
+  private readonly patrolMinX: number | null;
+  private readonly patrolMaxX: number | null;
+
+  private burstRemaining = 0;
+  private nextActionAt = 0;
+
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    callbacks: EnemyCallbacks,
+    options?: ShieldTrooperOptions
+  ) {
+    super(
+      scene,
+      x,
+      y,
+      TEXTURE_KEYS.ENEMY_SHIELD_TROOPER,
+      ENEMY_CONFIG.SHIELD_TROOPER.HP,
+      ENEMY_CONFIG.SHIELD_TROOPER.SCORE,
+      callbacks
+    );
+
+    this.patrolMinX = options?.patrolMinX ?? null;
+    this.patrolMaxX = options?.patrolMaxX ?? null;
+
+    this.setOrigin(0.5, 1);
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.setSize(20, 28, false);
+    body.setOffset(5, 4);
+    body.setCollideWorldBounds(true);
+
+    // Face left by default toward advancing player
+    this.facing = -1;
+    this.setFlipX(true);
+  }
+
+  protected override onActivated(time: number): void {
+    this.nextActionAt = time + 650;
+  }
+
+  protected override isHitBlocked(source: DamageSource): boolean {
+    // Explosions (grenades / rockets) and Laser always bypass the riot shield
+    if (source.kind === 'explosion' || source.kind === 'laser') {
+      return false;
+    }
+
+    const body = this.body as Phaser.Physics.Arcade.Body;
+
+    // Shots coming from above bypass the front shield
+    if ((source.vy ?? 0) > 60 || source.hitY < this.y - body.height * 0.75) {
+      return false;
+    }
+
+    // Check if projectile approaches or hits from the shielded front side
+    const vx = source.vx ?? 0;
+    if (this.facing === -1) {
+      // Facing left: shield faces left -> blocks rightward shots or impacts on left half
+      return vx > 0 || (vx === 0 && source.hitX <= this.x);
+    } else {
+      // Facing right: shield faces right -> blocks leftward shots or impacts on right half
+      return vx < 0 || (vx === 0 && source.hitX >= this.x);
+    }
+  }
+
+  protected override updateAI(
+    time: number,
+    _delta: number,
+    player: Player,
+    cameraScrollX: number
+  ): void {
+    const body = this.body as Phaser.Physics.Arcade.Body;
+
+    if (player.getIsDead()) {
+      body.setVelocityX(0);
+      return;
+    }
+
+    const dx = player.x - this.x;
+    const absDx = Math.abs(dx);
+    const cfg = ENEMY_CONFIG.SHIELD_TROOPER;
+
+    // Orient toward player when not mid-burst
+    if (this.burstRemaining === 0 && absDx > 10) {
+      this.facing = dx >= 0 ? 1 : -1;
+      this.setFlipX(this.facing === -1);
+    }
+
+    // Advance slowly when outside engage range, and ensure wave spawns step fully into view
+    let vx = 0;
+    if (this.waveOwned && this.x > cameraScrollX + 452) {
+      vx = -cfg.SPEED * 1.35;
+    } else if (this.waveOwned && this.x < cameraScrollX + 28) {
+      vx = cfg.SPEED * 1.35;
+    } else if (this.burstRemaining === 0 && absDx > cfg.ENGAGE_DISTANCE) {
+      vx = this.facing * cfg.SPEED;
+    }
+
+    // Respect platform bounds if stationed on a catwalk
+    if (this.patrolMinX !== null && this.x <= this.patrolMinX && vx < 0) {
+      vx = 0;
+    }
+    if (this.patrolMaxX !== null && this.x >= this.patrolMaxX && vx > 0) {
+      vx = 0;
+    }
+
+    body.setVelocityX(vx);
+
+    // Burst fire logic with cooldown pause
+    if (time >= this.nextActionAt && absDx <= 260) {
+      if (this.burstRemaining <= 0) {
+        this.burstRemaining = cfg.FIRE_BURST_COUNT;
+      }
+
+      const muzzleX = this.x + this.facing * 14;
+      const muzzleY = this.y - 16;
+      const angleRad = this.facing === 1 ? 0 : Math.PI;
+
+      this.callbacks.onFire({
+        x: muzzleX,
+        y: muzzleY,
+        angleRad,
+        speed: cfg.BULLET_SPEED,
+        textureKey: TEXTURE_KEYS.ENEMY_BULLET,
+      });
+
+      this.burstRemaining -= 1;
+      if (this.burstRemaining > 0) {
+        this.nextActionAt = time + cfg.BURST_INTERVAL_MS;
+      } else {
+        this.nextActionAt = time + cfg.BURST_COOLDOWN_MS;
+      }
+    }
+  }
+}

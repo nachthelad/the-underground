@@ -1,0 +1,138 @@
+import { TEXTURE_KEYS } from './constants';
+
+export type WeaponId = 'PISTOL' | 'SHOTGUN' | 'ROCKET' | 'LASER';
+
+export type AimDirection = 'left' | 'right' | 'up' | 'down';
+
+export type ProjectileBehavior = 'bullet' | 'pellet' | 'rocket' | 'laser';
+
+export interface WeaponConfig {
+  readonly id: WeaponId;
+  readonly label: string;
+  readonly shortLabel: string;
+  /** Icon / letter badge shown in HUD (e.g. "[S]", "[R]", "[L]") */
+  readonly badge: string;
+  /** null means infinite ammo */
+  readonly defaultAmmo: number | null;
+  readonly fireRateMs: number;
+  readonly projectileSpeed: number;
+  /** Optional forward acceleration in px/s^2 (used by Rocket Launcher) */
+  readonly acceleration: number;
+  readonly damage: number;
+  readonly pellets: number;
+  readonly spreadDeg: number;
+  readonly lifespanMs: number;
+  readonly textureKey: string;
+  readonly behavior: ProjectileBehavior;
+  readonly piercing: boolean;
+  readonly explosiveRadius: number;
+  readonly smokeTrail: boolean;
+}
+
+export const WEAPONS: Record<WeaponId, WeaponConfig> = {
+  PISTOL: {
+    id: 'PISTOL',
+    label: 'PISTOL',
+    shortLabel: 'PISTOL',
+    badge: '',
+    defaultAmmo: null,
+    fireRateMs: 160,
+    projectileSpeed: 420,
+    acceleration: 0,
+    damage: 1,
+    pellets: 1,
+    spreadDeg: 0,
+    lifespanMs: 1200,
+    textureKey: TEXTURE_KEYS.BULLET_PISTOL,
+    behavior: 'bullet',
+    piercing: false,
+    explosiveRadius: 0,
+    smokeTrail: false,
+  },
+  SHOTGUN: {
+    id: 'SHOTGUN',
+    label: 'SHOTGUN',
+    shortLabel: 'SHOTGUN',
+    badge: '[S]',
+    defaultAmmo: 20,
+    fireRateMs: 420,
+    projectileSpeed: 400,
+    acceleration: 0,
+    damage: 2,
+    pellets: 5,
+    spreadDeg: 20,
+    lifespanMs: 220,
+    textureKey: TEXTURE_KEYS.BULLET_SHOTGUN,
+    behavior: 'pellet',
+    piercing: false,
+    explosiveRadius: 0,
+    smokeTrail: false,
+  },
+  ROCKET: {
+    id: 'ROCKET',
+    label: 'ROCKET LAUNCHER',
+    shortLabel: 'ROCKET',
+    badge: '[R]',
+    defaultAmmo: 15,
+    fireRateMs: 520,
+    projectileSpeed: 175,
+    acceleration: 340,
+    damage: 5,
+    pellets: 1,
+    spreadDeg: 0,
+    lifespanMs: 2200,
+    textureKey: TEXTURE_KEYS.BULLET_ROCKET,
+    behavior: 'rocket',
+    piercing: false,
+    explosiveRadius: 48,
+    smokeTrail: true,
+  },
+  LASER: {
+    id: 'LASER',
+    label: 'LASER GUN',
+    shortLabel: 'LASER',
+    badge: '[L]',
+    defaultAmmo: 40,
+    fireRateMs: 130,
+    projectileSpeed: 640,
+    acceleration: 0,
+    damage: 2,
+    pellets: 1,
+    spreadDeg: 0,
+    lifespanMs: 900,
+    textureKey: TEXTURE_KEYS.BULLET_LASER,
+    behavior: 'laser',
+    piercing: true,
+    explosiveRadius: 0,
+    smokeTrail: false,
+  },
+};
+
+export interface HudSnapshot {
+  score: number;
+  lives: number;
+  weaponLabel: string;
+  weaponBadge: string;
+  ammo: number | null;
+  bombs: number;
+  timeLeft: number;
+  stage: string;
+  isGameOver: boolean;
+  muted: boolean;
+}
+
+export interface BossHpSnapshot {
+  visible: boolean;
+  name: string;
+  hp: number;
+  maxHp: number;
+  enraged: boolean;
+}
+
+export interface MissionCompleteSnapshot {
+  combatScore: number;
+  timeBonus: number;
+  lifeBonus: number;
+  totalScore: number;
+  stage: string;
+}

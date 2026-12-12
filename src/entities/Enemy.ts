@@ -1,0 +1,160 @@
+import Phaser from 'phaser';
+import {
+  DEPTHS,
+  ENEMY_CONFIG,
+  GAME_CONFIG,
+} from '../config/constants';
+import type { Player } from './Player';
+
+export type DamageKind = 'bullet' | 'pellet' | 'rocket' | 'laser' | 'explosion';
+
+export interface DamageSource {
+  kind: DamageKind;
+  hitX: number;
+  hitY: number;
+  vx?: number;
+  vy?: number;
+}
+
+export type HitResult = 'damaged' | 'killed' | 'blocked' | 'ignored';
+
+export interface EnemyFireRequest {
+  x: number;
+  y: number;
+  angleRad: number;
+  speed: number;
+  textureKey: string;
+}
+
+export interface EnemyCallbacks {
+  onFire: (req: EnemyFireRequest) => void;
+  onKilled: (enemy: Enemy) => void;
+  onShieldBlock: (x: number, y: number) => void;
+  onSmoke?: (x: number, y: number) => void;
+}
+
+export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
+  public hp: number;
+  public readonly maxHp: number;
+  public readonly scoreValue: number;
+
+  protected readonly callbacks: EnemyCallbacks;
+  protected isActivated = false;
+  protected isDead = false;
+  protected facing: 1 | -1 = -1;
+  protected waveOwned = false;
+
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    textureKey: string,
+    maxHp: number,
+    scoreValue: number,
+    callbacks: EnemyCallbacks
+  ) {
+    super(scene, x, y, textureKey);
+    this.maxHp = maxHp;
+    this.hp = maxHp;
+    this.scoreValue = scoreValue;
+    this.callbacks = callbacks;
+
+    scene.add.existing(this);
+    scene.physics.add.existing(this);
+    this.setDepth(DEPTHS.ENEMIES);
+  }
+
+  public getIsDead(): boolean {
+    return this.isDead;
+  }
+
+  public getFacing(): 1 | -1 {
+    return this.facing;
+  }
+
+  public forceActivate(time: number, waveOwned = true): void {
+    this.waveOwned = waveOwned;
+    if (!this.isActivated) {
+      this.isActivated = true;
+      this.onActivated(time);
+    }
+  }
+
+  /**
+   * Override in subclasses (e.g. ShieldTrooper) to deflect specific hits.
+   */
+  protected isHitBlocked(_source: DamageSource): boolean {
+    return false;
+  }
+
+  public takeDamage(amount: number, source: DamageSource): HitResult {
+    if (this.isDead || !this.active) {
+      return 'ignored';
+    }
+
+    if (this.isHitBlocked(source)) {
+      this.callbacks.onShieldBlock(source.hitX, source.hitY);
+      return 'blocked';
+    }
+
+    this.hp -= amount;
+
+    if (this.hp <= 0) {
+      this.isDead = true;
+      this.callbacks.onKilled(this);
+      this.destroy();
+      return 'killed';
+    }
+
+    // Brief white damage flash
+    this.setTintFill(0xffffff);
+    this.scene.time.delayedCall(70, () => {
+      if (this.active && !this.isDead) {
+        this.clearTint();
+      }
+    });
+
+    return 'damaged';
+  }
+
+  public updateEnemy(
+    time: number,
+    delta: number,
+    player: Player,
+    cameraScrollX: number
+  ): void {
+    if (this.isDead || !this.active) return;
+
+    if (!this.isActivated) {
+      if (
+        this.x <=
+        cameraScrollX + GAME_CONFIG.WIDTH + ENEMY_CONFIG.ACTIVATION_MARGIN
+      ) {
+        this.isActivated = true;
+        this.onActivated(time);
+      } else {
+        return;
+      }
+    }
+
+    // Clean up non-wave stragglers far behind locked camera left edge
+    if (!this.waveOwned && this.x < cameraScrollX - 90) {
+      this.isDead = true;
+      this.destroy();
+      return;
+    }
+
+    this.updateAI(time, delta, player, cameraScrollX);
+  }
+
+  protected onActivated(_time: number): void {
+    // Optional hook for subclasses
+  }
+
+  protected abstract updateAI(
+    time: number,
+    delta: number,
+    player: Player,
+    cameraScrollX: number
+  ): void;
+}
