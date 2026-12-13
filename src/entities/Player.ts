@@ -11,6 +11,7 @@ import {
   type WeaponConfig,
   type WeaponId,
 } from '../config/weapons';
+import { inputManager } from '../systems/InputManager';
 import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 
 export interface PlayerFireEvent {
@@ -44,23 +45,7 @@ export interface PlayerCallbacks {
   onGameOver: () => void;
 }
 
-interface InputKeys {
-  a: Phaser.Input.Keyboard.Key;
-  d: Phaser.Input.Keyboard.Key;
-  w: Phaser.Input.Keyboard.Key;
-  s: Phaser.Input.Keyboard.Key;
-  left: Phaser.Input.Keyboard.Key;
-  right: Phaser.Input.Keyboard.Key;
-  up: Phaser.Input.Keyboard.Key;
-  down: Phaser.Input.Keyboard.Key;
-  space: Phaser.Input.Keyboard.Key;
-  k: Phaser.Input.Keyboard.Key;
-  j: Phaser.Input.Keyboard.Key;
-  l: Phaser.Input.Keyboard.Key;
-}
-
 export class Player extends Phaser.Physics.Arcade.Sprite {
-  private readonly keys: InputKeys;
   private readonly callbacks: PlayerCallbacks;
   private readonly usesRealSheet: boolean;
 
@@ -85,7 +70,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private nextFireAt = 0;
   private nextGrenadeAt = 0;
-  private pointerShootHeld = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -133,40 +117,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     body.setCollideWorldBounds(true);
     body.setMaxVelocity(240, 560);
 
-    const kb = scene.input.keyboard!;
-    this.keys = {
-      a: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A),
-      d: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
-      w: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
-      s: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-      left: kb.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT),
-      right: kb.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT),
-      up: kb.addKey(Phaser.Input.Keyboard.KeyCodes.UP),
-      down: kb.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN),
-      space: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
-      k: kb.addKey(Phaser.Input.Keyboard.KeyCodes.K),
-      j: kb.addKey(Phaser.Input.Keyboard.KeyCodes.J),
-      l: kb.addKey(Phaser.Input.Keyboard.KeyCodes.L),
-    };
-
-    scene.input.on('pointerdown', this.handlePointerDown, this);
-    scene.input.on('pointerup', this.handlePointerUp, this);
-    this.once(Phaser.GameObjects.Events.DESTROY, () => {
-      scene.input.off('pointerdown', this.handlePointerDown, this);
-      scene.input.off('pointerup', this.handlePointerUp, this);
-    });
-  }
-
-  private handlePointerDown(pointer: Phaser.Input.Pointer): void {
-    if (pointer.leftButtonDown()) {
-      this.pointerShootHeld = true;
-    }
-  }
-
-  private handlePointerUp(pointer: Phaser.Input.Pointer): void {
-    if (!pointer.leftButtonDown()) {
-      this.pointerShootHeld = false;
-    }
+    inputManager.attachScene(scene);
   }
 
   public setStandingOnOneWay(flag: boolean): void {
@@ -183,7 +134,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   public setVictoryMode(): void {
     this.victoryLocked = true;
-    this.pointerShootHeld = false;
+    inputManager.clearMouseShoot();
     this.setAlpha(1);
     this.clearTint();
     if (this.usesRealSheet) {
@@ -210,7 +161,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.lives = Math.max(0, this.lives - 1);
     // Keep currently equipped weapon and remaining ammo when taking damage!
-    this.pointerShootHeld = false;
+    inputManager.clearMouseShoot();
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     if (this.lives <= 0) {
@@ -269,7 +220,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     this.lives = Math.max(0, this.lives - 1);
-    this.pointerShootHeld = false;
+    inputManager.clearMouseShoot();
 
     if (this.lives <= 0) {
       this.isDead = true;
@@ -311,7 +262,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.victoryLocked = false;
     this.lives = PLAYER_CONFIG.INITIAL_LIVES;
     this.invulnerableUntil = now + 2500;
-    this.pointerShootHeld = false;
+    inputManager.clearMouseShoot();
     this.setCrouchingState(false);
     this.clearTint();
     this.setAlpha(1);
@@ -327,11 +278,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   public resetInputState(): void {
-    this.pointerShootHeld = false;
     this.jumpBufferTimerMs = 0;
-    for (const key of Object.values(this.keys)) {
-      key.reset();
-    }
+    inputManager.reset();
   }
 
   public shiftTimersOnPause(pausedDurationMs: number): void {
@@ -427,16 +375,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     const grounded = body.blocked.down || body.touching.down;
 
-    const leftHeld = this.keys.a.isDown || this.keys.left.isDown;
-    const rightHeld = this.keys.d.isDown || this.keys.right.isDown;
-    const upHeld = this.keys.w.isDown || this.keys.up.isDown;
-    const downHeld = this.keys.s.isDown || this.keys.down.isDown;
-    const jumpJustPressed =
-      Phaser.Input.Keyboard.JustDown(this.keys.space) ||
-      Phaser.Input.Keyboard.JustDown(this.keys.k);
-    const jumpHeld = this.keys.space.isDown || this.keys.k.isDown;
-    const shootHeld = this.keys.j.isDown || this.pointerShootHeld;
-    const grenadeJustPressed = Phaser.Input.Keyboard.JustDown(this.keys.l);
+    const input = inputManager.poll();
+    const leftHeld = input.left;
+    const rightHeld = input.right;
+    const upHeld = input.up;
+    const downHeld = input.down;
+    const jumpJustPressed = input.jumpJustPressed;
+    const jumpHeld = input.jump;
+    const shootHeld = input.shoot;
+    const grenadeJustPressed = input.bombJustPressed;
 
     // 1. Facing & horizontal movement
     let moveAxis = 0;

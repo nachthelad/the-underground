@@ -8,6 +8,7 @@ import {
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
+import { touchControls } from '../ui/TouchControls';
 import { safePlay } from '../utils/spriteHelpers';
 
 export class TitleScene extends Phaser.Scene {
@@ -26,6 +27,7 @@ export class TitleScene extends Phaser.Scene {
     this.isStarting = false;
     this.startBlinkTween = null;
 
+    touchControls.setGameplayVisible(false);
     soundManager.bindAutoUnlock();
     soundManager.playMusic('title');
 
@@ -177,7 +179,7 @@ export class TitleScene extends Phaser.Scene {
       this,
       cx,
       173,
-      'ENTER / SPACE / CLICK TO BEGIN',
+      'TAP / ENTER / SPACE TO BEGIN',
       8,
       0xcbd5e1
     ).setOrigin(0.5);
@@ -214,20 +216,23 @@ export class TitleScene extends Phaser.Scene {
     // Bind keyboard & pointer inputs with strict cleanup on SHUTDOWN
     const kb = this.input.keyboard!;
     const onStartKey = (event: KeyboardEvent): void => {
-      if (event.repeat) return;
+      if (event.repeat || touchControls.isPortraitLocked()) return;
       this.triggerStart();
     };
     const onMuteKey = (event: KeyboardEvent): void => {
       if (event.repeat) return;
       soundManager.unlock();
-      soundManager.toggleMute();
+      const muted = soundManager.toggleMute();
+      touchControls.syncMuteState(muted);
       this.updateMuteLabel();
     };
     const onPointerDown = (pointer: Phaser.Input.Pointer): void => {
-      // Allow clicking the top-right mute indicator without starting
-      if (pointer.x >= w - 104 && pointer.y <= 22) {
+      if (touchControls.isPortraitLocked()) return;
+      // Allow tapping the top-right mute indicator without starting
+      if (pointer.x >= w - 120 && pointer.y <= 30) {
         soundManager.unlock();
-        soundManager.toggleMute();
+        const muted = soundManager.toggleMute();
+        touchControls.syncMuteState(muted);
         this.updateMuteLabel();
         return;
       }

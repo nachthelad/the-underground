@@ -250,6 +250,10 @@ export const HUD_EVENTS = {
   STAGE_CLEAR: 'hud:stage-clear',
   MISSION_COMPLETE: 'hud:mission-complete',
   MUTE_CHANGED: 'hud:mute-changed',
+  PAUSE_TOGGLE_REQUESTED: 'hud:pause-toggle-requested',
+  MUTE_TOGGLE_REQUESTED: 'hud:mute-toggle-requested',
+  ORIENTATION_LOCKED: 'hud:orientation-locked',
+  OVERLAY_STATE_CHANGED: 'hud:overlay-state-changed',
 } as const;
 
 export const DEPTHS = {
