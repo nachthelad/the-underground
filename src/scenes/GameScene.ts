@@ -63,6 +63,7 @@ import {
   WaveManager,
   type WaveEnemySpawn,
 } from '../systems/WaveManager';
+import { touchControls } from '../ui/TouchControls';
 import { getEntityCenterY, safePlay } from '../utils/spriteHelpers';
 
 interface CrateObject extends Phaser.Physics.Arcade.Sprite {
@@ -135,6 +136,7 @@ export class GameScene extends Phaser.Scene {
   private isGameOver = false;
   private isStageEnding = false;
   private isPaused = false;
+  private isOrientationPaused = false;
   private isContinueActive = false;
   private isTransitioning = false;
   private pausedAtMs = 0;
@@ -168,6 +170,7 @@ export class GameScene extends Phaser.Scene {
     this.isGameOver = false;
     this.isStageEnding = false;
     this.isPaused = false;
+    this.isOrientationPaused = false;
     this.isContinueActive = false;
     this.isTransitioning = false;
     this.pausedAtMs = 0;
@@ -217,6 +220,11 @@ export class GameScene extends Phaser.Scene {
     this.setupCamera();
     this.setupDebugKeys();
     this.setupHudAndTimer();
+    touchControls.setGameplayVisible(true);
+
+    if (touchControls.isPortraitLocked()) {
+      this.handleOrientationLock(true);
+    }
 
     this.cameras.main.fadeIn(360, 0, 0, 0);
   }
@@ -1417,6 +1425,7 @@ export class GameScene extends Phaser.Scene {
         this.scene.resume(SCENE_KEYS.GAME);
       }
       this.isPaused = false;
+      this.isOrientationPaused = false;
       this.isContinueActive = false;
       this.scene.restart({ stageId: 1 });
     };
@@ -1426,6 +1435,7 @@ export class GameScene extends Phaser.Scene {
         this.scene.resume(SCENE_KEYS.GAME);
       }
       this.isPaused = false;
+      this.isOrientationPaused = false;
       this.isContinueActive = false;
       this.scene.restart({
         stageId: this.stageConfig.id,
@@ -1441,7 +1451,8 @@ export class GameScene extends Phaser.Scene {
         this.isStageEnding ||
         this.isContinueActive ||
         this.isTransitioning ||
-        this.isPaused
+        this.isPaused ||
+        this.isOrientationPaused
       ) {
         return;
       }
@@ -1476,6 +1487,10 @@ export class GameScene extends Phaser.Scene {
       this.handleContinueExpired();
     };
 
+    const onOrientationLocked = (locked: boolean): void => {
+      this.handleOrientationLock(locked);
+    };
+
     this.game.events.on(HUD_EVENTS.REQUEST_SYNC, onSyncRequest);
     this.game.events.on(HUD_EVENTS.RESTART_REQUESTED, onRestartRequest);
     this.game.events.on(HUD_EVENTS.RESTART_STAGE, onRestartStage);
@@ -1483,6 +1498,7 @@ export class GameScene extends Phaser.Scene {
     this.game.events.on(HUD_EVENTS.PAUSE_RESUME, onPauseResume);
     this.game.events.on(HUD_EVENTS.CONTINUE_ACCEPTED, onContinueAccepted);
     this.game.events.on(HUD_EVENTS.CONTINUE_EXPIRED, onContinueExpired);
+    this.game.events.on(HUD_EVENTS.ORIENTATION_LOCKED, onOrientationLocked);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(HUD_EVENTS.REQUEST_SYNC, onSyncRequest);
@@ -1492,6 +1508,8 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off(HUD_EVENTS.PAUSE_RESUME, onPauseResume);
       this.game.events.off(HUD_EVENTS.CONTINUE_ACCEPTED, onContinueAccepted);
       this.game.events.off(HUD_EVENTS.CONTINUE_EXPIRED, onContinueExpired);
+      this.game.events.off(HUD_EVENTS.ORIENTATION_LOCKED, onOrientationLocked);
+      touchControls.setGameplayVisible(false);
       this.countdownEvent?.remove(false);
       this.bossSupplyEvent?.remove(false);
       this.bossSpawnTimer?.remove(false);
@@ -2440,5 +2458,47 @@ export class GameScene extends Phaser.Scene {
       muted: soundManager.isMuted(),
     };
     this.game.events.emit(HUD_EVENTS.STATE_UPDATED, snapshot);
+  }
+
+  private handleOrientationLock(locked: boolean): void {
+    if (locked) {
+      if (
+        this.isOrientationPaused ||
+        this.isPaused ||
+        this.isContinueActive ||
+        this.isGameOver ||
+        this.isStageEnding ||
+        this.isTransitioning
+      ) {
+        return;
+      }
+      this.isOrientationPaused = true;
+      this.pausedAtMs = this.game.loop.time;
+      this.hitstopRemainingMs = 0;
+      this.tweens.timeScale = 1;
+      this.player?.resetInputState();
+      soundManager.pauseMusic();
+      if (!this.scene.isPaused(SCENE_KEYS.GAME)) {
+        this.scene.pause(SCENE_KEYS.GAME);
+      }
+      return;
+    }
+
+    if (!this.isOrientationPaused) return;
+    this.isOrientationPaused = false;
+
+    if (this.isPaused || this.isContinueActive || this.isGameOver) {
+      return;
+    }
+
+    const pausedDuration = Math.max(0, this.game.loop.time - this.pausedAtMs);
+    this.player?.shiftTimersOnPause(pausedDuration);
+    this.player?.resetInputState();
+    if (this.scene.isPaused(SCENE_KEYS.GAME)) {
+      this.scene.resume(SCENE_KEYS.GAME);
+    }
+    this.physics.world.resume();
+    this.tweens.timeScale = 1;
+    soundManager.resumeMusic();
   }
 }

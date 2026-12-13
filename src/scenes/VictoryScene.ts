@@ -9,6 +9,7 @@ import type { VictorySceneData } from '../config/weapons';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
+import { touchControls } from '../ui/TouchControls';
 
 type VictoryPhase = 'tally' | 'tally_done' | 'epilogue' | 'exiting';
 
@@ -68,6 +69,7 @@ export class VictoryScene extends Phaser.Scene {
     this.shownTotalScore = 0;
     this.nextTickSfxAt = 0;
 
+    touchControls.setGameplayVisible(false);
     soundManager.bindAutoUnlock();
     soundManager.playMusic('victory');
     this.cameras.main.fadeIn(500, 0, 0, 0);
@@ -79,16 +81,25 @@ export class VictoryScene extends Phaser.Scene {
 
     const kb = this.input.keyboard!;
     const onConfirm = (event: KeyboardEvent): void => {
-      if (event.repeat) return;
+      if (event.repeat || touchControls.isPortraitLocked()) return;
       this.handleConfirmAction();
     };
     const onMute = (event: KeyboardEvent): void => {
       if (event.repeat) return;
       soundManager.unlock();
-      soundManager.toggleMute();
+      const muted = soundManager.toggleMute();
+      touchControls.syncMuteState(muted);
       this.updateMuteLabel();
     };
-    const onPointerDown = (): void => {
+    const onPointerDown = (pointer: Phaser.Input.Pointer): void => {
+      if (touchControls.isPortraitLocked()) return;
+      if (pointer.x >= GAME_CONFIG.WIDTH - 104 && pointer.y <= 28) {
+        soundManager.unlock();
+        const muted = soundManager.toggleMute();
+        touchControls.syncMuteState(muted);
+        this.updateMuteLabel();
+        return;
+      }
       this.handleConfirmAction();
     };
 
@@ -353,7 +364,7 @@ export class VictoryScene extends Phaser.Scene {
       this,
       cx,
       top + panelH + 18,
-      'PRESS ENTER TO CONTINUE',
+      'TAP OR PRESS ENTER TO CONTINUE',
       8,
       0xf8fafc
     )
@@ -436,7 +447,7 @@ export class VictoryScene extends Phaser.Scene {
       this,
       cx,
       cy + 52,
-      'PRESS ENTER TO RETURN TO TITLE',
+      'TAP OR ENTER TO RETURN TO TITLE',
       8,
       0xe2e8f0
     ).setOrigin(0.5);
