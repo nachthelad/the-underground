@@ -701,26 +701,26 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.crates);
 
     // Grounded enemies (ShieldTrooper & MechWalker) <-> ground, platforms, crates
-    const isGroundedEnemy = (enemyObj: unknown): boolean =>
-      enemyObj instanceof ShieldTrooper || enemyObj instanceof MechWalker;
+    const isGroundedEnemy = (obj: unknown): boolean =>
+      obj instanceof ShieldTrooper || obj instanceof MechWalker;
 
     this.physics.add.collider(
       this.groundBody,
       this.enemies,
       undefined,
-      (_ground, enemyObj) => isGroundedEnemy(enemyObj)
+      (a, b) => isGroundedEnemy(a) || isGroundedEnemy(b)
     );
     this.physics.add.collider(
       this.enemies,
       this.oneWayPlatforms,
       undefined,
-      (enemyObj) => enemyObj instanceof ShieldTrooper
+      (a, b) => a instanceof ShieldTrooper || b instanceof ShieldTrooper
     );
     this.physics.add.collider(
       this.enemies,
       this.crates,
       undefined,
-      (enemyObj) => enemyObj instanceof ShieldTrooper
+      (a, b) => a instanceof ShieldTrooper || b instanceof ShieldTrooper
     );
 
     // Allies & Pickups <-> ground & one-way platforms
@@ -729,271 +729,240 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(this.groundBody, this.pickups);
     this.physics.add.collider(this.pickups, this.oneWayPlatforms);
 
-    // Player projectiles <-> enemies (including Boss)
-    this.physics.add.overlap(
-      this.projectiles,
-      this.enemies,
-      (projObj, enemyObj) => {
-        if (!(projObj instanceof Projectile) || !(enemyObj instanceof Enemy)) {
-          return;
-        }
-        if (
-          !projObj.active ||
-          enemyObj.getIsDead() ||
-          projObj.hasHit(enemyObj)
-        ) {
-          return;
-        }
-
-        projObj.markHit(enemyObj);
-        const impactX = projObj.x;
-        const impactY = projObj.y;
-        const damage = projObj.damage;
-        const explosiveRadius = projObj.explosiveRadius;
-        const behavior = projObj.behavior;
-        const pBody = projObj.body as Phaser.Physics.Arcade.Body;
-        const vx = pBody.velocity.x;
-        const vy = pBody.velocity.y;
-
-        if (explosiveRadius > 0) {
-          projObj.deactivate();
-          this.triggerExplosion(impactX, impactY, explosiveRadius, damage);
-          return;
-        }
-
-        const result = enemyObj.takeDamage(damage, {
-          kind: behavior,
-          hitX: impactX,
-          hitY: impactY,
-          vx,
-          vy,
-        });
-
-        if (!projObj.piercing) {
-          projObj.deactivate();
-        }
-
-        if (result === 'damaged') {
-          this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
-        }
+    // Player projectiles <-> enemies (including Boss) — order-independent
+    this.physics.add.overlap(this.projectiles, this.enemies, (a, b) => {
+      const projObj =
+        a instanceof Projectile ? a : b instanceof Projectile ? b : null;
+      const enemyObj = a instanceof Enemy ? a : b instanceof Enemy ? b : null;
+      if (!projObj || !enemyObj) return;
+      if (!projObj.active || enemyObj.getIsDead() || projObj.hasHit(enemyObj)) {
+        return;
       }
-    );
+
+      projObj.markHit(enemyObj);
+      const impactX = projObj.x;
+      const impactY = projObj.y;
+      const damage = projObj.damage;
+      const explosiveRadius = projObj.explosiveRadius;
+      const behavior = projObj.behavior;
+      const pBody = projObj.body as Phaser.Physics.Arcade.Body;
+      const vx = pBody.velocity.x;
+      const vy = pBody.velocity.y;
+
+      if (explosiveRadius > 0) {
+        projObj.deactivate();
+        this.triggerExplosion(impactX, impactY, explosiveRadius, damage);
+        return;
+      }
+
+      const result = enemyObj.takeDamage(damage, {
+        kind: behavior,
+        hitX: impactX,
+        hitY: impactY,
+        vx,
+        vy,
+      });
+
+      if (!projObj.piercing) {
+        projObj.deactivate();
+      }
+
+      if (result === 'damaged') {
+        this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
+      }
+    });
 
     // Player projectiles <-> crates
-    this.physics.add.overlap(
-      this.projectiles,
-      this.crates,
-      (projObj, crateObj) => {
-        if (!(projObj instanceof Projectile)) return;
-        const crate = crateObj as CrateObject;
-        if (!projObj.active || !crate.active || projObj.hasHit(crate)) return;
-
-        projObj.markHit(crate);
-        const impactX = projObj.x;
-        const impactY = projObj.y;
-        const damage = projObj.damage;
-        const explosiveRadius = projObj.explosiveRadius;
-
-        if (!projObj.piercing) {
-          projObj.deactivate();
-        }
-
-        if (explosiveRadius > 0) {
-          this.triggerExplosion(impactX, impactY, explosiveRadius, damage);
-        } else {
-          this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
-          this.damageCrate(crate, damage);
-        }
+    this.physics.add.overlap(this.projectiles, this.crates, (a, b) => {
+      const projObj =
+        a instanceof Projectile ? a : b instanceof Projectile ? b : null;
+      const crate = (projObj === a ? b : a) as CrateObject;
+      if (!projObj || !projObj.active || !crate.active || projObj.hasHit(crate)) {
+        return;
       }
-    );
 
-    // Player projectiles <-> main ground (Group vs GameObject: groundBody first!)
-    this.physics.add.overlap(
-      this.groundBody,
-      this.projectiles,
-      (_groundObj, projObj) => {
-        if (!(projObj instanceof Projectile) || !projObj.active) return;
+      projObj.markHit(crate);
+      const impactX = projObj.x;
+      const impactY = projObj.y;
+      const damage = projObj.damage;
+      const explosiveRadius = projObj.explosiveRadius;
 
-        const x = projObj.x;
-        const y = GAME_CONFIG.GROUND_Y;
-        const explosiveRadius = projObj.explosiveRadius;
-        const damage = projObj.damage;
-
+      if (!projObj.piercing) {
         projObj.deactivate();
-        if (explosiveRadius > 0) {
-          this.triggerExplosion(x, y, explosiveRadius, damage);
-        } else {
-          this.sparkEmitter.emitParticleAt(x, y, 4);
-        }
       }
-    );
+
+      if (explosiveRadius > 0) {
+        this.triggerExplosion(impactX, impactY, explosiveRadius, damage);
+      } else {
+        this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
+        this.damageCrate(crate, damage);
+      }
+    });
+
+    // Player projectiles <-> main ground
+    this.physics.add.overlap(this.groundBody, this.projectiles, (a, b) => {
+      const projObj =
+        a instanceof Projectile ? a : b instanceof Projectile ? b : null;
+      if (!projObj || !projObj.active) return;
+
+      const x = projObj.x;
+      const y = GAME_CONFIG.GROUND_Y;
+      const explosiveRadius = projObj.explosiveRadius;
+      const damage = projObj.damage;
+
+      projObj.deactivate();
+      if (explosiveRadius > 0) {
+        this.triggerExplosion(x, y, explosiveRadius, damage);
+      } else {
+        this.sparkEmitter.emitParticleAt(x, y, 4);
+      }
+    });
 
     // Player projectiles <-> captive allies
-    this.physics.add.overlap(
-      this.projectiles,
-      this.allies,
-      (projObj, allyObj) => {
-        if (!(projObj instanceof Projectile) || !(allyObj instanceof AllyNpc)) {
-          return;
-        }
-        if (!projObj.active || allyObj.isRescued()) return;
-
-        if (!projObj.piercing) {
-          projObj.deactivate();
-        }
-        this.sparkEmitter.emitParticleAt(allyObj.x, allyObj.y - 14, 5);
-        allyObj.rescue(this.player.x);
+    this.physics.add.overlap(this.projectiles, this.allies, (a, b) => {
+      const projObj =
+        a instanceof Projectile ? a : b instanceof Projectile ? b : null;
+      const allyObj =
+        a instanceof AllyNpc ? a : b instanceof AllyNpc ? b : null;
+      if (!projObj || !allyObj || !projObj.active || allyObj.isRescued()) {
+        return;
       }
-    );
+
+      if (!projObj.piercing) {
+        projObj.deactivate();
+      }
+      this.sparkEmitter.emitParticleAt(allyObj.x, allyObj.y - 14, 5);
+      allyObj.rescue(this.player.x);
+    });
 
     // Grenades <-> ground, platforms, crates, enemies
-    this.physics.add.collider(
-      this.groundBody,
-      this.grenades,
-      (_groundObj, grenadeObj) => {
-        if (grenadeObj instanceof Grenade) {
-          this.detonateGrenade(grenadeObj);
-        }
+    const detonateFromPair = (a: unknown, b: unknown): void => {
+      const grenadeObj =
+        a instanceof Grenade ? a : b instanceof Grenade ? b : null;
+      if (grenadeObj) {
+        this.detonateGrenade(grenadeObj);
       }
-    );
+    };
+    this.physics.add.collider(this.groundBody, this.grenades, detonateFromPair);
     this.physics.add.collider(
       this.grenades,
       this.oneWayPlatforms,
-      (grenadeObj) => {
-        if (grenadeObj instanceof Grenade) {
-          this.detonateGrenade(grenadeObj);
-        }
-      }
+      detonateFromPair
     );
-    this.physics.add.collider(this.grenades, this.crates, (grenadeObj) => {
-      if (grenadeObj instanceof Grenade) {
+    this.physics.add.collider(this.grenades, this.crates, detonateFromPair);
+    this.physics.add.overlap(this.grenades, this.enemies, (a, b) => {
+      const grenadeObj =
+        a instanceof Grenade ? a : b instanceof Grenade ? b : null;
+      const enemyObj = a instanceof Enemy ? a : b instanceof Enemy ? b : null;
+      if (grenadeObj && enemyObj && !enemyObj.getIsDead()) {
         this.detonateGrenade(grenadeObj);
       }
     });
-    this.physics.add.overlap(
-      this.grenades,
-      this.enemies,
-      (grenadeObj, enemyObj) => {
-        if (
-          grenadeObj instanceof Grenade &&
-          enemyObj instanceof Enemy &&
-          !enemyObj.getIsDead()
-        ) {
-          this.detonateGrenade(grenadeObj);
-        }
-      }
-    );
 
     // Boss Mortars <-> ground, one-way platforms (when falling), player
+    const detonateMortarFromPair = (a: unknown, b: unknown): void => {
+      const mortarObj =
+        a instanceof BossMortar ? a : b instanceof BossMortar ? b : null;
+      if (mortarObj && mortarObj.active) {
+        this.detonateBossMortar(mortarObj);
+      }
+    };
     this.physics.add.collider(
       this.groundBody,
       this.bossMortars,
-      (_ground, mortarObj) => {
-        if (mortarObj instanceof BossMortar) {
-          this.detonateBossMortar(mortarObj);
-        }
-      }
+      detonateMortarFromPair
     );
     this.physics.add.collider(
       this.bossMortars,
       this.oneWayPlatforms,
-      (mortarObj) => {
-        if (mortarObj instanceof BossMortar) {
-          this.detonateBossMortar(mortarObj);
-        }
-      }
+      detonateMortarFromPair
     );
     this.physics.add.overlap(
       this.player,
       this.bossMortars,
-      (_playerObj, mortarObj) => {
-        if (mortarObj instanceof BossMortar && mortarObj.active) {
-          this.detonateBossMortar(mortarObj);
-        }
-      }
+      detonateMortarFromPair
     );
 
     // Enemy projectiles <-> player, ground, crates
-    this.physics.add.overlap(
-      this.player,
-      this.enemyProjectiles,
-      (_playerObj, projObj) => {
-        if (this.isGameOver || this.isMissionComplete) return;
-        if (!(projObj instanceof EnemyProjectile) || !projObj.active) return;
-        if (this.player.isInvulnerable(this.time.now)) return;
+    this.physics.add.overlap(this.player, this.enemyProjectiles, (a, b) => {
+      if (this.isGameOver || this.isMissionComplete) return;
+      const projObj =
+        a instanceof EnemyProjectile
+          ? a
+          : b instanceof EnemyProjectile
+            ? b
+            : null;
+      if (!projObj || !projObj.active) return;
+      if (this.player.isInvulnerable(this.time.now)) return;
 
-        const hitFromX = projObj.x;
-        projObj.deactivate();
-        this.player.takeHit(this.time.now, hitFromX);
-      }
-    );
-    this.physics.add.overlap(
-      this.groundBody,
-      this.enemyProjectiles,
-      (_ground, projObj) => {
-        if (!(projObj instanceof EnemyProjectile) || !projObj.active) return;
-        this.sparkEmitter.emitParticleAt(projObj.x, GAME_CONFIG.GROUND_Y, 3);
-        projObj.deactivate();
-      }
-    );
-    this.physics.add.overlap(
-      this.enemyProjectiles,
-      this.crates,
-      (projObj, crateObj) => {
-        if (!(projObj instanceof EnemyProjectile) || !projObj.active) return;
-        if (!(crateObj as CrateObject).active) return;
-        this.sparkEmitter.emitParticleAt(projObj.x, projObj.y, 3);
-        projObj.deactivate();
-      }
-    );
+      const hitFromX = projObj.x;
+      projObj.deactivate();
+      this.player.takeHit(this.time.now, hitFromX);
+    });
+    this.physics.add.overlap(this.groundBody, this.enemyProjectiles, (a, b) => {
+      const projObj =
+        a instanceof EnemyProjectile
+          ? a
+          : b instanceof EnemyProjectile
+            ? b
+            : null;
+      if (!projObj || !projObj.active) return;
+      this.sparkEmitter.emitParticleAt(projObj.x, GAME_CONFIG.GROUND_Y, 3);
+      projObj.deactivate();
+    });
+    this.physics.add.overlap(this.enemyProjectiles, this.crates, (a, b) => {
+      const projObj =
+        a instanceof EnemyProjectile
+          ? a
+          : b instanceof EnemyProjectile
+            ? b
+            : null;
+      const crateObj = (projObj === a ? b : a) as CrateObject;
+      if (!projObj || !projObj.active || !crateObj.active) return;
+      this.sparkEmitter.emitParticleAt(projObj.x, projObj.y, 3);
+      projObj.deactivate();
+    });
 
     // Player <-> direct enemy contact
-    this.physics.add.overlap(
-      this.player,
-      this.enemies,
-      (_playerObj, enemyObj) => {
-        if (this.isGameOver || this.isMissionComplete) return;
-        if (!(enemyObj instanceof Enemy) || enemyObj.getIsDead()) return;
-        if (this.player.isInvulnerable(this.time.now)) return;
-        this.player.takeHit(this.time.now, enemyObj.x);
-      }
-    );
+    this.physics.add.overlap(this.player, this.enemies, (a, b) => {
+      if (this.isGameOver || this.isMissionComplete) return;
+      const enemyObj = a instanceof Enemy ? a : b instanceof Enemy ? b : null;
+      if (!enemyObj || enemyObj.getIsDead()) return;
+      if (this.player.isInvulnerable(this.time.now)) return;
+      this.player.takeHit(this.time.now, enemyObj.x);
+    });
 
     // Player <-> captive allies
-    this.physics.add.overlap(
-      this.player,
-      this.allies,
-      (_playerObj, allyObj) => {
-        if (allyObj instanceof AllyNpc && !allyObj.isRescued()) {
-          allyObj.rescue(this.player.x);
-        }
+    this.physics.add.overlap(this.player, this.allies, (a, b) => {
+      const allyObj =
+        a instanceof AllyNpc ? a : b instanceof AllyNpc ? b : null;
+      if (allyObj && !allyObj.isRescued()) {
+        allyObj.rescue(this.player.x);
       }
-    );
+    });
 
     // Player <-> pickups
-    this.physics.add.overlap(
-      this.player,
-      this.pickups,
-      (_playerObj, pickupObj) => {
-        if (!(pickupObj instanceof Pickup) || !pickupObj.active) return;
-        const kind = pickupObj.kind;
-        const label = pickupObj.popupLabel;
-        const px = pickupObj.x;
-        const py = pickupObj.y - 12;
+    this.physics.add.overlap(this.player, this.pickups, (a, b) => {
+      const pickupObj =
+        a instanceof Pickup ? a : b instanceof Pickup ? b : null;
+      if (!pickupObj || !pickupObj.active) return;
+      const kind = pickupObj.kind;
+      const label = pickupObj.popupLabel;
+      const px = pickupObj.x;
+      const py = pickupObj.y - 12;
 
-        if (!pickupObj.collect()) return;
+      if (!pickupObj.collect()) return;
 
-        if (kind === 'BOMB') {
-          this.player.addBombs(PLAYER_CONFIG.BOMB_PICKUP_AMOUNT);
-        } else {
-          this.player.equipWeapon(kind);
-        }
-
-        soundManager.playPickup();
-        this.sparkEmitter.emitParticleAt(px, py, 8);
-        this.spawnFloatingText(px, py - 4, label, '#38bdf8');
+      if (kind === 'BOMB') {
+        this.player.addBombs(PLAYER_CONFIG.BOMB_PICKUP_AMOUNT);
+      } else {
+        this.player.equipWeapon(kind);
       }
-    );
+
+      soundManager.playPickup();
+      this.sparkEmitter.emitParticleAt(px, py, 8);
+      this.spawnFloatingText(px, py - 4, label, '#38bdf8');
+    });
   }
 
   private setupCamera(): void {
