@@ -147,7 +147,8 @@ export class SoundManager {
   private masterOut: AudioNode | null = null;
   private musicGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private muted = false;
+  private sfxMuted = false;
+  private musicMuted = false;
   private unlockBound = false;
   private readonly lastPlayedAt = new Map<string, number>();
 
@@ -189,19 +190,50 @@ export class SoundManager {
     }
   }
 
+  public isSfxMuted(): boolean {
+    return this.sfxMuted;
+  }
+
+  public setSfxMuted(flag: boolean): void {
+    this.sfxMuted = flag;
+  }
+
+  public toggleSfxMute(): boolean {
+    this.sfxMuted = !this.sfxMuted;
+    return this.sfxMuted;
+  }
+
+  public isMusicMuted(): boolean {
+    return this.musicMuted;
+  }
+
+  public setMusicMuted(flag: boolean): void {
+    this.musicMuted = flag;
+    this.syncMusicGain();
+  }
+
+  public toggleMusicMute(): boolean {
+    this.musicMuted = !this.musicMuted;
+    this.syncMusicGain();
+    return this.musicMuted;
+  }
+
   public isMuted(): boolean {
-    return this.muted;
+    return this.sfxMuted && this.musicMuted;
   }
 
   public setMuted(flag: boolean): void {
-    this.muted = flag;
+    this.sfxMuted = flag;
+    this.musicMuted = flag;
     this.syncMusicGain();
   }
 
   public toggleMute(): boolean {
-    this.muted = !this.muted;
+    const nextMuted = !(this.sfxMuted && this.musicMuted);
+    this.sfxMuted = nextMuted;
+    this.musicMuted = nextMuted;
     this.syncMusicGain();
-    return this.muted;
+    return nextMuted;
   }
 
   // ---------------------------------------------------------------------------
@@ -309,7 +341,7 @@ export class SoundManager {
   private syncMusicGain(): void {
     if (!this.ctx || !this.musicGain) return;
     const target =
-      this.muted || this.musicPaused || !this.currentTrack ? 0 : MUSIC_VOLUME;
+      this.musicMuted || this.musicPaused || !this.currentTrack ? 0 : MUSIC_VOLUME;
     try {
       this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
     } catch {
@@ -338,7 +370,7 @@ export class SoundManager {
     }
 
     while (this.musicNextNoteTime < now + SCHEDULE_AHEAD_SEC) {
-      if (!this.muted) {
+      if (!this.musicMuted) {
         this.scheduleMusicStep(
           this.ctx,
           pattern,
@@ -776,7 +808,7 @@ export class SoundManager {
       }
 
       const musicGain = ctx.createGain();
-      musicGain.gain.value = this.muted ? 0 : MUSIC_VOLUME;
+      musicGain.gain.value = this.musicMuted ? 0 : MUSIC_VOLUME;
       musicGain.connect(masterGain);
 
       this.ctx = ctx;
@@ -792,7 +824,7 @@ export class SoundManager {
   }
 
   private getPlayableContext(): AudioContext | null {
-    if (this.muted) return null;
+    if (this.sfxMuted) return null;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterOut) return null;
     if (ctx.state === 'suspended') {

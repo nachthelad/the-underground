@@ -171,9 +171,8 @@ export class InputManager {
   /**
    * Updates directional touch D-Pad state in a single atomic step:
    * - Left / Right: horizontal movement
+   * - Up: aim upward only (jumping is handled exclusively by the dedicated JUMP button)
    * - Down: crouch (or aim down mid-air)
-   * - Up: one-shot jump on rising edge (holding Up sustains jump arc without re-jumping),
-   *   plus aim-up when pushing straight Up (diagonals Up-Left/Up-Right jump while shooting horizontally).
    */
   public setTouchDpad(
     left: boolean,
@@ -183,9 +182,8 @@ export class InputManager {
   ): void {
     this.setTouchAction('left', left);
     this.setTouchAction('right', right);
+    this.setTouchAction('up', up);
     this.setTouchAction('down', down);
-    this.setTouchAction('jump', up);
-    this.setTouchAction('up', up && !left && !right);
   }
 
   public triggerPause(): void {

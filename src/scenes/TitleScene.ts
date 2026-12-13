@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   GAME_CONFIG,
+  HUD_EVENTS,
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
@@ -239,10 +240,15 @@ export class TitleScene extends Phaser.Scene {
       this.triggerStart();
     };
 
+    const onMuteChanged = (): void => {
+      this.updateMuteLabel();
+    };
+
     kb.on('keydown-ENTER', onStartKey);
     kb.on('keydown-SPACE', onStartKey);
     kb.on('keydown-M', onMuteKey);
     this.input.on('pointerdown', onPointerDown);
+    this.game.events.on(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.startBlinkTween?.stop();
@@ -251,6 +257,7 @@ export class TitleScene extends Phaser.Scene {
       kb.off('keydown-SPACE', onStartKey);
       kb.off('keydown-M', onMuteKey);
       this.input.off('pointerdown', onPointerDown);
+      this.game.events.off(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
     });
   }
 
