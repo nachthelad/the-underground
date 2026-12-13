@@ -43,8 +43,23 @@ Todos los archivos listados abajo son **opcionales**. Si un archivo todavía no 
 
 | Clave (`ASSET_KEYS`) | Ruta relativa en `public/` | Dimensiones recomendadas (px) | Dirección base | Hitbox jugable (px) |
 | --- | --- | --- | --- | --- |
-| `boss1_body` | `assets/bosses/terra_dreadnought.png` | `136 × 116` | Mirando **izquierda** | `118 × 114` |
+| `boss1_body` | `assets/bosses/terra_dreadnought.png` | `136 × 116` | Mirando **izquierda** | `124 × 90` |
 | `boss2_body` | `assets/bosses/vulcan_02.png` | `140 × 132` | Mirando **izquierda** | `112 × 118` |
+| `boss2_claw` | `assets/bosses/vulcan_claw.png` | `44 × 30` | Mirando **izquierda** | Garra hidráulica articulada de Vulcan-02 |
+| `boss2_arm` | `assets/bosses/vulcan_arm.png` | `32 × 12` | Tileable X | Brazo/pistón hidráulico de Vulcan-02 |
+| `pickup_1up` | `assets/sprites/pickup_1up.png` | `24 × 24` | Frontal | Caja verde esmeralda de Vida Extra (`1UP`) soltada por cajas clave |
+
+### Tiles de Entorno y Props Destructibles
+
+| Clave (`ASSET_KEYS`) | Ruta relativa en `public/` | Dimensiones (px) | Tileable X | Notas |
+| --- | --- | --- | --- | --- |
+| `ground_tile` | `assets/tiles/stage1_ground.png` | `64 × 32` | Sí | Piso industrial Stage 1 con chapa antiderrapante, rayas diagonales desgastadas y paneles remachados. |
+| `platform_tile` | `assets/tiles/stage1_platform.png` | `64 × 12` | Sí | Pasarela saltable Stage 1 con deck superior claro y celosía metálica oxidada (fondo transparente). |
+| `ground_tile_volcanic` | `assets/tiles/stage2_ground.png` | `64 × 32` | Sí | Piso volcánico Stage 2 de basalto oscuro con fisuras de magma y rayas de peligro naranjas. |
+| `platform_tile_volcanic` | `assets/tiles/stage2_platform.png` | `64 × 12` | Sí | Pasarela metálica Stage 2 con reflejo cálido de lava inferior (fondo transparente). |
+| `lava_tile` | `assets/tiles/stage2_lava.png` | `64 × 32` | Sí | Superficie de lava fundida con scroll horizontal animado. |
+| `crate` | `assets/tiles/crate.png` | `24 × 24` | No | Caja militar destructible de madera con vetas y esquineros metálicos remachados. |
+| `crate_damaged` | `assets/tiles/crate_damaged.png` | `24 × 24` | No | Caja astillada y agrietada tras recibir daño. |
 
 > **Nota sobre variantes/estados:** Cuando uses sprites reales, los **Thermal ShieldTroopers** (Stage 2) y la **Fase 2 Overdrive** de ambos jefes aplican automáticamente un tinte térmico/dañado sobre el sprite real sin revertir al placeholder.
 

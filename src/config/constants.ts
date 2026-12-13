@@ -32,6 +32,7 @@ export const PLAYER_CONFIG = {
   COYOTE_TIME_MS: 100,
   JUMP_BUFFER_MS: 90,
   INITIAL_LIVES: 3,
+  MAX_LIVES: 9,
   INVULNERABILITY_MS: 2000,
   INITIAL_BOMBS: 10,
   BOMB_PICKUP_AMOUNT: 5,
@@ -195,6 +196,8 @@ export const TEXTURE_KEYS = {
   BOSS_MORTAR: 'boss_mortar',
   VULCAN_HULL: ASSET_KEYS.BOSS2_BODY,
   VULCAN_HULL_DAMAGED: 'vulcan_hull_damaged',
+  VULCAN_CLAW: ASSET_KEYS.BOSS2_CLAW,
+  VULCAN_ARM: ASSET_KEYS.BOSS2_ARM,
   VULCAN_FIREBALL: 'vulcan_fireball',
   VULCAN_MISSILE: 'vulcan_missile',
   MAGMA_ORB: 'magma_orb',
@@ -207,6 +210,7 @@ export const TEXTURE_KEYS = {
   PICKUP_ROCKET: 'pickup_rocket',
   PICKUP_LASER: 'pickup_laser',
   PICKUP_BOMB: 'pickup_bomb',
+  PICKUP_1UP: ASSET_KEYS.PICKUP_1UP,
 
   // FX & Environment
   MUZZLE_FLASH: 'muzzle_flash',

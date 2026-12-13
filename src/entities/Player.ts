@@ -304,6 +304,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.callbacks.onInventoryChanged();
   }
 
+  public addLife(amount = 1): boolean {
+    if (this.isDead) return false;
+    const prev = this.lives;
+    this.lives = Math.min(PLAYER_CONFIG.MAX_LIVES, this.lives + amount);
+    if (this.lives !== prev) {
+      this.callbacks.onInventoryChanged();
+      return true;
+    }
+    return false;
+  }
+
   public getWeaponId(): WeaponId {
     return this.currentWeapon.id;
   }

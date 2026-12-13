@@ -22,9 +22,21 @@ export const ASSET_KEYS = {
   FX_EXPLOSION: 'fx_explosion',
   PICKUP_SHEET: 'pickup_sheet',
 
-  // Boss base hulls
+  // Boss base hulls & parts
   BOSS1_BODY: 'boss1_body',
   BOSS2_BODY: 'boss2_body',
+  BOSS2_CLAW: 'boss2_claw',
+  BOSS2_ARM: 'boss2_arm',
+  PICKUP_1UP: 'pickup_1up',
+
+  // Environment tiles & destructible props
+  GROUND_TILE: 'ground_tile',
+  GROUND_TILE_VOLCANIC: 'ground_tile_volcanic',
+  PLATFORM_TILE: 'platform_tile',
+  PLATFORM_TILE_VOLCANIC: 'platform_tile_volcanic',
+  LAVA_TILE: 'lava_tile',
+  CRATE: 'crate',
+  CRATE_DAMAGED: 'crate_damaged',
 } as const;
 
 export type AssetKey = (typeof ASSET_KEYS)[keyof typeof ASSET_KEYS];
@@ -74,7 +86,7 @@ export interface ImageAssetDef {
   readonly path: string;
   readonly width: number;
   readonly height: number;
-  readonly category: 'ui' | 'background' | 'boss';
+  readonly category: 'ui' | 'background' | 'boss' | 'tile';
   readonly tileableX?: boolean;
 }
 
@@ -166,7 +178,7 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
     tileableX: true,
   },
 
-  // Boss Base Sprites
+  // Boss Base Sprites & Parts
   {
     key: ASSET_KEYS.BOSS1_BODY,
     path: 'assets/bosses/terra_dreadnought.png',
@@ -180,6 +192,84 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
     width: 140,
     height: 132,
     category: 'boss',
+  },
+  {
+    key: ASSET_KEYS.BOSS2_CLAW,
+    path: 'assets/bosses/vulcan_claw.png',
+    width: 44,
+    height: 30,
+    category: 'boss',
+  },
+  {
+    key: ASSET_KEYS.BOSS2_ARM,
+    path: 'assets/bosses/vulcan_arm.png',
+    width: 32,
+    height: 12,
+    category: 'boss',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.PICKUP_1UP,
+    path: 'assets/sprites/pickup_1up.png',
+    width: 24,
+    height: 24,
+    category: 'ui',
+  },
+
+  // Environment Tiles & Destructible Props
+  {
+    key: ASSET_KEYS.GROUND_TILE,
+    path: 'assets/tiles/stage1_ground.png',
+    width: 64,
+    height: 32,
+    category: 'tile',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.PLATFORM_TILE,
+    path: 'assets/tiles/stage1_platform.png',
+    width: 64,
+    height: 12,
+    category: 'tile',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.GROUND_TILE_VOLCANIC,
+    path: 'assets/tiles/stage2_ground.png',
+    width: 64,
+    height: 32,
+    category: 'tile',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.PLATFORM_TILE_VOLCANIC,
+    path: 'assets/tiles/stage2_platform.png',
+    width: 64,
+    height: 12,
+    category: 'tile',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.LAVA_TILE,
+    path: 'assets/tiles/stage2_lava.png',
+    width: 64,
+    height: 32,
+    category: 'tile',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.CRATE,
+    path: 'assets/tiles/crate.png',
+    width: 24,
+    height: 24,
+    category: 'tile',
+  },
+  {
+    key: ASSET_KEYS.CRATE_DAMAGED,
+    path: 'assets/tiles/crate_damaged.png',
+    width: 24,
+    height: 24,
+    category: 'tile',
   },
 ];
 

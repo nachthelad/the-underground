@@ -10,7 +10,9 @@ dist-ssr/
 .env.*
 *.local
 .vite/
-.vercel/
+.vercel
+__pycache__/
+*.pyc/
 
 # Logs & OS files
 *.log
@@ -19,3 +21,5 @@ npm-debug.log*
 Thumbs.db
 
 .vercel
+__pycache__/
+*.pyc

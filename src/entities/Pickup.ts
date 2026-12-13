@@ -8,13 +8,14 @@ import { DEPTHS, TEXTURE_KEYS } from '../config/constants';
 import type { WeaponId } from '../config/weapons';
 import { applyAnchoredHitbox, hasTextureFrame } from '../utils/spriteHelpers';
 
-export type PickupKind = Exclude<WeaponId, 'PISTOL'> | 'BOMB';
+export type PickupKind = Exclude<WeaponId, 'PISTOL'> | 'BOMB' | 'EXTRA_LIFE';
 
 const PICKUP_TEXTURES: Record<PickupKind, string> = {
   SHOTGUN: TEXTURE_KEYS.PICKUP_SHOTGUN,
   ROCKET: TEXTURE_KEYS.PICKUP_ROCKET,
   LASER: TEXTURE_KEYS.PICKUP_LASER,
   BOMB: TEXTURE_KEYS.PICKUP_BOMB,
+  EXTRA_LIFE: TEXTURE_KEYS.PICKUP_1UP,
 };
 
 const PICKUP_LABELS: Record<PickupKind, string> = {
@@ -22,6 +23,7 @@ const PICKUP_LABELS: Record<PickupKind, string> = {
   ROCKET: 'ROCKET!',
   LASER: 'LASER!',
   BOMB: '+5 BOMBS',
+  EXTRA_LIFE: '1UP!',
 };
 
 export class Pickup extends Phaser.Physics.Arcade.Sprite {
@@ -37,8 +39,10 @@ export class Pickup extends Phaser.Physics.Arcade.Sprite {
     kind: PickupKind,
     withHop = false
   ) {
-    const frameIdx = PICKUP_SHEET_FRAMES[kind];
+    const frameIdx =
+      kind === 'EXTRA_LIFE' ? undefined : PICKUP_SHEET_FRAMES[kind];
     const useRealSheet =
+      frameIdx !== undefined &&
       isRealAssetLoaded(ASSET_KEYS.PICKUP_SHEET) &&
       hasTextureFrame(scene, ASSET_KEYS.PICKUP_SHEET, frameIdx);
     super(

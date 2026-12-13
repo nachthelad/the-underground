@@ -50,6 +50,17 @@ STATIC_SPECS: tuple[StaticAssetSpec, ...] = (
     # Jefes (preservan proporción y anclaje inferior)
     StaticAssetSpec("bosses/terra_dreadnought.png", 136, 116, "contain_bottom"),
     StaticAssetSpec("bosses/vulcan_02.png", 140, 132, "contain_bottom"),
+    StaticAssetSpec("bosses/vulcan_claw.png", 44, 30, "exact"),
+    StaticAssetSpec("bosses/vulcan_arm.png", 32, 12, "exact"),
+    StaticAssetSpec("sprites/pickup_1up.png", 24, 24, "exact"),
+    # Tiles de entorno y cajas destructibles
+    StaticAssetSpec("tiles/stage1_ground.png", 64, 32, "exact"),
+    StaticAssetSpec("tiles/stage1_platform.png", 64, 12, "exact"),
+    StaticAssetSpec("tiles/stage2_ground.png", 64, 32, "exact"),
+    StaticAssetSpec("tiles/stage2_platform.png", 64, 12, "exact"),
+    StaticAssetSpec("tiles/stage2_lava.png", 64, 32, "exact"),
+    StaticAssetSpec("tiles/crate.png", 24, 24, "exact"),
+    StaticAssetSpec("tiles/crate_damaged.png", 24, 24, "exact"),
 )
 
 
@@ -735,15 +746,14 @@ def draw_pixel_ally_sheet() -> Image.Image:
 
 
 def build_ally_npc_sheet() -> None:
-    src = find_raw_artifact("ally_npc_raw")
+    src = find_raw_artifact("pow_worker_spritesheet") or find_raw_artifact("ally_npc_raw")
     dst = ASSETS_DIR / "sprites/ally_npc.png"
     if src:
         frames = split_horizontal_frames(remove_magenta_background(Image.open(src)), 6)
-        cap_scale = 34 / max(f.height for f in frames[:2])
-        run_scale = 38 / max(f.height for f in frames[2:])
-        cells = [place_frame(f, 48, 48, cap_scale, anchor="bottom") for f in frames[:2]] + [
-            place_frame(f, 48, 48, run_scale, anchor="bottom") for f in frames[2:]
-        ]
+        # Escala única humana consistente entre arrodillado (captive) y corriendo con brazo en alto (run)
+        ref_run_h = max(f.height for f in frames[2:])
+        scale = 46 / ref_run_h
+        cells = [place_frame(f, 48, 48, scale, anchor="bottom") for f in frames]
         out = pack_strip(cells, 48, 48)
     else:
         out = draw_pixel_ally_sheet()
@@ -807,6 +817,16 @@ def verify_all_outputs() -> None:
         "backgrounds/stage2_mid.png": (480, 270),
         "bosses/terra_dreadnought.png": (136, 116),
         "bosses/vulcan_02.png": (140, 132),
+        "bosses/vulcan_claw.png": (44, 30),
+        "bosses/vulcan_arm.png": (32, 12),
+        "sprites/pickup_1up.png": (24, 24),
+        "tiles/stage1_ground.png": (64, 32),
+        "tiles/stage1_platform.png": (64, 12),
+        "tiles/stage2_ground.png": (64, 32),
+        "tiles/stage2_platform.png": (64, 12),
+        "tiles/stage2_lava.png": (64, 32),
+        "tiles/crate.png": (24, 24),
+        "tiles/crate_damaged.png": (24, 24),
         "sprites/player.png": (1024, 64),
         "sprites/shield_trooper.png": (512, 64),
         "sprites/spider_drone.png": (288, 48),
@@ -834,9 +854,39 @@ def verify_all_outputs() -> None:
     print(f"\nTotal verificados: {ok}/{len(expected)} assets exactamente en especificación.")
 
 
+def build_boss_sprites() -> None:
+    """
+    Si existen sprites 16-bit generados de jefes con fondo magenta en
+    RAW_ARTIFACT_DIR, limpia el chroma-key, recorta y ancla con NEAREST.
+    """
+    boss_jobs = [
+        ("terra_dreadnought_laser_eye", "bosses/terra_dreadnought.png", 136, 116, "bottom"),
+        ("vulcan02_boss_sprite", "bosses/vulcan_02.png", 140, 132, "bottom"),
+        ("vulcan_hydraulic_pincer_claw", "bosses/vulcan_claw.png", 44, 30, "center"),
+    ]
+    for prefix, rel_dst, tw, th, anchor in boss_jobs:
+        src = find_raw_artifact(prefix)
+        if not src:
+            continue
+        rgba = remove_magenta_background(Image.open(src))
+        bbox = rgba.getbbox()
+        if bbox:
+            rgba = rgba.crop(bbox)
+        sw, sh = rgba.size
+        scale = min(tw / sw, th / sh)
+        out = place_frame(rgba, tw, th, scale, anchor=anchor)
+        dst = ASSETS_DIR / rel_dst
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        out.save(dst, format="PNG", optimize=True)
+        print(
+            f"[BOSS]    {rel_dst:<32} {sw}x{sh} -> {out.width}x{out.height} NEAREST ({dst.stat().st_size / 1024:.1f} KB)"
+        )
+
+
 def main() -> None:
     process_static_assets()
-    print("\n=== 2. Procesando y ensamblando sprite sheets ===")
+    print("\n=== 2. Procesando y ensamblando sprite sheets y jefes ===")
+    build_boss_sprites()
     build_player_sheet()
     build_shield_trooper_sheet()
     build_spider_drone_sheet()

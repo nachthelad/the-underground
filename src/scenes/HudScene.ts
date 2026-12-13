@@ -67,6 +67,9 @@ export class HudScene extends Phaser.Scene {
 
   // Pause overlay
   private pauseContainer!: Phaser.GameObjects.Container;
+  private pausePanelContainer!: Phaser.GameObjects.Container;
+  private pauseSelectorGfx!: Phaser.GameObjects.Graphics;
+  private pauseLedTween: Phaser.Tweens.Tween | null = null;
   private pauseOptionTexts: Phaser.GameObjects.BitmapText[] = [];
   private pauseHitZones: Phaser.GameObjects.Zone[] = [];
   private pauseSelectedIndex = 0;
@@ -291,6 +294,8 @@ export class HudScene extends Phaser.Scene {
       this.continueCountdownTimer?.remove(false);
       this.goBlinkTween?.stop();
       this.bossWarningTween?.stop();
+      this.pauseLedTween?.stop();
+      this.pauseLedTween = null;
       this.game.events.off(HUD_EVENTS.STATE_UPDATED, handleStateUpdate);
       this.game.events.off(HUD_EVENTS.GO_PROMPT, handleGoPrompt);
       this.game.events.off(HUD_EVENTS.BOSS_WARNING, handleBossWarning);
@@ -390,32 +395,162 @@ export class HudScene extends Phaser.Scene {
   private createPauseOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
     const cy = GAME_CONFIG.HEIGHT / 2;
+    const panelW = 286;
+    const panelH = 200;
+    const left = -panelW / 2;
+    const top = -panelH / 2;
 
-    const backdrop = this.add.graphics();
-    backdrop.fillStyle(0x090b10, 0.8);
-    backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-    backdrop.fillStyle(0x0f172a, 0.96);
-    backdrop.fillRect(cx - 128, cy - 84, 256, 168);
-    backdrop.lineStyle(2, 0xfbbf24, 0.95);
-    backdrop.strokeRect(cx - 128, cy - 84, 256, 168);
-    backdrop.fillStyle(0xfbbf24, 0.14);
-    backdrop.fillRect(cx - 126, cy - 82, 252, 28);
+    // Dark atmospheric backdrop with subtle arcade CRT scanlines
+    const dimBg = this.add.graphics();
+    dimBg.fillStyle(0x06080e, 0.8);
+    dimBg.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
+    dimBg.fillStyle(0x000000, 0.24);
+    for (let sy = 0; sy < GAME_CONFIG.HEIGHT; sy += 3) {
+      dimBg.fillRect(0, sy, GAME_CONFIG.WIDTH, 1);
+    }
 
+    // Armored industrial steel pause frame (drawn in panel-local coords around 0,0)
+    const frame = this.add.graphics();
+
+    // Heavy cast drop shadow
+    frame.fillStyle(0x000000, 0.7);
+    frame.fillRect(left + 4, top + 4, panelW, panelH);
+
+    // Outer dark iron border + 3D beveled metallic rim
+    frame.fillStyle(0x0c0e14, 1);
+    frame.fillRect(left, top, panelW, panelH);
+    frame.fillStyle(0x64748b, 1);
+    frame.fillRect(left + 1, top + 1, panelW - 2, 2);
+    frame.fillRect(left + 1, top + 1, 2, panelH - 2);
+    frame.fillStyle(0x1e2532, 1);
+    frame.fillRect(left + 1, top + panelH - 3, panelW - 2, 2);
+    frame.fillRect(left + panelW - 3, top + 1, 2, panelH - 2);
+
+    // Main dark armored steel interior
+    frame.fillStyle(0x111622, 0.98);
+    frame.fillRect(left + 3, top + 3, panelW - 6, panelH - 6);
+
+    // Subtle metallic tactical grid tint inside body
+    frame.lineStyle(1, 0x1e293b, 0.45);
+    for (let gx = left + 18; gx < left + panelW - 6; gx += 20) {
+      frame.lineBetween(gx, top + 44, gx, top + panelH - 22);
+    }
+
+    // Inner amber tactical outline
+    frame.lineStyle(1, 0xd97706, 0.75);
+    frame.strokeRect(left + 4, top + 4, panelW - 8, panelH - 8);
+
+    // Top industrial diagonal hazard stripe strip (6px tall)
+    frame.fillStyle(0x14161b, 1);
+    frame.fillRect(left + 5, top + 5, panelW - 10, 6);
+    for (let sx = left + 5; sx < left + panelW - 5; sx += 14) {
+      const wClip = Math.min(7, left + panelW - 5 - sx);
+      frame.fillStyle(0xeab308, 0.95);
+      frame.fillRect(sx, top + 5, wClip, 6);
+      frame.fillStyle(0xb45309, 0.9);
+      frame.fillRect(sx, top + 10, wClip, 1);
+    }
+
+    // Header compartment background
+    frame.fillStyle(0x1a2030, 0.96);
+    frame.fillRect(left + 5, top + 11, panelW - 10, 34);
+    frame.fillStyle(0x0b0e14, 1);
+    frame.fillRect(left + 5, top + 45, panelW - 10, 2);
+    frame.fillStyle(0xf59e0b, 0.8);
+    frame.fillRect(left + 5, top + 44, panelW - 10, 1);
+
+    // 1P Portrait recessed steel socket on left side of header
+    const portX = left + 12;
+    const portY = top + 15;
+    frame.fillStyle(0x090b10, 1);
+    frame.fillRect(portX - 1, portY - 1, 28, 28);
+    frame.lineStyle(1, 0xfbbf24, 0.9);
+    frame.strokeRect(portX - 1, portY - 1, 28, 28);
+
+    // 4 reinforced steel corner plates with rivets
+    const cornerCoords = [
+      [left + 6, top + 6],
+      [left + panelW - 10, top + 6],
+      [left + 6, top + panelH - 10],
+      [left + panelW - 10, top + panelH - 10],
+    ];
+    for (const [rx, ry] of cornerCoords) {
+      frame.fillStyle(0x94a3b8, 1);
+      frame.fillRect(rx, ry, 2, 2);
+      frame.fillStyle(0x090b10, 1);
+      frame.fillRect(rx + 2, ry + 2, 1, 1);
+    }
+
+    // Footer bar at bottom of panel
+    frame.fillStyle(0x0b0f18, 0.95);
+    frame.fillRect(left + 5, top + panelH - 22, panelW - 10, 17);
+    frame.fillStyle(0x334155, 0.9);
+    frame.fillRect(left + 5, top + panelH - 22, panelW - 10, 1);
+
+    // Hero portrait inside header socket
+    const portrait = this.add
+      .image(portX, portY, ASSET_KEYS.UI_PORTRAIT)
+      .setOrigin(0, 0)
+      .setDisplaySize(26, 26);
+
+    // Layered bold arcade PAUSED title + tactical sub-label
+    const headingShadow = createPixelText(
+      this,
+      10,
+      top + 25,
+      'PAUSED',
+      16,
+      0x9a3412
+    ).setOrigin(0.5);
     const heading = createPixelText(
       this,
-      cx,
-      cy - 68,
+      8,
+      top + 23,
       'PAUSED',
       16,
       0xfacc15
     ).setOrigin(0.5);
 
-    const items: Phaser.GameObjects.GameObject[] = [backdrop, heading];
+    const subHeader = createPixelText(
+      this,
+      8,
+      top + 38,
+      'TACTICAL STANDBY',
+      8,
+      0x38bdf8
+    ).setOrigin(0.5);
+
+    // Blinking amber status LED on right side of header
+    const statusLed = this.add
+      .rectangle(left + panelW - 18, top + 27, 6, 6, 0xfacc15, 1)
+      .setStrokeStyle(1, 0x7c2d12, 1);
+    this.pauseLedTween?.stop();
+    this.pauseLedTween = this.tweens.add({
+      targets: statusLed,
+      alpha: 0.25,
+      duration: 420,
+      yoyo: true,
+      repeat: -1,
+    });
+
+    // Dynamic highlighted bar drawn behind the active menu option
+    this.pauseSelectorGfx = this.add.graphics();
+
+    const panelItems: Phaser.GameObjects.GameObject[] = [
+      frame,
+      portrait,
+      headingShadow,
+      heading,
+      subHeader,
+      statusLed,
+      this.pauseSelectorGfx,
+    ];
 
     this.pauseOptionTexts = PAUSE_OPTIONS.map((label, idx) => {
-      const rowY = cy - 34 + idx * 19;
+      const localY = top + 62 + idx * 22;
+      const worldRowY = cy + localY;
       const hitZone = this.add
-        .zone(cx, rowY, 224, 18)
+        .zone(cx, worldRowY, 240, 20)
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true });
       this.pauseHitZones.push(hitZone);
@@ -443,28 +578,30 @@ export class HudScene extends Phaser.Scene {
 
       const txt = createPixelText(
         this,
-        cx,
-        rowY,
+        0,
+        localY,
         label,
         8,
         0xcbd5e1
       ).setOrigin(0.5);
-      items.push(hitZone, txt);
+      panelItems.push(txt);
       return txt;
     });
 
     const hint = createPixelText(
       this,
-      cx,
-      cy + 70,
-      'TAP OR ENTER TO SELECT',
+      0,
+      top + panelH - 13,
+      'TAP / ENTER: OK   ESC: RESUME',
       8,
       0x94a3b8
     ).setOrigin(0.5);
-    items.push(hint);
+    panelItems.push(hint);
+
+    this.pausePanelContainer = this.add.container(cx, cy, panelItems);
 
     this.pauseContainer = this.add
-      .container(0, 0, items)
+      .container(0, 0, [dimBg, this.pausePanelContainer, ...this.pauseHitZones])
       .setDepth(120)
       .setVisible(false);
 
@@ -486,6 +623,16 @@ export class HudScene extends Phaser.Scene {
       );
     } else {
       this.pauseContainer.setVisible(true);
+      this.pausePanelContainer.setScale(0.94);
+      this.pausePanelContainer.setAlpha(0.75);
+      this.tweens.add({
+        targets: this.pausePanelContainer,
+        scaleX: 1,
+        scaleY: 1,
+        alpha: 1,
+        duration: 120,
+        ease: 'Back.easeOut',
+      });
       this.setZoneGroupEnabled(this.pauseHitZones, true);
     }
 
@@ -506,13 +653,40 @@ export class HudScene extends Phaser.Scene {
   private refreshPauseMenuLabels(): void {
     const sfxLabel = soundManager.isSfxMuted() ? 'SFX: OFF' : 'SFX: ON';
     const musicLabel = soundManager.isMusicMuted() ? 'MUSIC: OFF' : 'MUSIC: ON';
+    const panelH = 200;
+    const top = -panelH / 2;
+
+    if (this.pauseSelectorGfx) {
+      this.pauseSelectorGfx.clear();
+      // Draw subtle recessed slot backgrounds for all rows
+      for (let idx = 0; idx < PAUSE_OPTIONS.length; idx++) {
+        const localY = top + 62 + idx * 22;
+        const selected = idx === this.pauseSelectedIndex;
+        if (selected) {
+          this.pauseSelectorGfx.fillStyle(0xf59e0b, 0.22);
+          this.pauseSelectorGfx.fillRect(-120, localY - 9, 240, 18);
+          this.pauseSelectorGfx.lineStyle(1, 0xfbbf24, 0.95);
+          this.pauseSelectorGfx.strokeRect(-120, localY - 9, 240, 18);
+          // Bright arcade side chevrons / accent bars
+          this.pauseSelectorGfx.fillStyle(0xfacc15, 1);
+          this.pauseSelectorGfx.fillRect(-120, localY - 9, 4, 18);
+          this.pauseSelectorGfx.fillRect(116, localY - 9, 4, 18);
+        } else {
+          this.pauseSelectorGfx.fillStyle(0x1e293b, 0.45);
+          this.pauseSelectorGfx.fillRect(-118, localY - 8, 236, 16);
+          this.pauseSelectorGfx.lineStyle(1, 0x334155, 0.55);
+          this.pauseSelectorGfx.strokeRect(-118, localY - 8, 236, 16);
+        }
+      }
+    }
+
     this.pauseOptionTexts.forEach((txt, idx) => {
       const baseLabel =
         idx === 1 ? sfxLabel : idx === 2 ? musicLabel : PAUSE_OPTIONS[idx];
       const selected = idx === this.pauseSelectedIndex;
       txt.setText(selected ? `> ${baseLabel} <` : baseLabel);
       if (selected) {
-        txt.setTint(0xfacc15);
+        txt.setTint(0xfef08a);
       } else if (
         (idx === 1 && soundManager.isSfxMuted()) ||
         (idx === 2 && soundManager.isMusicMuted())

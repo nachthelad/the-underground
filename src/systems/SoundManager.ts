@@ -643,6 +643,20 @@ export class SoundManager {
     this.playTone(ctx, 'square', 1046, 1046, 0.13, 0.1, now + 0.13);
   }
 
+  public playExtraLife(): void {
+    const ctx = this.getThrottledContext('extra_life', 160);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Classic ascending arcade 1UP fanfare
+    const notes = [659, 784, 1318, 1046, 1175, 1568];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.06;
+      const dur = idx === notes.length - 1 ? 0.16 : 0.055;
+      this.playTone(ctx, 'square', freq, freq, dur, 0.095, start);
+    });
+  }
+
   public playPlayerHurt(): void {
     const ctx = this.getThrottledContext('player_hurt', 140);
     if (!ctx) return;

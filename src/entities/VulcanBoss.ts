@@ -53,6 +53,8 @@ type VulcanState =
 export class VulcanBoss extends Enemy {
   private readonly bossCallbacks: VulcanBossCallbacks;
   private readonly fxGraphics: Phaser.GameObjects.Graphics;
+  private readonly armSprite: Phaser.GameObjects.TileSprite | null;
+  private readonly clawSprite: Phaser.GameObjects.Image | null;
 
   private aiState: VulcanState = 'emerging';
   private enraged = false;
@@ -91,9 +93,33 @@ export class VulcanBoss extends Enemy {
 
     this.facing = -1;
     this.fxGraphics = scene.add.graphics().setDepth(DEPTHS.FX + 1);
+
+    const hasRealClaw =
+      isRealAssetLoaded(ASSET_KEYS.BOSS2_CLAW) &&
+      isRealAssetLoaded(ASSET_KEYS.BOSS2_ARM);
+    if (hasRealClaw) {
+      this.armSprite = scene.add
+        .tileSprite(this.x - 50, this.y - 55, 20, 12, ASSET_KEYS.BOSS2_ARM)
+        .setOrigin(0, 0.5)
+        .setDepth(DEPTHS.ENEMIES + 1);
+      this.clawSprite = scene.add
+        .image(this.x - 68, this.y - 56, ASSET_KEYS.BOSS2_CLAW)
+        .setOrigin(0.78, 0.5)
+        .setDepth(DEPTHS.ENEMIES + 2);
+    } else {
+      this.armSprite = null;
+      this.clawSprite = null;
+    }
+
     this.once(Phaser.GameObjects.Events.DESTROY, () => {
       if (this.fxGraphics.scene) {
         this.fxGraphics.destroy();
+      }
+      if (this.armSprite?.scene) {
+        this.armSprite.destroy();
+      }
+      if (this.clawSprite?.scene) {
+        this.clawSprite.destroy();
       }
     });
   }
@@ -105,6 +131,10 @@ export class VulcanBoss extends Enemy {
   public clearTelegraphFx(): void {
     if (this.fxGraphics.scene) {
       this.fxGraphics.clear();
+    }
+    if (this.isDead) {
+      this.armSprite?.setVisible(false);
+      this.clawSprite?.setVisible(false);
     }
   }
 
@@ -120,8 +150,9 @@ export class VulcanBoss extends Enemy {
     }
 
     // Bonus weakpoint damage when hitting the central Fusion Reactor Core
-    const coreX = this.x - 11;
-    const coreY = this.y - 63;
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS2_BODY);
+    const coreX = this.x + (hasRealBoss ? 10 : -11);
+    const coreY = this.y - (hasRealBoss ? 61 : 63);
     const distToCore = Phaser.Math.Distance.Between(
       source.hitX,
       source.hitY,
@@ -357,8 +388,9 @@ export class VulcanBoss extends Enemy {
     // Always draw idle claw during Fusion Core & Missile patterns
     this.drawIdleClaw(time);
 
-    const coreX = this.x - 11;
-    const coreY = this.y - 63;
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS2_BODY);
+    const coreX = this.x + (hasRealBoss ? 10 : -11);
+    const coreY = this.y - (hasRealBoss ? 61 : 63);
 
     // 3a. Pattern 2 Telegraph: Fusion Reactor Core Charge
     if (this.aiState === 'fusion_charge') {
@@ -470,9 +502,9 @@ export class VulcanBoss extends Enemy {
     // 4a. Pattern 3 Telegraph: Upper Shoulder Missile Pods + Sky Reticles
     if (this.aiState === 'missile_charge') {
       const pulse = Math.floor(time / 65) % 2 === 0;
-      const pod1X = this.x - 12;
-      const pod2X = this.x + 24;
-      const podY = this.y - 124;
+      const pod1X = this.x - (hasRealBoss ? 25 : 12);
+      const pod2X = this.x + (hasRealBoss ? 5 : 24);
+      const podY = this.y - (hasRealBoss ? 114 : 124);
 
       this.fxGraphics.fillStyle(0xef4444, pulse ? 0.95 : 0.45);
       this.fxGraphics.fillCircle(pod1X, podY, pulse ? 8 : 5);
@@ -585,8 +617,9 @@ export class VulcanBoss extends Enemy {
 
   private launchFusionFireball(player: Player, cameraScrollX: number): void {
     const cfg = ENEMY_CONFIG.VULCAN_BOSS;
-    const launchX = this.x - 16;
-    const launchY = this.y - 63;
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS2_BODY);
+    const launchX = this.x + (hasRealBoss ? 4 : -16);
+    const launchY = this.y - (hasRealBoss ? 61 : 63);
 
     const spreadOffset = (this.shotsRemaining - 2) * 34;
     const targetX = Phaser.Math.Clamp(
@@ -618,8 +651,11 @@ export class VulcanBoss extends Enemy {
 
   private launchBarrageMissile(targetX: number, index: number): void {
     const cfg = ENEMY_CONFIG.VULCAN_BOSS;
-    const launchX = this.x + (index % 2 === 0 ? -12 : 24);
-    const launchY = this.y - 124;
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS2_BODY);
+    const launchX =
+      this.x +
+      (index % 2 === 0 ? (hasRealBoss ? -25 : -12) : hasRealBoss ? 5 : 24);
+    const launchY = this.y - (hasRealBoss ? 114 : 124);
 
     const targetY = 204;
     const flightTimeSec = 1.18;
@@ -646,7 +682,13 @@ export class VulcanBoss extends Enemy {
   private drawIdleClaw(time: number): void {
     const swayX = Math.sin(time * 0.005) * 4;
     const swayY = Math.cos(time * 0.005) * 3;
-    this.drawHydraulicClaw(this.x - 62 + swayX, this.y - 68 + swayY, false, false);
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS2_BODY);
+    this.drawHydraulicClaw(
+      this.x - (hasRealBoss ? 68 : 62) + swayX,
+      this.y - (hasRealBoss ? 56 : 68) + swayY,
+      false,
+      false
+    );
   }
 
   private drawHydraulicClaw(
@@ -655,22 +697,48 @@ export class VulcanBoss extends Enemy {
     heated: boolean,
     pulse: boolean
   ): void {
-    const shoulderX = this.x - 46;
-    const shoulderY = this.y - 74;
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS2_BODY);
+    const shoulderX = this.x - (hasRealBoss ? 50 : 46);
+    const shoulderY = this.y - (hasRealBoss ? 55 : 74);
 
-    // Articulated piston arm segments
+    if (this.armSprite && this.clawSprite) {
+      const wristX = tipX + 6;
+      const wristY = tipY;
+      const dx = wristX - shoulderX;
+      const dy = wristY - shoulderY;
+      const dist = Math.max(4, Math.hypot(dx, dy));
+      const angle = Math.atan2(dy, dx);
+
+      this.armSprite
+        .setVisible(true)
+        .setPosition(shoulderX, shoulderY)
+        .setRotation(angle)
+        .setSize(dist, 12);
+
+      this.clawSprite.setVisible(true).setPosition(wristX, wristY);
+
+      if (heated) {
+        const tint = pulse ? 0xffe49e : 0xff9b54;
+        this.armSprite.setTint(tint);
+        this.clawSprite.setTint(tint);
+      } else {
+        this.armSprite.clearTint();
+        this.clawSprite.clearTint();
+      }
+      return;
+    }
+
+    // Procedural fallback when vulcan_claw.png / vulcan_arm.png are not loaded
     this.fxGraphics.lineStyle(8, 0x1c1110, 1);
     this.fxGraphics.lineBetween(shoulderX, shoulderY, tipX + 8, tipY);
     this.fxGraphics.lineStyle(4, heated ? 0xea580c : 0x64748b, 1);
     this.fxGraphics.lineBetween(shoulderX, shoulderY, tipX + 8, tipY);
 
-    // Hydraulic wrist housing
     this.fxGraphics.fillStyle(0x2d1d1c, 1);
     this.fxGraphics.fillRect(tipX - 2, tipY - 10, 16, 20);
     this.fxGraphics.fillStyle(heated && pulse ? 0xfef08a : 0xf97316, 1);
     this.fxGraphics.fillRect(tipX + 2, tipY - 6, 8, 12);
 
-    // Upper & lower heavy crushing pincer jaws
     const jawColor = heated ? (pulse ? 0xfef08a : 0xf97316) : 0x94a3b8;
     this.fxGraphics.fillStyle(jawColor, 1);
     this.fxGraphics.fillTriangle(

@@ -77,7 +77,13 @@ export class TerraDreadnought extends Enemy {
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
     body.setImmovable(true);
-    applyAnchoredHitbox(this, 118, 114, 'bottom');
+    const hasRealSprite = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
+    applyAnchoredHitbox(
+      this,
+      hasRealSprite ? 124 : 118,
+      hasRealSprite ? 90 : 114,
+      'bottom'
+    );
 
     this.facing = -1;
     this.fxGraphics = scene.add.graphics().setDepth(DEPTHS.FX + 1);
@@ -183,15 +189,19 @@ export class TerraDreadnought extends Enemy {
     }
 
     // 3a. Pattern A Telegraph: Twin Turret Charge Glow
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
+    const turretX = this.x - (hasRealBoss ? 44 : 56);
+    const turretYTop = this.y - (hasRealBoss ? 60 : 74);
+    const turretYBot = this.y - (hasRealBoss ? 55 : 66);
+
     if (this.aiState === 'cannon_charge') {
       const pulse = Math.floor(time / 60) % 2 === 0;
-      const mx = this.x - 56;
       this.fxGraphics.fillStyle(0xf97316, pulse ? 0.9 : 0.45);
-      this.fxGraphics.fillCircle(mx, this.y - 74, pulse ? 6 : 4);
-      this.fxGraphics.fillCircle(mx, this.y - 66, pulse ? 6 : 4);
+      this.fxGraphics.fillCircle(turretX, turretYTop, pulse ? 6 : 4);
+      this.fxGraphics.fillCircle(turretX, turretYBot, pulse ? 6 : 4);
       this.fxGraphics.fillStyle(0xffffff, 1);
-      this.fxGraphics.fillCircle(mx, this.y - 74, 2);
-      this.fxGraphics.fillCircle(mx, this.y - 66, 2);
+      this.fxGraphics.fillCircle(turretX, turretYTop, 2);
+      this.fxGraphics.fillCircle(turretX, turretYBot, 2);
 
       if (time >= this.nextActionAt) {
         this.aiState = 'cannon';
@@ -215,14 +225,18 @@ export class TerraDreadnought extends Enemy {
     }
 
     // 4a. Pattern B Telegraph: Mortar Pod Warning Glow
+    const mortarY = this.y - (hasRealBoss ? 82 : 115);
+    const mortarX1 = this.x - 4;
+    const mortarX2 = this.x + (hasRealBoss ? 12 : 18);
+
     if (this.aiState === 'mortar_charge') {
       const pulse = Math.floor(time / 65) % 2 === 0;
       this.fxGraphics.fillStyle(0xfbbf24, pulse ? 0.95 : 0.4);
-      this.fxGraphics.fillCircle(this.x - 4, this.y - 115, pulse ? 7 : 4);
-      this.fxGraphics.fillCircle(this.x + 18, this.y - 115, pulse ? 7 : 4);
+      this.fxGraphics.fillCircle(mortarX1, mortarY, pulse ? 7 : 4);
+      this.fxGraphics.fillCircle(mortarX2, mortarY, pulse ? 7 : 4);
       this.fxGraphics.fillStyle(0xffffff, 1);
-      this.fxGraphics.fillCircle(this.x - 4, this.y - 115, 2);
-      this.fxGraphics.fillCircle(this.x + 18, this.y - 115, 2);
+      this.fxGraphics.fillCircle(mortarX1, mortarY, 2);
+      this.fxGraphics.fillCircle(mortarX2, mortarY, 2);
 
       if (time >= this.nextActionAt) {
         this.aiState = 'mortar';
@@ -246,8 +260,8 @@ export class TerraDreadnought extends Enemy {
     }
 
     // 5. Pattern C1: Lower-Deck Plasma Cutter Charge (telegraph to climb scaffolding!)
-    const emitterX = this.x - 42;
-    const beamY = GAME_CONFIG.GROUND_Y - 24; // Sweeps lower deck (y = 214)
+    const emitterX = this.x - (hasRealBoss ? 60 : 42);
+    const beamY = GAME_CONFIG.GROUND_Y - (hasRealBoss ? 27 : 24); // Aligned to lower laser eye lens
 
     if (this.aiState === 'beam_charge') {
       const pulse = Math.floor(time / 70) % 2 === 0;
@@ -334,8 +348,17 @@ export class TerraDreadnought extends Enemy {
 
   private fireCannonSalvo(player: Player): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
-    const muzzleX = this.x - 56;
-    const muzzleY = this.y - (this.shotsRemaining % 2 === 0 ? 74 : 66);
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
+    const muzzleX = this.x - (hasRealBoss ? 44 : 56);
+    const muzzleY =
+      this.y -
+      (hasRealBoss
+        ? this.shotsRemaining % 2 === 0
+          ? 60
+          : 55
+        : this.shotsRemaining % 2 === 0
+          ? 74
+          : 66);
     const targetY = player.getTorsoY();
 
     const rawAngle = Phaser.Math.Angle.Between(
@@ -362,8 +385,10 @@ export class TerraDreadnought extends Enemy {
 
   private launchMortarShell(player: Player, cameraScrollX: number): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
-    const launchX = this.x + (this.shotsRemaining % 2 === 0 ? -4 : 18);
-    const launchY = this.y - 114;
+    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
+    const launchX =
+      this.x + (this.shotsRemaining % 2 === 0 ? -4 : hasRealBoss ? 12 : 18);
+    const launchY = this.y - (hasRealBoss ? 82 : 114);
 
     const targetX = Phaser.Math.Clamp(
       player.x + Phaser.Math.Between(-36, 36),

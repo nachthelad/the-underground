@@ -59,6 +59,7 @@ export interface MagmaHazardDef {
 export interface CrateDef {
   readonly x: number;
   readonly y: number;
+  readonly drop?: PickupKind;
 }
 
 export interface RoamingEnemyDef {
@@ -191,10 +192,10 @@ export const STAGE_1: StageConfig = {
     { x: 175, y: GROUND_CRATE_Y },
     { x: 318, y: 186 - CRATE_CONFIG.HEIGHT / 2 },
     { x: 468, y: GROUND_CRATE_Y },
-    { x: 754, y: 186 - CRATE_CONFIG.HEIGHT / 2 },
+    { x: 754, y: 186 - CRATE_CONFIG.HEIGHT / 2, drop: 'EXTRA_LIFE' },
     { x: 1528, y: 184 - CRATE_CONFIG.HEIGHT / 2 },
     { x: 1695, y: GROUND_CRATE_Y },
-    { x: 2114, y: 184 - CRATE_CONFIG.HEIGHT / 2 },
+    { x: 2114, y: 184 - CRATE_CONFIG.HEIGHT / 2, drop: 'EXTRA_LIFE' },
   ],
   roamingEnemies: [
     { kind: 'SHIELD_TROOPER', x: 390, y: GROUND_Y },
@@ -374,8 +375,8 @@ export const STAGE_2: StageConfig = {
     { x: 232, y: 186 - CRATE_CONFIG.HEIGHT / 2 },
     { x: 586, y: GROUND_CRATE_Y },
     { x: 1264, y: GROUND_CRATE_Y },
-    { x: 1418, y: 184 - CRATE_CONFIG.HEIGHT / 2 },
-    { x: 1978, y: 184 - CRATE_CONFIG.HEIGHT / 2 },
+    { x: 1418, y: 184 - CRATE_CONFIG.HEIGHT / 2, drop: 'EXTRA_LIFE' },
+    { x: 1978, y: 184 - CRATE_CONFIG.HEIGHT / 2, drop: 'EXTRA_LIFE' },
   ],
   roamingEnemies: [
     { kind: 'SPIDER_DRONE', x: 438, y: 112 },

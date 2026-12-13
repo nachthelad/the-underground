@@ -849,11 +849,22 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(6, 2, 10, 3);
     });
 
-    // Pickups (16x16 crisp arcade weapon boxes with pixel letters S, R, L, B)
+    // Pickups (16x16 crisp arcade weapon boxes with pixel letters S, R, L, B + 1UP fallback)
     this.generatePickupBox(TEXTURE_KEYS.PICKUP_SHOTGUN, 0xea580c, 0xfef08a, 'S');
     this.generatePickupBox(TEXTURE_KEYS.PICKUP_ROCKET, 0xdc2626, 0xfef08a, 'R');
     this.generatePickupBox(TEXTURE_KEYS.PICKUP_LASER, 0x0284c7, 0xe0f2fe, 'L');
     this.generatePickupBox(TEXTURE_KEYS.PICKUP_BOMB, 0x4d7c0f, 0xd9f99d, 'B');
+    this.makeTexture(TEXTURE_KEYS.PICKUP_1UP, 16, 16, (g) => {
+      g.fillStyle(0x0f172a, 1);
+      g.fillRect(0, 0, 16, 16);
+      g.fillStyle(0xcbd5e1, 1);
+      g.fillRect(1, 1, 14, 14);
+      g.fillStyle(0x16a34a, 1);
+      g.fillRect(2, 2, 12, 12);
+      g.fillStyle(0xfef08a, 1);
+      g.fillRect(7, 4, 2, 8);
+      g.fillRect(4, 7, 8, 2);
+    });
   }
 
   private generatePickupBox(
