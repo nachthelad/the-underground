@@ -56,6 +56,7 @@ import {
   type VulcanProjectileRequest,
 } from '../entities/VulcanBoss';
 import { highScoreManager } from '../systems/HighScoreManager';
+import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import {
   WaveManager,
@@ -386,18 +387,19 @@ export class GameScene extends Phaser.Scene {
         ? pal.bossSectorLabel
         : `${pal.sectorPrefix}-${String(meters).padStart(3, '0')}M`;
 
-      this.add
-        .text(x, 62, label, {
-          fontFamily: '"Courier New", Courier, monospace',
-          fontSize: '9px',
-          fontStyle: 'bold',
-          color: isBossSection ? pal.bossSectorColor : pal.sectorColor,
-          backgroundColor: pal.labelBgColor,
-          padding: { x: 4, y: 2 },
-        })
+      const tint = this.parseHexColor(
+        isBossSection ? pal.bossSectorColor : pal.sectorColor
+      );
+      const bgTint = this.parseHexColor(pal.labelBgColor);
+      const txt = createPixelText(this, x, 62, label, 8, tint)
         .setOrigin(0.5)
-        .setDepth(DEPTHS.BG_MID + 1)
-        .setAlpha(0.85);
+        .setDepth(DEPTHS.BG_MID + 2)
+        .setAlpha(0.92);
+
+      this.add
+        .rectangle(x, 62, txt.width + 10, txt.height + 6, bgTint, 0.86)
+        .setStrokeStyle(1, tint, 0.35)
+        .setDepth(DEPTHS.BG_MID + 1);
     }
 
     // Visual bulkhead / hazard framing at the right end of the Boss Arena
@@ -2250,21 +2252,26 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private parseHexColor(color: string): number {
+    const cleaned = color.startsWith('#') ? color.slice(1) : color;
+    const parsed = Number.parseInt(cleaned, 16);
+    return Number.isFinite(parsed) ? parsed : 0xfbbf24;
+  }
+
   private spawnFloatingText(
     x: number,
     y: number,
     label: string,
     color = '#fbbf24'
   ): void {
-    const txt = this.add
-      .text(x, y, label, {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '9px',
-        fontStyle: 'bold',
-        color,
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
+    const txt = createPixelText(
+      this,
+      x,
+      y,
+      label,
+      8,
+      this.parseHexColor(color)
+    )
       .setOrigin(0.5)
       .setDepth(DEPTHS.FLOATING_TEXT);
 

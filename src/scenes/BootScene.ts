@@ -7,6 +7,7 @@ import {
   TEXTURE_KEYS,
 } from '../config/constants';
 import { hasStage2ShortcutFromUrl } from '../config/levels';
+import { registerPixelFont } from '../systems/PixelFont';
 
 /**
  * BootScene generates procedural placeholder textures for Phases 1 & 2.
@@ -19,6 +20,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   public create(): void {
+    registerPixelFont(this);
     this.generatePlayerTextures();
     this.generateEnemyTextures();
     this.generateAllyAndPickupTextures();
