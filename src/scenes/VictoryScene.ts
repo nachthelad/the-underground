@@ -6,6 +6,7 @@ import {
 } from '../config/constants';
 import type { VictorySceneData } from '../config/weapons';
 import { highScoreManager } from '../systems/HighScoreManager';
+import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 
 type VictoryPhase = 'tally' | 'tally_done' | 'epilogue' | 'exiting';
@@ -21,7 +22,7 @@ export class VictoryScene extends Phaser.Scene {
   private isNewHighScore = false;
 
   private phase: VictoryPhase = 'tally';
-  private tallyStep = 0; // 0: stageScore, 1: rescueBonus, 2: livesBonus, 3: totalScore
+  private tallyStep = 0;
   private shownStageScore = 0;
   private shownRescueBonus = 0;
   private shownLivesBonus = 0;
@@ -30,15 +31,15 @@ export class VictoryScene extends Phaser.Scene {
 
   private tallyContainer!: Phaser.GameObjects.Container;
   private epilogueContainer!: Phaser.GameObjects.Container;
-  private stageScoreValText!: Phaser.GameObjects.Text;
-  private rescueBonusValText!: Phaser.GameObjects.Text;
-  private livesBonusValText!: Phaser.GameObjects.Text;
-  private totalScoreValText!: Phaser.GameObjects.Text;
-  private newHighScoreText!: Phaser.GameObjects.Text;
-  private highScoreFooterText!: Phaser.GameObjects.Text;
-  private continuePrompt!: Phaser.GameObjects.Text;
-  private epiloguePrompt!: Phaser.GameObjects.Text;
-  private muteText!: Phaser.GameObjects.Text;
+  private stageScoreValText!: Phaser.GameObjects.BitmapText;
+  private rescueBonusValText!: Phaser.GameObjects.BitmapText;
+  private livesBonusValText!: Phaser.GameObjects.BitmapText;
+  private totalScoreValText!: Phaser.GameObjects.BitmapText;
+  private newHighScoreText!: Phaser.GameObjects.BitmapText;
+  private highScoreFooterText!: Phaser.GameObjects.BitmapText;
+  private continuePrompt!: Phaser.GameObjects.BitmapText;
+  private epiloguePrompt!: Phaser.GameObjects.BitmapText;
+  private muteText!: Phaser.GameObjects.BitmapText;
 
   constructor() {
     super(SCENE_KEYS.VICTORY);
@@ -167,7 +168,6 @@ export class VictoryScene extends Phaser.Scene {
     const h = GAME_CONFIG.HEIGHT;
     const g = this.add.graphics();
 
-    // Multi-band retro industrial sunset sky
     const bands = [
       { y: 0, h: 36, color: 0x160f24 },
       { y: 36, h: 34, color: 0x2b1433 },
@@ -183,23 +183,19 @@ export class VictoryScene extends Phaser.Scene {
       g.fillRect(0, b.y, w, b.h);
     }
 
-    // Setting industrial sun with retro horizontal scanline cuts
     const sunX = 112;
     const sunY = 188;
     g.fillStyle(0xfef08a, 0.92);
     g.fillCircle(sunX, sunY, 44);
     g.fillStyle(0xfacc15, 0.55);
     g.fillCircle(sunX, sunY, 54);
-    // Horizontal dusk bands across lower sun
     g.fillStyle(0xea580c, 0.7);
     g.fillRect(sunX - 48, sunY + 6, 96, 3);
     g.fillRect(sunX - 48, sunY + 14, 96, 4);
     g.fillRect(sunX - 48, sunY + 23, 96, 5);
 
-    // Distant silhouetted factory skyline & smokestacks
     g.fillStyle(0x1f1116, 1);
     g.fillRect(0, 198, w, 32);
-    // Cooling towers & smokestacks
     g.fillRect(22, 146, 12, 54);
     g.fillRect(42, 162, 10, 38);
     g.fillRect(58, 172, 46, 28);
@@ -211,29 +207,24 @@ export class VictoryScene extends Phaser.Scene {
     g.fillRect(366, 148, 16, 52);
     g.fillRect(392, 162, 88, 38);
 
-    // Industrial crane boom silhouette on the right
     g.lineStyle(3, 0x1f1116, 1);
     g.lineBetween(414, 162, 434, 118);
     g.lineBetween(434, 118, 372, 128);
     g.lineBetween(372, 128, 372, 150);
 
-    // Foreground elevated girder ledge (left side) for hero silhouette
     g.fillStyle(0x0b0a0e, 1);
     g.fillRect(0, 224, w, 46);
     g.fillRect(0, 204, 108, 22);
     g.fillTriangle(108, 204, 134, 226, 108, 226);
-    // Warm sunset rim highlight on girder edge
     g.fillStyle(0xf97316, 0.75);
     g.fillRect(0, 204, 108, 2);
 
-    // Hero silhouette standing over the liberated underground
     const hero = this.add
       .image(60, 204, TEXTURE_KEYS.PLAYER_STAND)
       .setOrigin(0.5, 1)
       .setScale(1.45)
       .setTintFill(0x110c12);
 
-    // Warm rim glow behind hero
     const rim = this.add
       .image(61, 204, TEXTURE_KEYS.PLAYER_STAND)
       .setOrigin(0.5, 1)
@@ -243,7 +234,6 @@ export class VictoryScene extends Phaser.Scene {
     rim.setDepth(1);
     hero.setDepth(2);
 
-    // Floating sunset ash / warm embers
     this.add
       .particles(0, h, TEXTURE_KEYS.PARTICLE_SPARK, {
         x: { min: 0, max: w },
@@ -259,15 +249,14 @@ export class VictoryScene extends Phaser.Scene {
   }
 
   private createMuteIndicator(): void {
-    this.muteText = this.add
-      .text(GAME_CONFIG.WIDTH - 10, 6, '', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '9px',
-        fontStyle: 'bold',
-        color: '#94a3b8',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
+    this.muteText = createPixelText(
+      this,
+      GAME_CONFIG.WIDTH - 10,
+      7,
+      '',
+      8,
+      0xe2e8f0
+    )
       .setOrigin(1, 0)
       .setDepth(30);
     this.updateMuteLabel();
@@ -276,125 +265,134 @@ export class VictoryScene extends Phaser.Scene {
   private updateMuteLabel(): void {
     const muted = soundManager.isMuted();
     this.muteText.setText(muted ? '[M] MUTE' : '[M] SOUND');
-    this.muteText.setColor(muted ? '#f87171' : '#e2e8f0');
+    this.muteText.setTint(muted ? 0xf87171 : 0xe2e8f0);
   }
 
   private createTallyPanel(): void {
     const cx = GAME_CONFIG.WIDTH / 2 + 24;
-    const panelW = 304;
-    const panelH = 178;
+    const panelW = 312;
+    const panelH = 180;
     const left = cx - panelW / 2;
-    const top = 44;
+    const top = 42;
 
     const frame = this.add.graphics();
-    frame.fillStyle(0x090b10, 0.84);
+    frame.fillStyle(0x090b10, 0.88);
     frame.fillRect(left, top, panelW, panelH);
     frame.lineStyle(2, 0xfbbf24, 0.95);
     frame.strokeRect(left, top, panelW, panelH);
     frame.fillStyle(0xfbbf24, 0.14);
-    frame.fillRect(left + 2, top + 2, panelW - 4, 32);
-    // Horizontal divider above TOTAL SCORE
+    frame.fillRect(left + 2, top + 2, panelW - 4, 34);
     frame.fillStyle(0x475569, 0.9);
-    frame.fillRect(left + 16, top + 108, panelW - 32, 1);
+    frame.fillRect(left + 16, top + 110, panelW - 32, 1);
 
-    const title = this.add
-      .text(cx, top + 18, 'MISSION COMPLETE!', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '19px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#7c2d12',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5);
-
-    const labelStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: '"Courier New", Courier, monospace',
-      fontSize: '10px',
-      fontStyle: 'bold',
-      color: '#e2e8f0',
-      stroke: '#000000',
-      strokeThickness: 2,
-    };
-
-    const valStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      ...labelStyle,
-      color: '#f8fafc',
-    };
+    const title = createPixelText(
+      this,
+      cx,
+      top + 19,
+      'MISSION COMPLETE!',
+      16,
+      0xfacc15
+    ).setOrigin(0.5);
 
     const labelX = left + 18;
     const valueX = left + panelW - 18;
 
-    const stageLabel = this.add.text(labelX, top + 46, 'STAGE SCORE', labelStyle);
-    this.stageScoreValText = this.add
-      .text(valueX, top + 46, '000000', valStyle)
-      .setOrigin(1, 0);
-
-    const rescueLabel = this.add.text(
+    const stageLabel = createPixelText(
+      this,
       labelX,
-      top + 66,
+      top + 48,
+      'STAGE SCORE',
+      8,
+      0xe2e8f0
+    );
+    this.stageScoreValText = createPixelText(
+      this,
+      valueX,
+      top + 48,
+      '000000',
+      8,
+      0xf8fafc
+    ).setOrigin(1, 0);
+
+    const rescueLabel = createPixelText(
+      this,
+      labelX,
+      top + 68,
       `RESCUE BONUS (x${this.rescuedAllies})`,
-      { ...labelStyle, color: '#4ade80' }
+      8,
+      0x4ade80
     );
-    this.rescueBonusValText = this.add
-      .text(valueX, top + 66, '+000000', { ...valStyle, color: '#4ade80' })
-      .setOrigin(1, 0);
+    this.rescueBonusValText = createPixelText(
+      this,
+      valueX,
+      top + 68,
+      '+000000',
+      8,
+      0x4ade80
+    ).setOrigin(1, 0);
 
-    const livesLabel = this.add.text(
+    const livesLabel = createPixelText(
+      this,
       labelX,
-      top + 86,
-      `LIVES BONUS  (x${this.livesRemaining})`,
-      { ...labelStyle, color: '#38bdf8' }
+      top + 88,
+      `LIVES BONUS (x${this.livesRemaining})`,
+      8,
+      0x38bdf8
     );
-    this.livesBonusValText = this.add
-      .text(valueX, top + 86, '+000000', { ...valStyle, color: '#38bdf8' })
-      .setOrigin(1, 0);
+    this.livesBonusValText = createPixelText(
+      this,
+      valueX,
+      top + 88,
+      '+000000',
+      8,
+      0x38bdf8
+    ).setOrigin(1, 0);
 
-    const totalLabel = this.add.text(labelX, top + 118, 'TOTAL SCORE', {
-      ...labelStyle,
-      fontSize: '12px',
-      color: '#fbbf24',
-    });
-    this.totalScoreValText = this.add
-      .text(valueX, top + 118, '000000', {
-        ...valStyle,
-        fontSize: '12px',
-        color: '#fbbf24',
-      })
-      .setOrigin(1, 0);
+    const totalLabel = createPixelText(
+      this,
+      labelX,
+      top + 120,
+      'TOTAL SCORE',
+      8,
+      0xfbbf24
+    );
+    this.totalScoreValText = createPixelText(
+      this,
+      valueX,
+      top + 120,
+      '000000',
+      8,
+      0xfbbf24
+    ).setOrigin(1, 0);
 
-    this.newHighScoreText = this.add
-      .text(cx, top + 141, '*** NEW HIGH SCORE! ***', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#7c2d12',
-        strokeThickness: 3,
-      })
+    this.newHighScoreText = createPixelText(
+      this,
+      cx,
+      top + 144,
+      '*** NEW HIGH SCORE! ***',
+      8,
+      0xfacc15
+    )
       .setOrigin(0.5)
       .setVisible(false);
 
-    this.highScoreFooterText = this.add
-      .text(cx, top + 159, `HIGH SCORE: ${this.padScore(this.highScore)}`, {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '9px',
-        fontStyle: 'bold',
-        color: '#94a3b8',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.highScoreFooterText = createPixelText(
+      this,
+      cx,
+      top + 162,
+      `HIGH SCORE: ${this.padScore(this.highScore)}`,
+      8,
+      0x94a3b8
+    ).setOrigin(0.5);
 
-    this.continuePrompt = this.add
-      .text(cx, top + panelH + 18, 'PRESS ENTER TO CONTINUE', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-        stroke: '#000000',
-        strokeThickness: 3,
-      })
+    this.continuePrompt = createPixelText(
+      this,
+      cx,
+      top + panelH + 18,
+      'PRESS ENTER TO CONTINUE',
+      8,
+      0xf8fafc
+    )
       .setOrigin(0.5)
       .setVisible(false);
 
@@ -424,60 +422,52 @@ export class VictoryScene extends Phaser.Scene {
     const cy = h / 2;
 
     const shade = this.add.graphics();
-    shade.fillStyle(0x090b10, 0.72);
+    shade.fillStyle(0x090b10, 0.74);
     shade.fillRect(0, 0, w, h);
-    shade.lineStyle(2, 0xf97316, 0.9);
-    shade.strokeRect(cx - 176, cy - 64, 352, 128);
-    shade.fillStyle(0x0f172a, 0.85);
-    shade.fillRect(cx - 174, cy - 62, 348, 124);
+    shade.lineStyle(2, 0xf97316, 0.95);
+    shade.strokeRect(cx - 182, cy - 68, 364, 136);
+    shade.fillStyle(0x0f172a, 0.9);
+    shade.fillRect(cx - 180, cy - 66, 360, 132);
 
-    const headline = this.add
-      .text(cx, cy - 30, 'THE MISSION IS OVER.', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '18px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-        stroke: '#000000',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5);
+    const headline = createPixelText(
+      this,
+      cx,
+      cy - 36,
+      'THE MISSION IS OVER.',
+      16,
+      0xf8fafc
+    ).setOrigin(0.5);
 
-    const endLabel = this.add
-      .text(cx, cy + 4, 'END', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '26px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#7c2d12',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5);
+    const endLabel = createPixelText(
+      this,
+      cx,
+      cy + 2,
+      'END',
+      24,
+      0xfacc15
+    ).setOrigin(0.5);
 
-    const sub = this.add
-      .text(cx, cy + 32, 'THE UNDERGROUND HAS BEEN LIBERATED.', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '8px',
-        fontStyle: 'bold',
-        color: '#fb923c',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    const sub = createPixelText(
+      this,
+      cx,
+      cy + 32,
+      'THE UNDERGROUND HAS BEEN LIBERATED.',
+      8,
+      0xfb923c
+    ).setOrigin(0.5);
 
-    this.epiloguePrompt = this.add
-      .text(cx, cy + 50, 'PRESS ENTER TO RETURN TO TITLE', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '9px',
-        fontStyle: 'bold',
-        color: '#cbd5e1',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.epiloguePrompt = createPixelText(
+      this,
+      cx,
+      cy + 52,
+      'PRESS ENTER TO RETURN TO TITLE',
+      8,
+      0xe2e8f0
+    ).setOrigin(0.5);
 
     this.tweens.add({
       targets: this.epiloguePrompt,
-      alpha: 0.25,
+      alpha: 0.4,
       duration: 500,
       yoyo: true,
       repeat: -1,
@@ -508,7 +498,7 @@ export class VictoryScene extends Phaser.Scene {
       this.newHighScoreText.setVisible(true);
       this.tweens.add({
         targets: this.newHighScoreText,
-        alpha: 0.25,
+        alpha: 0.4,
         duration: 240,
         yoyo: true,
         repeat: -1,
@@ -518,7 +508,7 @@ export class VictoryScene extends Phaser.Scene {
     this.continuePrompt.setVisible(true);
     this.tweens.add({
       targets: this.continuePrompt,
-      alpha: 0.25,
+      alpha: 0.4,
       duration: 480,
       yoyo: true,
       repeat: -1,
@@ -529,7 +519,6 @@ export class VictoryScene extends Phaser.Scene {
     soundManager.unlock();
 
     if (this.phase === 'tally') {
-      // Skip directly to final tally numbers
       this.finishTally();
       return;
     }

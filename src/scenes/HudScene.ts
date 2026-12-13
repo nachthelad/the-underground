@@ -15,6 +15,7 @@ import type {
   StageClearSnapshot,
 } from '../config/weapons';
 import { highScoreManager } from '../systems/HighScoreManager';
+import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 
 interface PauseRequestPayload {
@@ -31,55 +32,52 @@ const PAUSE_OPTIONS = [
 const GAME_OVER_OPTIONS = ['RETRY STAGE 1', 'EXIT TO TITLE'] as const;
 
 export class HudScene extends Phaser.Scene {
-  private livesText!: Phaser.GameObjects.Text;
-  private scoreText!: Phaser.GameObjects.Text;
-  private creditText!: Phaser.GameObjects.Text;
-  private weaponText!: Phaser.GameObjects.Text;
-  private ammoText!: Phaser.GameObjects.Text;
-  private bombText!: Phaser.GameObjects.Text;
-  private muteText!: Phaser.GameObjects.Text;
-  private timeText!: Phaser.GameObjects.Text;
-  private stageText!: Phaser.GameObjects.Text;
+  private livesText!: Phaser.GameObjects.BitmapText;
+  private scoreText!: Phaser.GameObjects.BitmapText;
+  private creditText!: Phaser.GameObjects.BitmapText;
+  private weaponText!: Phaser.GameObjects.BitmapText;
+  private ammoText!: Phaser.GameObjects.BitmapText;
+  private bombText!: Phaser.GameObjects.BitmapText;
+  private muteText!: Phaser.GameObjects.BitmapText;
+  private timeText!: Phaser.GameObjects.BitmapText;
+  private stageText!: Phaser.GameObjects.BitmapText;
 
   private goContainer!: Phaser.GameObjects.Container;
   private goHideTimer: Phaser.Time.TimerEvent | null = null;
   private goBlinkTween: Phaser.Tweens.Tween | null = null;
 
   private bossWarningContainer!: Phaser.GameObjects.Container;
-  private bossWarningSubText!: Phaser.GameObjects.Text;
+  private bossWarningSubText!: Phaser.GameObjects.BitmapText;
   private bossWarningTimer: Phaser.Time.TimerEvent | null = null;
   private bossWarningTween: Phaser.Tweens.Tween | null = null;
 
   private bossHpContainer!: Phaser.GameObjects.Container;
-  private bossNameText!: Phaser.GameObjects.Text;
+  private bossNameText!: Phaser.GameObjects.BitmapText;
   private bossHpFill!: Phaser.GameObjects.Graphics;
 
   private stageClearContainer!: Phaser.GameObjects.Container;
-  private scTitleText!: Phaser.GameObjects.Text;
-  private scSubText!: Phaser.GameObjects.Text;
-  private scScoreText!: Phaser.GameObjects.Text;
-  private scNextText!: Phaser.GameObjects.Text;
+  private scTitleText!: Phaser.GameObjects.BitmapText;
+  private scSubText!: Phaser.GameObjects.BitmapText;
+  private scScoreText!: Phaser.GameObjects.BitmapText;
+  private scNextText!: Phaser.GameObjects.BitmapText;
 
-  // Pause overlay
   private pauseContainer!: Phaser.GameObjects.Container;
-  private pauseOptionTexts: Phaser.GameObjects.Text[] = [];
+  private pauseOptionTexts: Phaser.GameObjects.BitmapText[] = [];
   private pauseSelectedIndex = 0;
   private isPaused = false;
 
-  // Continue overlay
   private continueContainer!: Phaser.GameObjects.Container;
-  private continueNumberText!: Phaser.GameObjects.Text;
-  private continueCreditsText!: Phaser.GameObjects.Text;
+  private continueNumberText!: Phaser.GameObjects.BitmapText;
+  private continueCreditsText!: Phaser.GameObjects.BitmapText;
   private continueCountdownTimer: Phaser.Time.TimerEvent | null = null;
   private continueRemaining = 9;
   private isContinueActive = false;
 
-  // Game Over overlay
   private gameOverContainer!: Phaser.GameObjects.Container;
-  private finalScoreText!: Phaser.GameObjects.Text;
-  private highScoreText!: Phaser.GameObjects.Text;
-  private newHighScoreBadge!: Phaser.GameObjects.Text;
-  private gameOverOptionTexts: Phaser.GameObjects.Text[] = [];
+  private finalScoreText!: Phaser.GameObjects.BitmapText;
+  private highScoreText!: Phaser.GameObjects.BitmapText;
+  private newHighScoreBadge!: Phaser.GameObjects.BitmapText;
+  private gameOverOptionTexts: Phaser.GameObjects.BitmapText[] = [];
   private gameOverSelectedIndex = 0;
   private isGameOver = false;
 
@@ -106,84 +104,85 @@ export class HudScene extends Phaser.Scene {
     this.bossWarningTween = null;
     this.continueCountdownTimer = null;
 
-    const baseStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: '"Courier New", Courier, monospace',
-      fontSize: '10px',
-      fontStyle: 'bold',
-      color: '#f8fafc',
-      stroke: '#000000',
-      strokeThickness: 2,
-    };
-
-    const accentStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      ...baseStyle,
-      color: '#fbbf24',
-    };
-
-    // Crisp translucent arcade top bar
     const bar = this.add.graphics();
-    bar.fillStyle(0x090b10, 0.78);
+    bar.fillStyle(0x090b10, 0.86);
     bar.fillRect(0, 0, GAME_CONFIG.WIDTH, 28);
-    bar.fillStyle(0x334155, 0.9);
+    bar.fillStyle(0x334155, 0.95);
     bar.fillRect(0, 28, GAME_CONFIG.WIDTH, 1);
 
-    // Row 1: 1P x3 | SCORE | TIME | CREDIT | STAGE
-    this.livesText = this.add.text(
-      8,
-      3,
+    this.livesText = createPixelText(
+      this,
+      6,
+      4,
       `1P x${PLAYER_CONFIG.INITIAL_LIVES}`,
-      accentStyle
+      8,
+      0xfbbf24
     );
 
-    this.scoreText = this.add.text(50, 3, 'SCORE: 000000', baseStyle);
+    this.scoreText = createPixelText(this, 54, 4, 'SCORE: 000000', 8, 0xf8fafc);
 
-    this.timeText = this.add
-      .text(GAME_CONFIG.WIDTH / 2, 3, `TIME ${GAME_CONFIG.INITIAL_TIME}`, {
-        ...accentStyle,
-        fontSize: '11px',
-      })
-      .setOrigin(0.5, 0);
+    this.timeText = createPixelText(
+      this,
+      GAME_CONFIG.WIDTH / 2,
+      4,
+      `TIME ${GAME_CONFIG.INITIAL_TIME}`,
+      8,
+      0xfbbf24
+    ).setOrigin(0.5, 0);
 
-    this.creditText = this.add
-      .text(
-        346,
-        3,
-        `CREDIT ${String(GAME_CONFIG.INITIAL_CREDITS).padStart(2, '0')}`,
-        {
-          ...baseStyle,
-          color: '#38bdf8',
-        }
-      )
-      .setOrigin(0.5, 0);
+    this.creditText = createPixelText(
+      this,
+      344,
+      4,
+      `CREDIT ${String(GAME_CONFIG.INITIAL_CREDITS).padStart(2, '0')}`,
+      8,
+      0x38bdf8
+    ).setOrigin(0.5, 0);
 
-    this.stageText = this.add
-      .text(GAME_CONFIG.WIDTH - 8, 3, GAME_CONFIG.STAGE_LABEL, accentStyle)
-      .setOrigin(1, 0);
+    this.stageText = createPixelText(
+      this,
+      GAME_CONFIG.WIDTH - 6,
+      4,
+      GAME_CONFIG.STAGE_LABEL,
+      8,
+      0xfbbf24
+    ).setOrigin(1, 0);
 
-    // Row 2: WEAPON | AMMO | BOMB | SFX mute indicator
-    this.weaponText = this.add.text(8, 15, 'WEAPON: PISTOL', {
-      ...baseStyle,
-      color: '#e2e8f0',
-    });
+    this.weaponText = createPixelText(
+      this,
+      6,
+      16,
+      'WEAPON: PISTOL',
+      8,
+      0xe2e8f0
+    );
 
-    this.ammoText = this.add
-      .text(224, 15, 'AMMO: INF', baseStyle)
-      .setOrigin(0.5, 0);
+    this.ammoText = createPixelText(
+      this,
+      GAME_CONFIG.WIDTH / 2,
+      16,
+      'AMMO: INF',
+      8,
+      0xf8fafc
+    ).setOrigin(0.5, 0);
 
-    this.bombText = this.add
-      .text(346, 15, `BOMB: ${PLAYER_CONFIG.INITIAL_BOMBS}`, {
-        ...baseStyle,
-        color: '#a3e635',
-      })
-      .setOrigin(0.5, 0);
+    this.bombText = createPixelText(
+      this,
+      344,
+      16,
+      `BOMB: ${PLAYER_CONFIG.INITIAL_BOMBS}`,
+      8,
+      0xa3e635
+    ).setOrigin(0.5, 0);
 
-    this.muteText = this.add
-      .text(GAME_CONFIG.WIDTH - 8, 16, '[M] SFX', {
-        ...baseStyle,
-        fontSize: '9px',
-        color: '#94a3b8',
-      })
-      .setOrigin(1, 0);
+    this.muteText = createPixelText(
+      this,
+      GAME_CONFIG.WIDTH - 6,
+      16,
+      '[M] SFX',
+      8,
+      0x94a3b8
+    ).setOrigin(1, 0);
 
     this.createGoIndicator();
     this.createBossWarningBanner();
@@ -269,7 +268,6 @@ export class HudScene extends Phaser.Scene {
 
     if (this.isTransitioning) return;
 
-    // 1. Continue countdown screen input
     if (this.isContinueActive) {
       if (code === 'Enter' || code === 'Space') {
         event.preventDefault();
@@ -281,13 +279,11 @@ export class HudScene extends Phaser.Scene {
       return;
     }
 
-    // 2. Game Over menu navigation
     if (this.isGameOver) {
       this.handleGameOverKeyDown(code, event);
       return;
     }
 
-    // 3. Pause menu toggle & navigation
     const isPauseToggle = code === 'KeyP' || code === 'Escape';
 
     if (this.isPaused) {
@@ -310,62 +306,52 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Pause Overlay
-  // ---------------------------------------------------------------------------
-
   private createPauseOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
     const cy = GAME_CONFIG.HEIGHT / 2;
 
     const backdrop = this.add.graphics();
-    backdrop.fillStyle(0x090b10, 0.78);
+    backdrop.fillStyle(0x090b10, 0.8);
     backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-    backdrop.fillStyle(0x0f172a, 0.94);
-    backdrop.fillRect(cx - 118, cy - 68, 236, 136);
+    backdrop.fillStyle(0x0f172a, 0.96);
+    backdrop.fillRect(cx - 128, cy - 72, 256, 144);
     backdrop.lineStyle(2, 0xfbbf24, 0.95);
-    backdrop.strokeRect(cx - 118, cy - 68, 236, 136);
+    backdrop.strokeRect(cx - 128, cy - 72, 256, 144);
     backdrop.fillStyle(0xfbbf24, 0.14);
-    backdrop.fillRect(cx - 116, cy - 66, 232, 26);
+    backdrop.fillRect(cx - 126, cy - 70, 252, 28);
 
-    const heading = this.add
-      .text(cx, cy - 53, 'PAUSED', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '18px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#000000',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5);
+    const heading = createPixelText(
+      this,
+      cx,
+      cy - 56,
+      'PAUSED',
+      16,
+      0xfacc15
+    ).setOrigin(0.5);
 
     const items: Phaser.GameObjects.GameObject[] = [backdrop, heading];
 
     this.pauseOptionTexts = PAUSE_OPTIONS.map((label, idx) => {
-      const txt = this.add
-        .text(cx, cy - 22 + idx * 20, label, {
-          fontFamily: '"Courier New", Courier, monospace',
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: '#cbd5e1',
-          stroke: '#000000',
-          strokeThickness: 2,
-        })
-        .setOrigin(0.5);
+      const txt = createPixelText(
+        this,
+        cx,
+        cy - 22 + idx * 19,
+        label,
+        8,
+        0xcbd5e1
+      ).setOrigin(0.5);
       items.push(txt);
       return txt;
     });
 
-    const hint = this.add
-      .text(cx, cy + 56, 'UP/DOWN: SELECT   ENTER: OK', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '7px',
-        fontStyle: 'bold',
-        color: '#94a3b8',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    const hint = createPixelText(
+      this,
+      cx,
+      cy + 58,
+      'UP/DOWN: SELECT  ENTER: OK',
+      8,
+      0x94a3b8
+    ).setOrigin(0.5);
     items.push(hint);
 
     this.pauseContainer = this.add
@@ -397,7 +383,7 @@ export class HudScene extends Phaser.Scene {
       const baseLabel = idx === 1 ? soundLabel : PAUSE_OPTIONS[idx];
       const selected = idx === this.pauseSelectedIndex;
       txt.setText(selected ? `> ${baseLabel} <` : baseLabel);
-      txt.setColor(selected ? '#facc15' : '#cbd5e1');
+      txt.setTint(selected ? 0xfacc15 : 0xcbd5e1);
     });
   }
 
@@ -421,7 +407,6 @@ export class HudScene extends Phaser.Scene {
       return;
     }
 
-    // Allow Left/Right to toggle sound when on SOUND row
     if (
       this.pauseSelectedIndex === 1 &&
       (code === 'ArrowLeft' ||
@@ -438,16 +423,16 @@ export class HudScene extends Phaser.Scene {
     event.preventDefault();
 
     switch (this.pauseSelectedIndex) {
-      case 0: // RESUME
+      case 0:
         this.resumeFromPause();
         break;
-      case 1: // SOUND: ON / OFF
+      case 1:
         this.toggleSoundFromPause();
         break;
-      case 2: // RESTART STAGE
+      case 2:
         this.triggerFadeRestart(HUD_EVENTS.RESTART_STAGE);
         break;
-      case 3: // EXIT TO TITLE
+      case 3:
         this.triggerExitToTitle();
         break;
     }
@@ -464,84 +449,70 @@ export class HudScene extends Phaser.Scene {
     this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, muted);
   }
 
-  // ---------------------------------------------------------------------------
-  // Continue? Overlay (9 -> 0 countdown)
-  // ---------------------------------------------------------------------------
-
   private createContinueOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
     const cy = GAME_CONFIG.HEIGHT / 2;
 
     const backdrop = this.add.graphics();
-    backdrop.fillStyle(0x090b10, 0.8);
+    backdrop.fillStyle(0x090b10, 0.82);
     backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-    backdrop.fillStyle(0x0f172a, 0.94);
-    backdrop.fillRect(cx - 144, cy - 72, 288, 144);
+    backdrop.fillStyle(0x0f172a, 0.96);
+    backdrop.fillRect(cx - 154, cy - 76, 308, 152);
     backdrop.lineStyle(2, 0x38bdf8, 0.95);
-    backdrop.strokeRect(cx - 144, cy - 72, 288, 144);
+    backdrop.strokeRect(cx - 154, cy - 76, 308, 152);
 
-    const title = this.add
-      .text(cx, cy - 52, 'CONTINUE?', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '20px',
-        fontStyle: 'bold',
-        color: '#38bdf8',
-        stroke: '#000000',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5);
+    const title = createPixelText(
+      this,
+      cx,
+      cy - 54,
+      'CONTINUE?',
+      16,
+      0x38bdf8
+    ).setOrigin(0.5);
 
-    this.continueNumberText = this.add
-      .text(cx, cy - 10, '9', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '40px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#7c2d12',
-        strokeThickness: 5,
-      })
-      .setOrigin(0.5);
+    this.continueNumberText = createPixelText(
+      this,
+      cx,
+      cy - 10,
+      '9',
+      32,
+      0xfacc15
+    ).setOrigin(0.5);
 
-    this.continueCreditsText = this.add
-      .text(cx, cy + 25, 'CREDITS LEFT: 02', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#fbbf24',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.continueCreditsText = createPixelText(
+      this,
+      cx,
+      cy + 26,
+      'CREDITS LEFT: 02',
+      8,
+      0xfbbf24
+    ).setOrigin(0.5);
 
-    const prompt = this.add
-      .text(cx, cy + 44, 'PRESS ENTER TO CONTINUE', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    const prompt = createPixelText(
+      this,
+      cx,
+      cy + 44,
+      'PRESS ENTER TO CONTINUE',
+      8,
+      0xf8fafc
+    ).setOrigin(0.5);
 
     this.tweens.add({
       targets: prompt,
-      alpha: 0.25,
+      alpha: 0.4,
       duration: 380,
       yoyo: true,
       repeat: -1,
     });
 
-    const note = this.add
-      .text(cx, cy + 60, 'RESETS SCORE TO 000000  |  [ESC] GIVE UP', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '7px',
-        fontStyle: 'bold',
-        color: '#94a3b8',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    const note = createPixelText(
+      this,
+      cx,
+      cy + 62,
+      'RESETS SCORE TO 000000 | [ESC] GIVE UP',
+      8,
+      0x94a3b8
+    ).setOrigin(0.5);
 
     this.continueContainer = this.add
       .container(0, 0, [
@@ -565,7 +536,7 @@ export class HudScene extends Phaser.Scene {
 
     this.continueRemaining = 9;
     this.continueNumberText.setText('9');
-    this.continueNumberText.setColor('#facc15');
+    this.continueNumberText.setTint(0xfacc15);
     this.continueCreditsText.setText(
       `CREDITS LEFT: ${String(payload.credits).padStart(2, '0')}`
     );
@@ -586,8 +557,8 @@ export class HudScene extends Phaser.Scene {
         }
 
         this.continueNumberText.setText(String(this.continueRemaining));
-        this.continueNumberText.setColor(
-          this.continueRemaining <= 3 ? '#ef4444' : '#facc15'
+        this.continueNumberText.setTint(
+          this.continueRemaining <= 3 ? 0xef4444 : 0xfacc15
         );
         this.continueNumberText.setScale(1.22);
         this.tweens.add({
@@ -628,10 +599,6 @@ export class HudScene extends Phaser.Scene {
     this.game.events.emit(HUD_EVENTS.CONTINUE_EXPIRED);
   }
 
-  // ---------------------------------------------------------------------------
-  // Game Over Overlay
-  // ---------------------------------------------------------------------------
-
   private createGameOverOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
     const cy = GAME_CONFIG.HEIGHT / 2;
@@ -639,59 +606,52 @@ export class HudScene extends Phaser.Scene {
     const backdrop = this.add.graphics();
     backdrop.fillStyle(0x090b10, 0.84);
     backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-    backdrop.fillStyle(0x0f172a, 0.94);
-    backdrop.fillRect(cx - 140, cy - 76, 280, 152);
+    backdrop.fillStyle(0x0f172a, 0.96);
+    backdrop.fillRect(cx - 144, cy - 78, 288, 156);
     backdrop.lineStyle(2, 0xef4444, 0.95);
-    backdrop.strokeRect(cx - 140, cy - 76, 280, 152);
+    backdrop.strokeRect(cx - 144, cy - 78, 288, 156);
 
-    const title = this.add
-      .text(cx, cy - 54, 'GAME OVER', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '22px',
-        fontStyle: 'bold',
-        color: '#ef4444',
-        stroke: '#000000',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5);
+    const title = createPixelText(
+      this,
+      cx,
+      cy - 54,
+      'GAME OVER',
+      16,
+      0xef4444
+    ).setOrigin(0.5);
 
-    this.finalScoreText = this.add
-      .text(cx, cy - 26, 'FINAL SCORE: 000000', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#fbbf24',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.finalScoreText = createPixelText(
+      this,
+      cx,
+      cy - 26,
+      'FINAL SCORE: 000000',
+      8,
+      0xfbbf24
+    ).setOrigin(0.5);
 
-    this.highScoreText = this.add
-      .text(cx, cy - 10, 'HIGH SCORE:  000000', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#cbd5e1',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.highScoreText = createPixelText(
+      this,
+      cx,
+      cy - 10,
+      'HIGH SCORE:  000000',
+      8,
+      0xcbd5e1
+    ).setOrigin(0.5);
 
-    this.newHighScoreBadge = this.add
-      .text(cx, cy + 6, '*** NEW HIGH SCORE! ***', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '9px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#7c2d12',
-        strokeThickness: 2,
-      })
+    this.newHighScoreBadge = createPixelText(
+      this,
+      cx,
+      cy + 7,
+      '*** NEW HIGH SCORE! ***',
+      8,
+      0xfacc15
+    )
       .setOrigin(0.5)
       .setVisible(false);
 
     this.tweens.add({
       targets: this.newHighScoreBadge,
-      alpha: 0.25,
+      alpha: 0.35,
       duration: 260,
       yoyo: true,
       repeat: -1,
@@ -706,16 +666,14 @@ export class HudScene extends Phaser.Scene {
     ];
 
     this.gameOverOptionTexts = GAME_OVER_OPTIONS.map((label, idx) => {
-      const txt = this.add
-        .text(cx, cy + 30 + idx * 20, label, {
-          fontFamily: '"Courier New", Courier, monospace',
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: '#cbd5e1',
-          stroke: '#000000',
-          strokeThickness: 2,
-        })
-        .setOrigin(0.5);
+      const txt = createPixelText(
+        this,
+        cx,
+        cy + 32 + idx * 20,
+        label,
+        8,
+        0xcbd5e1
+      ).setOrigin(0.5);
       items.push(txt);
       return txt;
     });
@@ -760,7 +718,7 @@ export class HudScene extends Phaser.Scene {
       const selected = idx === this.gameOverSelectedIndex;
       const label = GAME_OVER_OPTIONS[idx];
       txt.setText(selected ? `> ${label} <` : label);
-      txt.setColor(selected ? '#facc15' : '#cbd5e1');
+      txt.setTint(selected ? 0xfacc15 : 0xcbd5e1);
     });
   }
 
@@ -828,21 +786,11 @@ export class HudScene extends Phaser.Scene {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Gameplay HUD Widgets (GO!, Boss Warning, Boss HP, Stage Clear)
-  // ---------------------------------------------------------------------------
-
   private createGoIndicator(): void {
-    const label = this.add
-      .text(-20, 0, 'GO', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '18px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#7c2d12',
-        strokeThickness: 3,
-      })
-      .setOrigin(1, 0.5);
+    const label = createPixelText(this, -22, 0, 'GO', 16, 0xfacc15).setOrigin(
+      1,
+      0.5
+    );
 
     const arrow = this.add.graphics();
     arrow.fillStyle(0x7c2d12, 1);
@@ -872,7 +820,7 @@ export class HudScene extends Phaser.Scene {
 
     this.goBlinkTween = this.tweens.add({
       targets: this.goContainer,
-      alpha: 0.15,
+      alpha: 0.2,
       duration: 190,
       yoyo: true,
       repeat: -1,
@@ -890,33 +838,29 @@ export class HudScene extends Phaser.Scene {
     const cy = 104;
 
     const bg = this.add.graphics();
-    bg.fillStyle(0x090b10, 0.86);
-    bg.fillRect(cx - 178, cy - 26, 356, 52);
+    bg.fillStyle(0x090b10, 0.9);
+    bg.fillRect(cx - 196, cy - 28, 392, 56);
     bg.fillStyle(0xdc2626, 0.95);
-    bg.fillRect(cx - 178, cy - 26, 356, 4);
-    bg.fillRect(cx - 178, cy + 22, 356, 4);
+    bg.fillRect(cx - 196, cy - 28, 392, 4);
+    bg.fillRect(cx - 196, cy + 24, 392, 4);
 
-    const heading = this.add
-      .text(cx, cy - 8, 'WARNING - BOSS APPROACHING', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ef4444',
-        stroke: '#000000',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5);
+    const heading = createPixelText(
+      this,
+      cx,
+      cy - 9,
+      'WARNING - BOSS APPROACHING',
+      16,
+      0xef4444
+    ).setOrigin(0.5);
 
-    this.bossWarningSubText = this.add
-      .text(cx, cy + 11, `${ENEMY_CONFIG.TERRA_DREADNOUGHT.NAME} DETECTED`, {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '8px',
-        fontStyle: 'bold',
-        color: '#fbbf24',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.bossWarningSubText = createPixelText(
+      this,
+      cx,
+      cy + 12,
+      `${ENEMY_CONFIG.TERRA_DREADNOUGHT.NAME} DETECTED`,
+      8,
+      0xfbbf24
+    ).setOrigin(0.5);
 
     this.bossWarningContainer = this.add
       .container(0, 0, [bg, heading, this.bossWarningSubText])
@@ -936,7 +880,7 @@ export class HudScene extends Phaser.Scene {
 
     this.bossWarningTween = this.tweens.add({
       targets: this.bossWarningContainer,
-      alpha: 0.35,
+      alpha: 0.4,
       duration: 240,
       yoyo: true,
       repeat: -1,
@@ -951,27 +895,25 @@ export class HudScene extends Phaser.Scene {
 
   private createBossHpBar(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
-    const barW = 304;
+    const barW = 312;
     const barH = 8;
     const left = cx - barW / 2;
     const top = GAME_CONFIG.HEIGHT - 14;
 
     const frame = this.add.graphics();
-    frame.fillStyle(0x090b10, 0.85);
-    frame.fillRect(left - 4, top - 13, barW + 8, barH + 17);
+    frame.fillStyle(0x090b10, 0.88);
+    frame.fillRect(left - 6, top - 15, barW + 12, barH + 19);
     frame.lineStyle(1, 0x991b1b, 1);
     frame.strokeRect(left - 1, top - 1, barW + 2, barH + 2);
 
-    this.bossNameText = this.add
-      .text(cx, top - 7, ENEMY_CONFIG.TERRA_DREADNOUGHT.NAME, {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '8px',
-        fontStyle: 'bold',
-        color: '#fca5a5',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.bossNameText = createPixelText(
+      this,
+      cx,
+      top - 8,
+      ENEMY_CONFIG.TERRA_DREADNOUGHT.NAME,
+      8,
+      0xfca5a5
+    ).setOrigin(0.5);
 
     this.bossHpFill = this.add.graphics();
 
@@ -986,7 +928,7 @@ export class HudScene extends Phaser.Scene {
     if (!payload.visible) return;
 
     const cx = GAME_CONFIG.WIDTH / 2;
-    const barW = 304;
+    const barW = 312;
     const barH = 8;
     const left = cx - barW / 2;
     const top = GAME_CONFIG.HEIGHT - 14;
@@ -995,7 +937,7 @@ export class HudScene extends Phaser.Scene {
     this.bossNameText.setText(
       payload.enraged ? `${payload.name} [OVERDRIVE]` : payload.name
     );
-    this.bossNameText.setColor(payload.enraged ? '#fbbf24' : '#fca5a5');
+    this.bossNameText.setTint(payload.enraged ? 0xfbbf24 : 0xfca5a5);
 
     this.bossHpFill.clear();
     const fillColor = payload.enraged ? 0xf97316 : 0xef4444;
@@ -1010,56 +952,48 @@ export class HudScene extends Phaser.Scene {
     const cy = GAME_CONFIG.HEIGHT / 2;
 
     const bg = this.add.graphics();
-    bg.fillStyle(0x090b10, 0.84);
-    bg.fillRect(cx - 170, cy - 54, 340, 108);
+    bg.fillStyle(0x090b10, 0.9);
+    bg.fillRect(cx - 178, cy - 58, 356, 116);
     bg.lineStyle(2, 0x38bdf8, 0.95);
-    bg.strokeRect(cx - 170, cy - 54, 340, 108);
+    bg.strokeRect(cx - 178, cy - 58, 356, 116);
     bg.fillStyle(0x0ea5e9, 0.14);
-    bg.fillRect(cx - 168, cy - 52, 336, 30);
+    bg.fillRect(cx - 176, cy - 56, 352, 32);
 
-    this.scTitleText = this.add
-      .text(cx, cy - 36, 'STAGE 1 CLEAR', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '20px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#7c2d12',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5);
+    this.scTitleText = createPixelText(
+      this,
+      cx,
+      cy - 39,
+      'STAGE 1-1 CLEAR',
+      16,
+      0xfacc15
+    ).setOrigin(0.5);
 
-    this.scSubText = this.add
-      .text(cx, cy - 12, 'TERRA-DREADNOUGHT MK-IV DESTROYED', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '8px',
-        fontStyle: 'bold',
-        color: '#4ade80',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.scSubText = createPixelText(
+      this,
+      cx,
+      cy - 12,
+      'TERRA-DREADNOUGHT MK-IV DESTROYED',
+      8,
+      0x4ade80
+    ).setOrigin(0.5);
 
-    this.scScoreText = this.add
-      .text(cx, cy + 10, 'SCORE: 000000', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '11px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.scScoreText = createPixelText(
+      this,
+      cx,
+      cy + 10,
+      'SCORE: 000000',
+      8,
+      0xf8fafc
+    ).setOrigin(0.5);
 
-    this.scNextText = this.add
-      .text(cx, cy + 32, 'ENTERING STAGE 2-1: MOLTEN CORE...', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '9px',
-        fontStyle: 'bold',
-        color: '#fb923c',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    this.scNextText = createPixelText(
+      this,
+      cx,
+      cy + 34,
+      'NEXT: STAGE 2-1 - MOLTEN CORE',
+      8,
+      0xfb923c
+    ).setOrigin(0.5);
 
     this.stageClearContainer = this.add
       .container(0, 0, [
@@ -1135,18 +1069,18 @@ export class HudScene extends Phaser.Scene {
       : snapshot.weaponLabel;
 
     this.livesText.setText(`1P x${snapshot.lives}`);
-    this.livesText.setColor(snapshot.lives <= 1 ? '#ef4444' : '#fbbf24');
+    this.livesText.setTint(snapshot.lives <= 1 ? 0xef4444 : 0xfbbf24);
 
     this.scoreText.setText(`SCORE: ${paddedScore}`);
     this.creditText.setText(`CREDIT ${paddedCredits}`);
-    this.creditText.setColor(snapshot.credits === 0 ? '#64748b' : '#38bdf8');
+    this.creditText.setTint(snapshot.credits === 0 ? 0x64748b : 0x38bdf8);
 
     this.weaponText.setText(`WEAPON: ${weaponDisplay}`);
-    this.weaponText.setColor(this.getWeaponColor(snapshot.weaponBadge));
+    this.weaponText.setTint(this.getWeaponTint(snapshot.weaponBadge));
     this.ammoText.setText(`AMMO: ${ammoStr}`);
     this.bombText.setText(`BOMB: ${snapshot.bombs}`);
     this.timeText.setText(`TIME ${paddedTime}`);
-    this.timeText.setColor(snapshot.timeLeft <= 15 ? '#ef4444' : '#fbbf24');
+    this.timeText.setTint(snapshot.timeLeft <= 15 ? 0xef4444 : 0xfbbf24);
     this.stageText.setText(snapshot.stage);
     this.updateMuteLabel(snapshot.muted);
 
@@ -1161,19 +1095,19 @@ export class HudScene extends Phaser.Scene {
 
   private updateMuteLabel(muted: boolean): void {
     this.muteText.setText(muted ? '[M] MUTE' : '[M] SFX');
-    this.muteText.setColor(muted ? '#f87171' : '#94a3b8');
+    this.muteText.setTint(muted ? 0xf87171 : 0x94a3b8);
   }
 
-  private getWeaponColor(badge: string): string {
+  private getWeaponTint(badge: string): number {
     switch (badge) {
       case '[S]':
-        return '#fb923c';
+        return 0xfb923c;
       case '[R]':
-        return '#f87171';
+        return 0xf87171;
       case '[L]':
-        return '#38bdf8';
+        return 0x38bdf8;
       default:
-        return '#e2e8f0';
+        return 0xe2e8f0;
     }
   }
 }

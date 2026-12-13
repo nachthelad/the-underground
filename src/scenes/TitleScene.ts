@@ -5,13 +5,14 @@ import {
   TEXTURE_KEYS,
 } from '../config/constants';
 import { highScoreManager } from '../systems/HighScoreManager';
+import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 
 export class TitleScene extends Phaser.Scene {
   private bgFar!: Phaser.GameObjects.TileSprite;
   private bgMid!: Phaser.GameObjects.TileSprite;
-  private startPrompt!: Phaser.GameObjects.Text;
-  private muteText!: Phaser.GameObjects.Text;
+  private startPrompt!: Phaser.GameObjects.BitmapText;
+  private muteText!: Phaser.GameObjects.BitmapText;
   private startBlinkTween: Phaser.Tweens.Tween | null = null;
   private isStarting = false;
 
@@ -44,13 +45,13 @@ export class TitleScene extends Phaser.Scene {
 
     // Dark cinematic vignette + top/bottom arcade chrome
     const overlay = this.add.graphics();
-    overlay.fillStyle(0x090b10, 0.56);
+    overlay.fillStyle(0x090b10, 0.62);
     overlay.fillRect(0, 0, w, h);
 
     // Top HUD strip
-    overlay.fillStyle(0x090b10, 0.85);
+    overlay.fillStyle(0x090b10, 0.9);
     overlay.fillRect(0, 0, w, 22);
-    overlay.fillStyle(0x334155, 0.9);
+    overlay.fillStyle(0x334155, 0.95);
     overlay.fillRect(0, 22, w, 1);
 
     // Subtle rising embers for industrial atmosphere
@@ -66,199 +67,140 @@ export class TitleScene extends Phaser.Scene {
     });
 
     // Top status bar: CREDIT | HIGH SCORE | MUTE
-    const topStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: '"Courier New", Courier, monospace',
-      fontSize: '9px',
-      fontStyle: 'bold',
-      color: '#e2e8f0',
-      stroke: '#000000',
-      strokeThickness: 2,
-    };
-
     const creditLabel = `CREDIT ${String(GAME_CONFIG.INITIAL_CREDITS).padStart(2, '0')}`;
-    this.add.text(10, 6, creditLabel, {
-      ...topStyle,
-      color: '#38bdf8',
-    });
+    createPixelText(this, 10, 7, creditLabel, 8, 0x38bdf8);
 
     const highScoreStr = String(highScoreManager.getHighScore()).padStart(6, '0');
-    this.add
-      .text(cx, 6, `HIGH SCORE ${highScoreStr}`, {
-        ...topStyle,
-        fontSize: '10px',
-        color: '#fbbf24',
-      })
-      .setOrigin(0.5, 0);
+    createPixelText(this, cx, 7, `HIGH SCORE ${highScoreStr}`, 8, 0xfbbf24).setOrigin(
+      0.5,
+      0
+    );
 
-    this.muteText = this.add
-      .text(w - 10, 6, '', {
-        ...topStyle,
-        color: '#94a3b8',
-      })
-      .setOrigin(1, 0);
+    this.muteText = createPixelText(this, w - 10, 7, '', 8, 0x94a3b8).setOrigin(
+      1,
+      0
+    );
     this.updateMuteLabel();
 
     // Industrial hazard framing plate behind title
     const banner = this.add.graphics();
-    banner.fillStyle(0x0f172a, 0.78);
-    banner.fillRect(cx - 184, 38, 368, 86);
+    banner.fillStyle(0x0b1220, 0.88);
+    banner.fillRect(cx - 190, 36, 380, 90);
     banner.lineStyle(2, 0xf97316, 0.95);
-    banner.strokeRect(cx - 184, 38, 368, 86);
+    banner.strokeRect(cx - 190, 36, 380, 90);
 
     // Hazard stripe trim top & bottom of title plate
     banner.fillStyle(0x18181b, 1);
-    banner.fillRect(cx - 182, 40, 364, 5);
-    banner.fillRect(cx - 182, 117, 364, 5);
-    for (let sx = cx - 180; sx < cx + 176; sx += 14) {
+    banner.fillRect(cx - 188, 38, 376, 5);
+    banner.fillRect(cx - 188, 119, 376, 5);
+    for (let sx = cx - 186; sx < cx + 182; sx += 14) {
       banner.fillStyle(0xfacc15, 0.95);
-      banner.fillRect(sx, 40, 7, 5);
-      banner.fillRect(sx, 117, 7, 5);
+      banner.fillRect(sx, 38, 7, 5);
+      banner.fillRect(sx, 119, 7, 5);
     }
 
     // Eyebrow subtitle
-    this.add
-      .text(cx, 54, 'OPERATION: DEEP STRIKE // 199X ARCADE', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '8px',
-        fontStyle: 'bold',
-        color: '#38bdf8',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    createPixelText(
+      this,
+      cx,
+      54,
+      'OPERATION: DEEP STRIKE // 199X ARCADE',
+      8,
+      0x38bdf8
+    ).setOrigin(0.5);
 
-    // Layered bold arcade logo
-    this.add
-      .text(cx + 2, 81, 'THE UNDERGROUND', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#7c2d12',
-        stroke: '#000000',
-        strokeThickness: 6,
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(cx, 79, 'THE UNDERGROUND', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        stroke: '#9a3412',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5);
+    // Layered bold 3x pixel-perfect arcade logo
+    createPixelText(this, cx + 2, 82, 'THE UNDERGROUND', 24, 0x9a3412).setOrigin(
+      0.5
+    );
+    createPixelText(this, cx, 80, 'THE UNDERGROUND', 24, 0xfacc15).setOrigin(0.5);
 
     // Retro subtitle
-    this.add
-      .text(cx, 105, 'SUBTERRANEAN RUN & GUN ACTION', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#fb923c',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    createPixelText(
+      this,
+      cx,
+      106,
+      'SUBTERRANEAN RUN & GUN ACTION',
+      8,
+      0xfb923c
+    ).setOrigin(0.5);
 
-    // Hero sprite silhouette accent flanking the start area
+    // Hero sprite flanking the start prompt
     this.add
-      .image(cx - 142, 168, TEXTURE_KEYS.PLAYER_STAND)
+      .image(cx - 182, 174, TEXTURE_KEYS.PLAYER_STAND)
       .setOrigin(0.5, 1)
       .setScale(1.25);
 
-    // Blinking PRESS ENTER / START prompt
-    this.startPrompt = this.add
-      .text(cx, 152, 'PRESS ENTER / START', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-        stroke: '#000000',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5);
+    // Crisp 2x blinking PRESS ENTER / START prompt
+    this.startPrompt = createPixelText(
+      this,
+      cx,
+      152,
+      'PRESS ENTER / START',
+      16,
+      0xf8fafc
+    ).setOrigin(0.5);
 
     this.startBlinkTween = this.tweens.add({
       targets: this.startPrompt,
-      alpha: 0.2,
-      duration: 520,
+      alpha: 0.45,
+      duration: 500,
       yoyo: true,
       repeat: -1,
     });
 
-    this.add
-      .text(cx, 171, 'ENTER  /  SPACE  /  CLICK TO BEGIN', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '8px',
-        fontStyle: 'bold',
-        color: '#94a3b8',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    createPixelText(
+      this,
+      cx,
+      173,
+      'ENTER / SPACE / CLICK TO BEGIN',
+      8,
+      0xcbd5e1
+    ).setOrigin(0.5);
 
     // Compact controls reference box at bottom
     const ctrlBox = this.add.graphics();
-    ctrlBox.fillStyle(0x090b10, 0.86);
-    ctrlBox.fillRect(14, 198, w - 28, 60);
+    ctrlBox.fillStyle(0x090b10, 0.9);
+    ctrlBox.fillRect(14, 196, w - 28, 62);
     ctrlBox.lineStyle(1, 0x475569, 0.95);
-    ctrlBox.strokeRect(14, 198, w - 28, 60);
-    ctrlBox.fillStyle(0x1e293b, 0.9);
-    ctrlBox.fillRect(15, 199, w - 30, 14);
+    ctrlBox.strokeRect(14, 196, w - 28, 62);
+    ctrlBox.fillStyle(0x1e293b, 0.95);
+    ctrlBox.fillRect(15, 197, w - 30, 15);
 
-    this.add
-      .text(cx, 206, 'CONTROLS', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '8px',
-        fontStyle: 'bold',
-        color: '#fbbf24',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
+    createPixelText(this, cx, 205, 'CONTROLS', 8, 0xfbbf24).setOrigin(0.5);
 
-    const ctrlStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: '"Courier New", Courier, monospace',
-      fontSize: '8px',
-      fontStyle: 'bold',
-      color: '#cbd5e1',
-      stroke: '#000000',
-      strokeThickness: 2,
-    };
+    createPixelText(
+      this,
+      cx,
+      225,
+      'WASD/FLECHAS: MOVER | J/CLICK: DISPARAR | K/ESPACIO: SALTAR',
+      8,
+      0xe2e8f0
+    ).setOrigin(0.5);
 
-    this.add
-      .text(
-        cx,
-        226,
-        'WASD / FLECHAS: MOVER   |   J / CLICK: DISPARAR   |   K / ESPACIO: SALTAR',
-        ctrlStyle
-      )
-      .setOrigin(0.5);
-
-    this.add
-      .text(
-        cx,
-        244,
-        'L: GRANADA   |   P / ESC: PAUSA   |   M: MUTE',
-        ctrlStyle
-      )
-      .setOrigin(0.5);
+    createPixelText(
+      this,
+      cx,
+      243,
+      'L: GRANADA   |   P/ESC: PAUSA   |   M: MUTE',
+      8,
+      0xe2e8f0
+    ).setOrigin(0.5);
 
     // Bind keyboard & pointer inputs with strict cleanup on SHUTDOWN
     const kb = this.input.keyboard!;
-    const onStartKey = (): void => {
+    const onStartKey = (event: KeyboardEvent): void => {
+      if (event.repeat) return;
       this.triggerStart();
     };
-    const onMuteKey = (): void => {
+    const onMuteKey = (event: KeyboardEvent): void => {
+      if (event.repeat) return;
       soundManager.unlock();
       soundManager.toggleMute();
       this.updateMuteLabel();
     };
     const onPointerDown = (pointer: Phaser.Input.Pointer): void => {
-      // Allow clicking the top-right mute indicator without starting
-      if (pointer.x >= w - 92 && pointer.y <= 22) {
+      if (pointer.x >= w - 104 && pointer.y <= 22) {
         soundManager.unlock();
         soundManager.toggleMute();
         this.updateMuteLabel();
@@ -291,24 +233,23 @@ export class TitleScene extends Phaser.Scene {
   private updateMuteLabel(): void {
     const muted = soundManager.isMuted();
     this.muteText.setText(muted ? '[M] SOUND OFF' : '[M] SOUND ON');
-    this.muteText.setColor(muted ? '#f87171' : '#94a3b8');
+    this.muteText.setTint(muted ? 0xf87171 : 0xcbd5e1);
   }
 
   private triggerStart(): void {
     if (this.isStarting) return;
     this.isStarting = true;
 
-    // Unlock AudioContext on explicit user gesture and play arcade coin/start jingle
     soundManager.unlock();
     soundManager.stopMusic();
     soundManager.playCoinStart();
 
     this.startBlinkTween?.stop();
     this.startPrompt.setAlpha(1);
-    this.startPrompt.setColor('#facc15');
+    this.startPrompt.setTint(0xfacc15);
     this.startBlinkTween = this.tweens.add({
       targets: this.startPrompt,
-      alpha: 0.15,
+      alpha: 0.25,
       duration: 65,
       yoyo: true,
       repeat: -1,
