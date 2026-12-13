@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   GAME_CONFIG,
+  HUD_EVENTS,
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
@@ -103,16 +104,22 @@ export class VictoryScene extends Phaser.Scene {
       this.handleConfirmAction();
     };
 
+    const onMuteChanged = (): void => {
+      this.updateMuteLabel();
+    };
+
     kb.on('keydown-ENTER', onConfirm);
     kb.on('keydown-SPACE', onConfirm);
     kb.on('keydown-M', onMute);
     this.input.on('pointerdown', onPointerDown);
+    this.game.events.on(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       kb.off('keydown-ENTER', onConfirm);
       kb.off('keydown-SPACE', onConfirm);
       kb.off('keydown-M', onMute);
       this.input.off('pointerdown', onPointerDown);
+      this.game.events.off(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
     });
   }
 

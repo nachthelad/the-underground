@@ -5,7 +5,33 @@ import { soundManager } from '../systems/SoundManager';
 
 const STYLE_ELEMENT_ID = 'underground-touch-styles';
 const CONTROLS_ROOT_ID = 'touch-controls';
+const MENU_ROOT_ID = 'touch-menu-overlay';
 const ORIENTATION_ROOT_ID = 'orientation-overlay';
+
+export interface TouchMenuCallbacks {
+  onResume: () => void;
+  onToggleSfx: () => void;
+  onToggleMusic: () => void;
+  onRestartStage: () => void;
+  onExitToTitle: () => void;
+  onAcceptContinue: () => void;
+  onGiveUpContinue: () => void;
+  onRetryFromGameOver: () => void;
+}
+
+type ActiveMenuMode = 'none' | 'pause' | 'continue' | 'gameover';
+
+interface FullscreenDocument extends Document {
+  webkitFullscreenElement?: Element | null;
+  msFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+  msExitFullscreen?: () => Promise<void> | void;
+}
+
+interface FullscreenElement extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+  msRequestFullscreen?: () => Promise<void> | void;
+}
 
 const TOUCH_STYLES = `
 #${CONTROLS_ROOT_ID} {
@@ -21,8 +47,12 @@ const TOUCH_STYLES = `
   font-family: 'Courier New', Courier, monospace;
 }
 
-#${CONTROLS_ROOT_ID}.tc-visible {
+#${CONTROLS_ROOT_ID}.tc-enabled {
   display: block;
+}
+
+#${CONTROLS_ROOT_ID}:not(.tc-gameplay) .tc-gameplay-only {
+  display: none;
 }
 
 #${CONTROLS_ROOT_ID}.tc-modal-open .tc-gameplay-pads {
@@ -43,7 +73,14 @@ const TOUCH_STYLES = `
   right: max(10px, env(safe-area-inset-right));
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.tc-top-left-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   pointer-events: none;
 }
 
@@ -56,18 +93,22 @@ const TOUCH_STYLES = `
   height: 32px;
   padding: 0;
   border-radius: 6px;
-  border: 2px solid rgba(148, 163, 184, 0.7);
-  background: rgba(9, 11, 16, 0.85);
+  border: 2px solid rgba(148, 163, 184, 0.72);
+  background: rgba(9, 11, 16, 0.86);
   color: #e2e8f0;
   font-family: inherit;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  opacity: 0.55;
+  opacity: 0.58;
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition: opacity 70ms ease, transform 70ms ease, border-color 70ms ease, color 70ms ease;
   touch-action: none;
   cursor: pointer;
+}
+
+.tc-util-btn[hidden] {
+  display: none;
 }
 
 .tc-util-btn svg {
@@ -78,7 +119,7 @@ const TOUCH_STYLES = `
 }
 
 .tc-util-btn.is-pressed {
-  opacity: 0.9;
+  opacity: 0.92;
   transform: scale(0.94);
   border-color: #facc15;
   color: #facc15;
@@ -87,6 +128,11 @@ const TOUCH_STYLES = `
 .tc-util-btn.is-muted {
   border-color: rgba(248, 113, 113, 0.85);
   color: #fca5a5;
+}
+
+.tc-util-btn.is-fullscreen {
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #7dd3fc;
 }
 
 .tc-gameplay-pads {
@@ -100,9 +146,9 @@ const TOUCH_STYLES = `
 .tc-dpad {
   position: absolute;
   left: max(12px, env(safe-area-inset-left));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: clamp(122px, 34vmin, 154px);
-  height: clamp(122px, 34vmin, 154px);
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: clamp(120px, 33vmin, 152px);
+  height: clamp(120px, 33vmin, 152px);
   pointer-events: auto;
   touch-action: none;
   opacity: 0.55;
@@ -222,14 +268,29 @@ const TOUCH_STYLES = `
   background: #facc15;
 }
 
-/* Right Action Buttons */
+/* Right Action Cluster: BOMB on top-right, JUMP + FIRE on primary lower row */
 .tc-actions {
   position: absolute;
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: clamp(6px, 1.8vmin, 10px);
+  pointer-events: none;
+}
+
+.tc-actions-top {
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 4px;
+  pointer-events: none;
+}
+
+.tc-actions-bottom {
   display: flex;
   align-items: flex-end;
-  gap: clamp(10px, 2.8vw, 18px);
+  gap: clamp(10px, 2.4vw, 16px);
   pointer-events: none;
 }
 
@@ -241,7 +302,6 @@ const TOUCH_STYLES = `
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
   font-family: inherit;
   font-weight: 900;
   letter-spacing: 0.08em;
@@ -257,13 +317,12 @@ const TOUCH_STYLES = `
 }
 
 .tc-btn-bomb {
-  width: clamp(58px, 16.5vmin, 74px);
-  height: clamp(58px, 16.5vmin, 74px);
-  margin-bottom: 12px;
+  width: clamp(50px, 14vmin, 62px);
+  height: clamp(50px, 14vmin, 62px);
   background: radial-gradient(circle at 35% 30%, #365314, #14280a 78%);
   border: 3px solid #a3e635;
   color: #ecfccb;
-  font-size: clamp(10px, 2.8vmin, 12px);
+  font-size: clamp(10px, 2.5vmin, 11px);
 }
 
 .tc-btn-bomb.is-pressed {
@@ -271,13 +330,28 @@ const TOUCH_STYLES = `
   box-shadow: 0 0 16px rgba(163, 230, 53, 0.7), inset 0 2px 0 rgba(255, 255, 255, 0.35);
 }
 
+.tc-btn-jump {
+  width: clamp(62px, 17vmin, 76px);
+  height: clamp(62px, 17vmin, 76px);
+  margin-bottom: 4px;
+  background: radial-gradient(circle at 35% 30%, #0369a1, #082f49 78%);
+  border: 3px solid #38bdf8;
+  color: #e0f2fe;
+  font-size: clamp(11px, 2.9vmin, 13px);
+}
+
+.tc-btn-jump.is-pressed {
+  background: radial-gradient(circle at 35% 30%, #0ea5e9, #0c4a6e 82%);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.75), inset 0 2px 0 rgba(255, 255, 255, 0.38);
+}
+
 .tc-btn-fire {
-  width: clamp(72px, 20.5vmin, 92px);
-  height: clamp(72px, 20.5vmin, 92px);
+  width: clamp(68px, 19vmin, 84px);
+  height: clamp(68px, 19vmin, 84px);
   background: radial-gradient(circle at 35% 30%, #c2410c, #431407 78%);
   border: 3px solid #facc15;
   color: #fef08a;
-  font-size: clamp(12px, 3.2vmin, 15px);
+  font-size: clamp(12px, 3.1vmin, 14px);
 }
 
 .tc-btn-fire.is-pressed {
@@ -285,10 +359,229 @@ const TOUCH_STYLES = `
   box-shadow: 0 0 18px rgba(250, 204, 21, 0.75), inset 0 2px 0 rgba(255, 255, 255, 0.4);
 }
 
-.tc-action-sub {
-  font-size: 9px;
-  opacity: 0.85;
-  letter-spacing: 0.06em;
+/* Large Touch-Friendly Arcade Menu Overlay (PAUSED / CONTINUE? / GAME OVER) */
+#${MENU_ROOT_ID} {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgba(6, 8, 14, 0.84);
+  font-family: 'Courier New', Courier, monospace;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#${MENU_ROOT_ID}.is-visible {
+  display: flex;
+}
+
+.tm-card {
+  width: min(460px, 88vw);
+  max-height: 92dvh;
+  background: #111622;
+  border: 2px solid #64748b;
+  outline: 2px solid #090b10;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(217, 119, 6, 0.65);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.tm-card.tm-theme-blue {
+  border-color: #38bdf8;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8), 0 0 22px rgba(56, 189, 248, 0.22);
+}
+
+.tm-card.tm-theme-red {
+  border-color: #ef4444;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8), 0 0 22px rgba(239, 68, 68, 0.24);
+}
+
+.tm-stripe {
+  height: 6px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    #eab308,
+    #eab308 8px,
+    #14161b 8px,
+    #14161b 16px
+  );
+  flex-shrink: 0;
+}
+
+.tm-header {
+  padding: 10px 16px 8px;
+  background: #1a2030;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.7);
+  text-align: center;
+}
+
+.tm-title {
+  font-size: clamp(18px, 5vmin, 24px);
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #facc15;
+  text-shadow: 2px 2px 0 #9a3412;
+  line-height: 1.1;
+}
+
+.tm-theme-blue .tm-title {
+  color: #38bdf8;
+  text-shadow: 2px 2px 0 #0c4a6e;
+}
+
+.tm-theme-red .tm-title {
+  color: #ef4444;
+  text-shadow: 2px 2px 0 #450a0a;
+}
+
+.tm-subtitle {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #94a3b8;
+}
+
+.tm-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tm-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.tm-btn {
+  width: 100%;
+  min-height: clamp(44px, 12.5vmin, 52px);
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 2px solid #475569;
+  background: #1e293b;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: clamp(13px, 3.6vmin, 15px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 3px 0 #090b10, inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 60ms ease, background-color 70ms ease, border-color 70ms ease;
+}
+
+.tm-btn:active,
+.tm-btn.is-pressed {
+  transform: translateY(2px) scale(0.98);
+  box-shadow: 0 1px 0 #090b10;
+}
+
+.tm-btn-primary {
+  background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+  border-color: #facc15;
+  color: #fefce8;
+}
+
+.tm-btn-blue {
+  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+  border-color: #7dd3fc;
+  color: #f0f9ff;
+}
+
+.tm-btn-toggle-on {
+  background: #172536;
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.tm-btn-toggle-off {
+  background: #27151b;
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+.tm-btn-danger {
+  background: #2b1419;
+  border-color: #dc2626;
+  color: #fecaca;
+}
+
+.tm-badge {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(9, 11, 16, 0.55);
+}
+
+.tm-continue-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 2px 0;
+}
+
+.tm-countdown {
+  font-size: clamp(40px, 12vmin, 54px);
+  font-weight: 900;
+  line-height: 1;
+  color: #facc15;
+  text-shadow: 3px 3px 0 #78350f;
+}
+
+.tm-countdown.is-urgent {
+  color: #ef4444;
+  text-shadow: 3px 3px 0 #450a0a;
+}
+
+.tm-credits {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fbbf24;
+  letter-spacing: 0.08em;
+}
+
+.tm-scores {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0 4px;
+}
+
+.tm-score-line {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fbbf24;
+}
+
+.tm-score-sub {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #cbd5e1;
+}
+
+.tm-new-record {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #facc15;
 }
 
 /* Portrait Orientation Lock Overlay */
@@ -378,6 +671,25 @@ export function isTouchDeviceOrForced(): boolean {
   return coarse || 'ontouchstart' in window;
 }
 
+function getFullscreenElement(): Element | null {
+  if (typeof document === 'undefined') return null;
+  const doc = document as FullscreenDocument;
+  return (
+    doc.fullscreenElement ??
+    doc.webkitFullscreenElement ??
+    doc.msFullscreenElement ??
+    null
+  );
+}
+
+function supportsFullscreen(): boolean {
+  if (typeof document === 'undefined') return false;
+  const el = document.documentElement as FullscreenElement;
+  return Boolean(
+    el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen
+  );
+}
+
 export class TouchControls {
   private game: Phaser.Game | null = null;
   private mounted = false;
@@ -385,20 +697,27 @@ export class TouchControls {
   private gameplayVisible = false;
   private modalOverlayOpen = false;
   private portraitLocked = false;
+  private activeMenuMode: ActiveMenuMode = 'none';
+  private menuCallbacks: TouchMenuCallbacks | null = null;
 
   private rootEl: HTMLDivElement | null = null;
+  private menuRootEl: HTMLDivElement | null = null;
   private orientationEl: HTMLDivElement | null = null;
   private dpadEl: HTMLDivElement | null = null;
   private dpadNubEl: HTMLDivElement | null = null;
   private dpadArms: Partial<Record<'up' | 'down' | 'left' | 'right', HTMLElement>> =
     {};
+  private jumpBtn: HTMLButtonElement | null = null;
   private fireBtn: HTMLButtonElement | null = null;
   private bombBtn: HTMLButtonElement | null = null;
   private pauseBtn: HTMLButtonElement | null = null;
   private muteBtn: HTMLButtonElement | null = null;
   private muteIconEl: HTMLSpanElement | null = null;
+  private fullscreenBtn: HTMLButtonElement | null = null;
+  private fullscreenIconEl: HTMLSpanElement | null = null;
 
   private dpadPointerId: number | null = null;
+  private readonly jumpPointers = new Set<number>();
   private readonly firePointers = new Set<number>();
   private readonly bombPointers = new Set<number>();
   private resizeRefreshTimer: number | null = null;
@@ -419,6 +738,7 @@ export class TouchControls {
     this.bindGameEvents(game);
 
     this.syncMuteState(soundManager.isMuted());
+    this.syncFullscreenState();
     this.updateOrientationState();
     this.updateOverlayVisibility();
   }
@@ -431,10 +751,15 @@ export class TouchControls {
     return this.portraitLocked;
   }
 
+  public setMenuCallbacks(callbacks: TouchMenuCallbacks | null): void {
+    this.menuCallbacks = callbacks;
+  }
+
   public setGameplayVisible(visible: boolean): void {
     this.gameplayVisible = visible;
     if (!visible) {
       this.modalOverlayOpen = false;
+      this.hideMenu();
       this.releaseAllPointers();
     }
     this.updateOverlayVisibility();
@@ -458,6 +783,206 @@ export class TouchControls {
       : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>`;
   }
 
+  // ---------------------------------------------------------------------------
+  // Large Touch-Friendly Modal Menus (PAUSED / CONTINUE? / GAME OVER)
+  // ---------------------------------------------------------------------------
+
+  public showPauseMenu(sfxMuted: boolean, musicMuted: boolean): void {
+    if (!this.touchEnabled || !this.menuRootEl) return;
+    this.activeMenuMode = 'pause';
+    this.menuRootEl.innerHTML = `
+      <div class="tm-card" role="dialog" aria-modal="true" aria-label="Menú de pausa">
+        <div class="tm-stripe"></div>
+        <div class="tm-header">
+          <div class="tm-title">PAUSED</div>
+          <div class="tm-subtitle">TACTICAL STANDBY</div>
+        </div>
+        <div class="tm-body">
+          <button type="button" class="tm-btn tm-btn-primary" data-tm-action="resume">
+            RESUME GAME
+          </button>
+          <div class="tm-row">
+            <button type="button" class="tm-btn" id="tm-btn-sfx" data-tm-action="toggle-sfx"></button>
+            <button type="button" class="tm-btn" id="tm-btn-music" data-tm-action="toggle-music"></button>
+          </div>
+          <div class="tm-row">
+            <button type="button" class="tm-btn" data-tm-action="restart-stage">
+              RESTART STAGE
+            </button>
+            <button type="button" class="tm-btn tm-btn-danger" data-tm-action="exit-title">
+              EXIT TO TITLE
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.updatePauseAudioState(sfxMuted, musicMuted);
+    this.bindMenuButtons();
+    this.updateOverlayVisibility();
+  }
+
+  public updatePauseAudioState(sfxMuted: boolean, musicMuted: boolean): void {
+    if (this.activeMenuMode !== 'pause' || !this.menuRootEl) return;
+    const sfxBtn = this.menuRootEl.querySelector<HTMLButtonElement>('#tm-btn-sfx');
+    const musicBtn = this.menuRootEl.querySelector<HTMLButtonElement>('#tm-btn-music');
+
+    if (sfxBtn) {
+      sfxBtn.classList.toggle('tm-btn-toggle-on', !sfxMuted);
+      sfxBtn.classList.toggle('tm-btn-toggle-off', sfxMuted);
+      sfxBtn.innerHTML = `SFX <span class="tm-badge">${sfxMuted ? 'OFF' : 'ON'}</span>`;
+    }
+    if (musicBtn) {
+      musicBtn.classList.toggle('tm-btn-toggle-on', !musicMuted);
+      musicBtn.classList.toggle('tm-btn-toggle-off', musicMuted);
+      musicBtn.innerHTML = `MUSIC <span class="tm-badge">${musicMuted ? 'OFF' : 'ON'}</span>`;
+    }
+  }
+
+  public showContinueMenu(remaining: number, credits: number): void {
+    if (!this.touchEnabled || !this.menuRootEl) return;
+    this.activeMenuMode = 'continue';
+    const creditsStr = String(credits).padStart(2, '0');
+    this.menuRootEl.innerHTML = `
+      <div class="tm-card tm-theme-blue" role="dialog" aria-modal="true" aria-label="Continuar partida">
+        <div class="tm-stripe"></div>
+        <div class="tm-header">
+          <div class="tm-title">CONTINUE?</div>
+          <div class="tm-subtitle">RESETS SCORE TO 000000</div>
+        </div>
+        <div class="tm-body">
+          <div class="tm-continue-meta">
+            <div class="tm-countdown" id="tm-continue-count">${remaining}</div>
+            <div class="tm-credits">CREDITS LEFT: ${creditsStr}</div>
+          </div>
+          <button type="button" class="tm-btn tm-btn-blue" data-tm-action="continue-accept">
+            CONTINUE NOW
+          </button>
+          <button type="button" class="tm-btn tm-btn-danger" data-tm-action="continue-giveup">
+            GIVE UP
+          </button>
+        </div>
+      </div>
+    `;
+    this.updateContinueCountdown(remaining);
+    this.bindMenuButtons();
+    this.updateOverlayVisibility();
+  }
+
+  public updateContinueCountdown(remaining: number): void {
+    if (this.activeMenuMode !== 'continue' || !this.menuRootEl) return;
+    const el = this.menuRootEl.querySelector<HTMLDivElement>('#tm-continue-count');
+    if (!el) return;
+    el.textContent = String(Math.max(0, remaining));
+    el.classList.toggle('is-urgent', remaining <= 3);
+  }
+
+  public showGameOverMenu(
+    finalScore: number,
+    highScore: number,
+    isNewHighScore: boolean
+  ): void {
+    if (!this.touchEnabled || !this.menuRootEl) return;
+    this.activeMenuMode = 'gameover';
+    const pad6 = (v: number): string =>
+      String(Math.max(0, Math.floor(v))).padStart(6, '0');
+    this.menuRootEl.innerHTML = `
+      <div class="tm-card tm-theme-red" role="dialog" aria-modal="true" aria-label="Fin del juego">
+        <div class="tm-stripe"></div>
+        <div class="tm-header">
+          <div class="tm-title">GAME OVER</div>
+        </div>
+        <div class="tm-body">
+          <div class="tm-scores">
+            <div class="tm-score-line">FINAL SCORE: ${pad6(finalScore)}</div>
+            <div class="tm-score-sub">HIGH SCORE: ${pad6(highScore)}</div>
+            ${isNewHighScore ? '<div class="tm-new-record">*** NEW HIGH SCORE! ***</div>' : ''}
+          </div>
+          <div class="tm-row">
+            <button type="button" class="tm-btn tm-btn-primary" data-tm-action="gameover-retry">
+              RETRY STAGE 1
+            </button>
+            <button type="button" class="tm-btn tm-btn-danger" data-tm-action="exit-title">
+              EXIT TO TITLE
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.bindMenuButtons();
+    this.updateOverlayVisibility();
+  }
+
+  public hideMenu(): void {
+    this.activeMenuMode = 'none';
+    if (this.menuRootEl) {
+      this.menuRootEl.classList.remove('is-visible');
+      this.menuRootEl.innerHTML = '';
+    }
+  }
+
+  private bindMenuButtons(): void {
+    if (!this.menuRootEl) return;
+    const buttons =
+      this.menuRootEl.querySelectorAll<HTMLButtonElement>('[data-tm-action]');
+    buttons.forEach((btn) => {
+      const action = btn.dataset.tmAction;
+      btn.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (this.portraitLocked) return;
+          e.preventDefault();
+          e.stopPropagation();
+          soundManager.unlock();
+          btn.classList.add('is-pressed');
+          this.dispatchMenuAction(action);
+        },
+        { passive: false }
+      );
+      const release = (): void => {
+        btn.classList.remove('is-pressed');
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
+    });
+  }
+
+  private dispatchMenuAction(action: string | undefined): void {
+    const cb = this.menuCallbacks;
+    if (!cb || !action) return;
+
+    switch (action) {
+      case 'resume':
+        cb.onResume();
+        break;
+      case 'toggle-sfx':
+        cb.onToggleSfx();
+        break;
+      case 'toggle-music':
+        cb.onToggleMusic();
+        break;
+      case 'restart-stage':
+        cb.onRestartStage();
+        break;
+      case 'exit-title':
+        cb.onExitToTitle();
+        break;
+      case 'continue-accept':
+        cb.onAcceptContinue();
+        break;
+      case 'continue-giveup':
+        cb.onGiveUpContinue();
+        break;
+      case 'gameover-retry':
+        cb.onRetryFromGameOver();
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // DOM Construction & Event Wiring
+  // ---------------------------------------------------------------------------
+
   private injectStyles(): void {
     if (document.getElementById(STYLE_ELEMENT_ID)) return;
     const style = document.createElement('style');
@@ -467,24 +992,28 @@ export class TouchControls {
   }
 
   private buildDom(): void {
-    const existingRoot = document.getElementById(CONTROLS_ROOT_ID);
-    existingRoot?.remove();
-    const existingOrient = document.getElementById(ORIENTATION_ROOT_ID);
-    existingOrient?.remove();
+    document.getElementById(CONTROLS_ROOT_ID)?.remove();
+    document.getElementById(MENU_ROOT_ID)?.remove();
+    document.getElementById(ORIENTATION_ROOT_ID)?.remove();
 
     const root = document.createElement('div');
     root.id = CONTROLS_ROOT_ID;
     root.setAttribute('aria-label', 'Controles táctiles');
     root.innerHTML = `
       <div class="tc-top-bar">
-        <button type="button" class="tc-util-btn" id="tc-btn-mute" aria-label="Silenciar audio">
-          <span class="tc-mute-icon"></span>
-        </button>
-        <button type="button" class="tc-util-btn" id="tc-btn-pause" aria-label="Pausar juego">
+        <div class="tc-top-left-stack">
+          <button type="button" class="tc-util-btn" id="tc-btn-mute" aria-label="Silenciar audio">
+            <span class="tc-mute-icon"></span>
+          </button>
+          <button type="button" class="tc-util-btn" id="tc-btn-fullscreen" aria-label="Pantalla completa">
+            <span class="tc-fs-icon"></span>
+          </button>
+        </div>
+        <button type="button" class="tc-util-btn tc-gameplay-only" id="tc-btn-pause" aria-label="Pausar juego">
           <svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16"/><rect x="14" y="4" width="5" height="16"/></svg>
         </button>
       </div>
-      <div class="tc-gameplay-pads">
+      <div class="tc-gameplay-pads tc-gameplay-only">
         <div class="tc-dpad" id="tc-dpad" role="group" aria-label="Pad direccional">
           <div class="tc-dpad-ring"></div>
           <div class="tc-dpad-cross">
@@ -506,16 +1035,27 @@ export class TouchControls {
           </div>
         </div>
         <div class="tc-actions">
-          <button type="button" class="tc-action-btn tc-btn-bomb" id="tc-btn-bomb" aria-label="Lanzar granada">
-            <span>BOMB</span>
-          </button>
-          <button type="button" class="tc-action-btn tc-btn-fire" id="tc-btn-fire" aria-label="Disparar">
-            <span>FIRE</span>
-          </button>
+          <div class="tc-actions-top">
+            <button type="button" class="tc-action-btn tc-btn-bomb" id="tc-btn-bomb" aria-label="Lanzar granada">
+              <span>BOMB</span>
+            </button>
+          </div>
+          <div class="tc-actions-bottom">
+            <button type="button" class="tc-action-btn tc-btn-jump" id="tc-btn-jump" aria-label="Saltar">
+              <span>JUMP</span>
+            </button>
+            <button type="button" class="tc-action-btn tc-btn-fire" id="tc-btn-fire" aria-label="Disparar">
+              <span>FIRE</span>
+            </button>
+          </div>
         </div>
       </div>
     `;
     document.body.appendChild(root);
+
+    const menuRoot = document.createElement('div');
+    menuRoot.id = MENU_ROOT_ID;
+    document.body.appendChild(menuRoot);
 
     const orient = document.createElement('div');
     orient.id = ORIENTATION_ROOT_ID;
@@ -540,6 +1080,7 @@ export class TouchControls {
     document.body.appendChild(orient);
 
     this.rootEl = root;
+    this.menuRootEl = menuRoot;
     this.orientationEl = orient;
     this.dpadEl = root.querySelector<HTMLDivElement>('#tc-dpad');
     this.dpadNubEl = root.querySelector<HTMLDivElement>('#tc-dpad-nub');
@@ -552,15 +1093,21 @@ export class TouchControls {
       right:
         root.querySelector<HTMLElement>('.tc-dpad-arm[data-dir="right"]') ?? undefined,
     };
+    this.jumpBtn = root.querySelector<HTMLButtonElement>('#tc-btn-jump');
     this.fireBtn = root.querySelector<HTMLButtonElement>('#tc-btn-fire');
     this.bombBtn = root.querySelector<HTMLButtonElement>('#tc-btn-bomb');
     this.pauseBtn = root.querySelector<HTMLButtonElement>('#tc-btn-pause');
     this.muteBtn = root.querySelector<HTMLButtonElement>('#tc-btn-mute');
     this.muteIconEl = root.querySelector<HTMLSpanElement>('.tc-mute-icon');
+    this.fullscreenBtn = root.querySelector<HTMLButtonElement>('#tc-btn-fullscreen');
+    this.fullscreenIconEl = root.querySelector<HTMLSpanElement>('.tc-fs-icon');
+
+    if (this.fullscreenBtn && !supportsFullscreen()) {
+      this.fullscreenBtn.hidden = true;
+    }
   }
 
   private bindGlobalGuards(): void {
-    // Prevent long-press context menu and accidental iOS gesture zoom
     window.addEventListener('contextmenu', (e) => {
       e.preventDefault();
     });
@@ -572,7 +1119,6 @@ export class TouchControls {
     window.addEventListener('gesturechange', preventGesture, { passive: false });
     window.addEventListener('gestureend', preventGesture, { passive: false });
 
-    // Prevent stuck touch buttons when app is backgrounded or loses focus
     window.addEventListener('blur', () => {
       this.releaseAllPointers();
     });
@@ -582,32 +1128,45 @@ export class TouchControls {
       }
     });
 
-    // React dynamically to viewport resize, rotation, and DevTools device-mode toggles
     const onViewportChange = (): void => {
       this.touchEnabled = isTouchDeviceOrForced();
       this.updateOrientationState();
       this.updateOverlayVisibility();
+      this.scheduleScaleRefresh();
+    };
 
-      if (this.resizeRefreshTimer !== null) {
-        window.clearTimeout(this.resizeRefreshTimer);
-      }
-      this.resizeRefreshTimer = window.setTimeout(() => {
-        this.resizeRefreshTimer = null;
-        this.game?.scale.refresh();
-      }, 80);
+    const onFullscreenChange = (): void => {
+      this.syncFullscreenState();
+      this.scheduleScaleRefresh();
     };
 
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('orientationchange', onViewportChange);
     window.screen?.orientation?.addEventListener?.('change', onViewportChange);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 
     const coarseMq = window.matchMedia?.('(pointer: coarse)');
     coarseMq?.addEventListener?.('change', onViewportChange);
   }
 
+  private scheduleScaleRefresh(): void {
+    if (this.resizeRefreshTimer !== null) {
+      window.clearTimeout(this.resizeRefreshTimer);
+    }
+    this.resizeRefreshTimer = window.setTimeout(() => {
+      this.resizeRefreshTimer = null;
+      this.game?.scale.refresh();
+    }, 80);
+  }
+
   private bindGameEvents(game: Phaser.Game): void {
     game.events.on(HUD_EVENTS.MUTE_CHANGED, (muted: boolean) => {
       this.syncMuteState(muted);
+      this.updatePauseAudioState(
+        soundManager.isSfxMuted(),
+        soundManager.isMusicMuted()
+      );
     });
     game.events.on(HUD_EVENTS.OVERLAY_STATE_CHANGED, (open: boolean) => {
       this.setModalOverlayOpen(open);
@@ -616,6 +1175,7 @@ export class TouchControls {
 
   private bindControlEvents(): void {
     this.bindDpadEvents();
+    this.bindHoldActionButton(this.jumpBtn, this.jumpPointers, 'jump');
     this.bindHoldActionButton(this.fireBtn, this.firePointers, 'shoot');
     this.bindHoldActionButton(this.bombBtn, this.bombPointers, 'bomb');
     this.bindUtilityButtons();
@@ -740,7 +1300,7 @@ export class TouchControls {
   private bindHoldActionButton(
     btn: HTMLButtonElement | null,
     pointerSet: Set<number>,
-    action: 'shoot' | 'bomb'
+    action: 'jump' | 'shoot' | 'bomb'
   ): void {
     if (!btn) return;
 
@@ -812,7 +1372,33 @@ export class TouchControls {
           btn.classList.add('is-pressed');
           const muted = soundManager.toggleMute();
           this.syncMuteState(muted);
+          this.updatePauseAudioState(
+            soundManager.isSfxMuted(),
+            soundManager.isMusicMuted()
+          );
           this.game?.events.emit(HUD_EVENTS.MUTE_CHANGED, muted);
+        },
+        { passive: false }
+      );
+      const release = (): void => {
+        btn.classList.remove('is-pressed');
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
+    }
+
+    if (this.fullscreenBtn) {
+      const btn = this.fullscreenBtn;
+      btn.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (this.portraitLocked) return;
+          e.preventDefault();
+          e.stopPropagation();
+          soundManager.unlock();
+          btn.classList.add('is-pressed');
+          this.toggleFullscreen();
         },
         { passive: false }
       );
@@ -825,14 +1411,73 @@ export class TouchControls {
     }
   }
 
+  private toggleFullscreen(): void {
+    const doc = document as FullscreenDocument;
+    const root = document.documentElement as FullscreenElement;
+
+    try {
+      if (getFullscreenElement()) {
+        const exitFn =
+          doc.exitFullscreen ??
+          doc.webkitExitFullscreen ??
+          doc.msExitFullscreen;
+        if (exitFn) {
+          void Promise.resolve(exitFn.call(doc)).catch(() => {
+            // Ignore rejection
+          });
+        }
+      } else {
+        const reqFn =
+          root.requestFullscreen ??
+          root.webkitRequestFullscreen ??
+          root.msRequestFullscreen;
+        if (reqFn) {
+          void Promise.resolve(reqFn.call(root))
+            .then(() => {
+              const orientation = window.screen?.orientation as
+                | (ScreenOrientation & { lock?: (mode: string) => Promise<void> })
+                | undefined;
+              if (orientation?.lock) {
+                void orientation.lock('landscape').catch(() => {
+                  // Not all browsers permit orientation lock
+                });
+              }
+            })
+            .catch(() => {
+              // Ignore fullscreen request rejections
+            });
+        }
+      }
+    } catch {
+      // Ignore fullscreen exceptions on restricted browsers
+    }
+  }
+
+  private syncFullscreenState(): void {
+    if (!this.fullscreenBtn || !this.fullscreenIconEl) return;
+    const active = Boolean(getFullscreenElement());
+    this.fullscreenBtn.classList.toggle('is-fullscreen', active);
+    this.fullscreenBtn.setAttribute('aria-pressed', String(active));
+    this.fullscreenBtn.setAttribute(
+      'aria-label',
+      active ? 'Salir de pantalla completa' : 'Pantalla completa'
+    );
+    this.fullscreenIconEl.innerHTML = active
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square"><path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5"/></svg>`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square"><path d="M3 8V3h5M21 8V3h-5M3 16v5h5M21 16v5h-5"/></svg>`;
+  }
+
   private releaseAllPointers(): void {
     this.clearDpad();
+    this.jumpPointers.clear();
     this.firePointers.clear();
     this.bombPointers.clear();
+    this.jumpBtn?.classList.remove('is-pressed');
     this.fireBtn?.classList.remove('is-pressed');
     this.bombBtn?.classList.remove('is-pressed');
     this.pauseBtn?.classList.remove('is-pressed');
     this.muteBtn?.classList.remove('is-pressed');
+    this.fullscreenBtn?.classList.remove('is-pressed');
     inputManager.resetTouchState();
   }
 
@@ -852,10 +1497,19 @@ export class TouchControls {
   }
 
   private updateOverlayVisibility(): void {
-    if (!this.rootEl) return;
-    const show = this.touchEnabled && this.gameplayVisible && !this.portraitLocked;
-    this.rootEl.classList.toggle('tc-visible', show);
-    this.rootEl.classList.toggle('tc-modal-open', this.modalOverlayOpen);
+    if (this.rootEl) {
+      const enabled = this.touchEnabled && !this.portraitLocked;
+      this.rootEl.classList.toggle('tc-enabled', enabled);
+      this.rootEl.classList.toggle('tc-gameplay', this.gameplayVisible);
+      this.rootEl.classList.toggle('tc-modal-open', this.modalOverlayOpen);
+    }
+    if (this.menuRootEl) {
+      const showMenu =
+        this.touchEnabled &&
+        !this.portraitLocked &&
+        this.activeMenuMode !== 'none';
+      this.menuRootEl.classList.toggle('is-visible', showMenu);
+    }
   }
 }
 

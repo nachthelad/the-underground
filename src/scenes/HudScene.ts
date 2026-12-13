@@ -27,7 +27,8 @@ interface PauseRequestPayload {
 
 const PAUSE_OPTIONS = [
   'RESUME',
-  'SOUND',
+  'SFX',
+  'MUSIC',
   'RESTART STAGE',
   'EXIT TO TITLE',
 ] as const;
@@ -257,6 +258,18 @@ export class HudScene extends Phaser.Scene {
       this.handlePauseToggle();
     });
 
+    touchControls.setMenuCallbacks({
+      onResume: () => this.resumeFromPause(),
+      onToggleSfx: () => this.toggleSfxFromPause(),
+      onToggleMusic: () => this.toggleMusicFromPause(),
+      onRestartStage: () => this.triggerFadeRestart(HUD_EVENTS.RESTART_STAGE),
+      onExitToTitle: () => this.triggerExitToTitle(),
+      onAcceptContinue: () => this.acceptContinue(),
+      onGiveUpContinue: () => this.expireContinue(),
+      onRetryFromGameOver: () =>
+        this.triggerFadeRestart(HUD_EVENTS.RESTART_REQUESTED),
+    });
+
     this.game.events.on(HUD_EVENTS.STATE_UPDATED, handleStateUpdate);
     this.game.events.on(HUD_EVENTS.GO_PROMPT, handleGoPrompt);
     this.game.events.on(HUD_EVENTS.BOSS_WARNING, handleBossWarning);
@@ -271,6 +284,8 @@ export class HudScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       kb.off('keydown', handleKeyDown);
       unsubscribePause();
+      touchControls.setMenuCallbacks(null);
+      touchControls.hideMenu();
       this.goHideTimer?.remove(false);
       this.bossWarningTimer?.remove(false);
       this.continueCountdownTimer?.remove(false);
@@ -380,16 +395,16 @@ export class HudScene extends Phaser.Scene {
     backdrop.fillStyle(0x090b10, 0.8);
     backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
     backdrop.fillStyle(0x0f172a, 0.96);
-    backdrop.fillRect(cx - 128, cy - 72, 256, 144);
+    backdrop.fillRect(cx - 128, cy - 84, 256, 168);
     backdrop.lineStyle(2, 0xfbbf24, 0.95);
-    backdrop.strokeRect(cx - 128, cy - 72, 256, 144);
+    backdrop.strokeRect(cx - 128, cy - 84, 256, 168);
     backdrop.fillStyle(0xfbbf24, 0.14);
-    backdrop.fillRect(cx - 126, cy - 70, 252, 28);
+    backdrop.fillRect(cx - 126, cy - 82, 252, 28);
 
     const heading = createPixelText(
       this,
       cx,
-      cy - 56,
+      cy - 68,
       'PAUSED',
       16,
       0xfacc15
@@ -398,7 +413,7 @@ export class HudScene extends Phaser.Scene {
     const items: Phaser.GameObjects.GameObject[] = [backdrop, heading];
 
     this.pauseOptionTexts = PAUSE_OPTIONS.map((label, idx) => {
-      const rowY = cy - 22 + idx * 19;
+      const rowY = cy - 34 + idx * 19;
       const hitZone = this.add
         .zone(cx, rowY, 224, 18)
         .setOrigin(0.5)
@@ -441,7 +456,7 @@ export class HudScene extends Phaser.Scene {
     const hint = createPixelText(
       this,
       cx,
-      cy + 58,
+      cy + 70,
       'TAP OR ENTER TO SELECT',
       8,
       0x94a3b8
@@ -461,8 +476,19 @@ export class HudScene extends Phaser.Scene {
     this.isPaused = true;
     this.pauseSelectedIndex = 0;
     this.refreshPauseMenuLabels();
-    this.pauseContainer.setVisible(true);
-    this.setZoneGroupEnabled(this.pauseHitZones, true);
+
+    if (touchControls.isTouchEnabled()) {
+      this.pauseContainer.setVisible(false);
+      this.setZoneGroupEnabled(this.pauseHitZones, false);
+      touchControls.showPauseMenu(
+        soundManager.isSfxMuted(),
+        soundManager.isMusicMuted()
+      );
+    } else {
+      this.pauseContainer.setVisible(true);
+      this.setZoneGroupEnabled(this.pauseHitZones, true);
+    }
+
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, true);
     soundManager.playMenuMove();
   }
@@ -471,19 +497,36 @@ export class HudScene extends Phaser.Scene {
     this.isPaused = false;
     this.pauseContainer.setVisible(false);
     this.setZoneGroupEnabled(this.pauseHitZones, false);
+    touchControls.hideMenu();
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, false);
     soundManager.playMenuConfirm();
     this.game.events.emit(HUD_EVENTS.PAUSE_RESUME);
   }
 
   private refreshPauseMenuLabels(): void {
-    const soundLabel = soundManager.isMuted() ? 'SOUND: OFF' : 'SOUND: ON';
+    const sfxLabel = soundManager.isSfxMuted() ? 'SFX: OFF' : 'SFX: ON';
+    const musicLabel = soundManager.isMusicMuted() ? 'MUSIC: OFF' : 'MUSIC: ON';
     this.pauseOptionTexts.forEach((txt, idx) => {
-      const baseLabel = idx === 1 ? soundLabel : PAUSE_OPTIONS[idx];
+      const baseLabel =
+        idx === 1 ? sfxLabel : idx === 2 ? musicLabel : PAUSE_OPTIONS[idx];
       const selected = idx === this.pauseSelectedIndex;
       txt.setText(selected ? `> ${baseLabel} <` : baseLabel);
-      txt.setTint(selected ? 0xfacc15 : 0xcbd5e1);
+      if (selected) {
+        txt.setTint(0xfacc15);
+      } else if (
+        (idx === 1 && soundManager.isSfxMuted()) ||
+        (idx === 2 && soundManager.isMusicMuted())
+      ) {
+        txt.setTint(0xf87171);
+      } else {
+        txt.setTint(0xcbd5e1);
+      }
     });
+
+    touchControls.updatePauseAudioState(
+      soundManager.isSfxMuted(),
+      soundManager.isMusicMuted()
+    );
   }
 
   private handlePauseKeyDown(code: string, event: KeyboardEvent): void {
@@ -507,14 +550,18 @@ export class HudScene extends Phaser.Scene {
     }
 
     if (
-      this.pauseSelectedIndex === 1 &&
+      (this.pauseSelectedIndex === 1 || this.pauseSelectedIndex === 2) &&
       (code === 'ArrowLeft' ||
         code === 'ArrowRight' ||
         code === 'KeyA' ||
         code === 'KeyD')
     ) {
       event.preventDefault();
-      this.toggleSoundFromPause();
+      if (this.pauseSelectedIndex === 1) {
+        this.toggleSfxFromPause();
+      } else {
+        this.toggleMusicFromPause();
+      }
       return;
     }
 
@@ -528,27 +575,43 @@ export class HudScene extends Phaser.Scene {
       case 0: // RESUME
         this.resumeFromPause();
         break;
-      case 1: // SOUND: ON / OFF
-        this.toggleSoundFromPause();
+      case 1: // SFX: ON / OFF
+        this.toggleSfxFromPause();
         break;
-      case 2: // RESTART STAGE
+      case 2: // MUSIC: ON / OFF
+        this.toggleMusicFromPause();
+        break;
+      case 3: // RESTART STAGE
         this.triggerFadeRestart(HUD_EVENTS.RESTART_STAGE);
         break;
-      case 3: // EXIT TO TITLE
+      case 4: // EXIT TO TITLE
         this.triggerExitToTitle();
         break;
     }
   }
 
-  private toggleSoundFromPause(): void {
+  private toggleSfxFromPause(): void {
     soundManager.unlock();
-    const muted = soundManager.toggleMute();
-    this.updateMuteLabel(muted);
+    const sfxMuted = soundManager.toggleSfxMute();
+    const allMuted = soundManager.isMuted();
+    this.updateMuteLabel(allMuted);
     this.refreshPauseMenuLabels();
-    if (!muted) {
+    if (!sfxMuted) {
       soundManager.playMenuConfirm();
     }
-    this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, muted);
+    this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, allMuted);
+  }
+
+  private toggleMusicFromPause(): void {
+    soundManager.unlock();
+    soundManager.toggleMusicMute();
+    const allMuted = soundManager.isMuted();
+    this.updateMuteLabel(allMuted);
+    this.refreshPauseMenuLabels();
+    if (!soundManager.isSfxMuted()) {
+      soundManager.playMenuConfirm();
+    }
+    this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, allMuted);
   }
 
   // ---------------------------------------------------------------------------
@@ -676,9 +739,16 @@ export class HudScene extends Phaser.Scene {
     this.continueCreditsText.setText(
       `CREDITS LEFT: ${String(payload.credits).padStart(2, '0')}`
     );
-    this.continueContainer.setVisible(true);
-    this.setZoneGroupEnabled(this.pauseHitZones, false);
-    this.setZoneGroupEnabled(this.continueHitZones, true);
+    if (touchControls.isTouchEnabled()) {
+      this.continueContainer.setVisible(false);
+      this.setZoneGroupEnabled(this.pauseHitZones, false);
+      this.setZoneGroupEnabled(this.continueHitZones, false);
+      touchControls.showContinueMenu(this.continueRemaining, payload.credits);
+    } else {
+      this.continueContainer.setVisible(true);
+      this.setZoneGroupEnabled(this.pauseHitZones, false);
+      this.setZoneGroupEnabled(this.continueHitZones, true);
+    }
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, true);
     soundManager.playCountdownTick(false);
 
@@ -696,6 +766,7 @@ export class HudScene extends Phaser.Scene {
         }
 
         this.continueNumberText.setText(String(this.continueRemaining));
+        touchControls.updateContinueCountdown(this.continueRemaining);
         this.continueNumberText.setTint(
           this.continueRemaining <= 3 ? 0xef4444 : 0xfacc15
         );
@@ -726,6 +797,7 @@ export class HudScene extends Phaser.Scene {
     this.continueCountdownTimer = null;
     this.continueContainer.setVisible(false);
     this.setZoneGroupEnabled(this.continueHitZones, false);
+    touchControls.hideMenu();
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, false);
     soundManager.playCoinStart();
     this.game.events.emit(HUD_EVENTS.CONTINUE_ACCEPTED);
@@ -738,6 +810,7 @@ export class HudScene extends Phaser.Scene {
     this.continueCountdownTimer = null;
     this.continueContainer.setVisible(false);
     this.setZoneGroupEnabled(this.continueHitZones, false);
+    touchControls.hideMenu();
     this.game.events.emit(HUD_EVENTS.CONTINUE_EXPIRED);
   }
 
@@ -885,10 +958,20 @@ export class HudScene extends Phaser.Scene {
 
     this.gameOverSelectedIndex = 0;
     this.refreshGameOverMenuLabels();
-    this.gameOverContainer.setVisible(true);
     this.setZoneGroupEnabled(this.pauseHitZones, false);
     this.setZoneGroupEnabled(this.continueHitZones, false);
-    this.setZoneGroupEnabled(this.gameOverHitZones, true);
+    if (touchControls.isTouchEnabled()) {
+      this.gameOverContainer.setVisible(false);
+      this.setZoneGroupEnabled(this.gameOverHitZones, false);
+      touchControls.showGameOverMenu(
+        payload.finalScore,
+        payload.highScore,
+        payload.isNewHighScore
+      );
+    } else {
+      this.gameOverContainer.setVisible(true);
+      this.setZoneGroupEnabled(this.gameOverHitZones, true);
+    }
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, true);
   }
 
@@ -939,6 +1022,7 @@ export class HudScene extends Phaser.Scene {
     this.setZoneGroupEnabled(this.pauseHitZones, false);
     this.setZoneGroupEnabled(this.continueHitZones, false);
     this.setZoneGroupEnabled(this.gameOverHitZones, false);
+    touchControls.hideMenu();
 
     soundManager.playMenuConfirm();
     this.cameras.main.fadeOut(280, 0, 0, 0);
@@ -960,6 +1044,7 @@ export class HudScene extends Phaser.Scene {
     this.setZoneGroupEnabled(this.pauseHitZones, false);
     this.setZoneGroupEnabled(this.continueHitZones, false);
     this.setZoneGroupEnabled(this.gameOverHitZones, false);
+    touchControls.hideMenu();
 
     soundManager.playMenuConfirm();
     soundManager.stopMusic();
@@ -1253,6 +1338,7 @@ export class HudScene extends Phaser.Scene {
     this.setZoneGroupEnabled(this.pauseHitZones, false);
     this.setZoneGroupEnabled(this.continueHitZones, false);
     this.setZoneGroupEnabled(this.gameOverHitZones, false);
+    touchControls.hideMenu();
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, false);
   }
 
@@ -1301,9 +1387,22 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
-  private updateMuteLabel(muted: boolean): void {
-    this.muteText.setText(muted ? '[M] MUTE' : '[M] SFX');
-    this.muteText.setTint(muted ? 0xf87171 : 0x94a3b8);
+  private updateMuteLabel(_muted: boolean): void {
+    const sfxMuted = soundManager.isSfxMuted();
+    const musicMuted = soundManager.isMusicMuted();
+    if (sfxMuted && musicMuted) {
+      this.muteText.setText('[M] MUTE');
+      this.muteText.setTint(0xf87171);
+    } else if (musicMuted) {
+      this.muteText.setText('[M] SFX');
+      this.muteText.setTint(0xfbbf24);
+    } else if (sfxMuted) {
+      this.muteText.setText('[M] BGM');
+      this.muteText.setTint(0xfbbf24);
+    } else {
+      this.muteText.setText('[M] AUDIO');
+      this.muteText.setTint(0x94a3b8);
+    }
   }
 
   private getWeaponTint(badge: string): number {
