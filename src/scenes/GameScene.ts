@@ -74,9 +74,9 @@ export class GameScene extends Phaser.Scene {
   private enemyProjectiles!: Phaser.Physics.Arcade.Group;
   private bossMortars!: Phaser.Physics.Arcade.Group;
   private grenades!: Phaser.Physics.Arcade.Group;
-  private enemies!: Phaser.Physics.Arcade.Group;
-  private allies!: Phaser.Physics.Arcade.Group;
-  private pickups!: Phaser.Physics.Arcade.Group;
+  private enemies!: Phaser.GameObjects.Group;
+  private allies!: Phaser.GameObjects.Group;
+  private pickups!: Phaser.GameObjects.Group;
 
   private debrisEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -396,9 +396,11 @@ export class GameScene extends Phaser.Scene {
       runChildUpdate: false,
     });
 
-    this.enemies = this.physics.add.group({ runChildUpdate: false });
-    this.allies = this.physics.add.group({ runChildUpdate: false });
-    this.pickups = this.physics.add.group({ runChildUpdate: false });
+    // Plain Groups (not Physics.Arcade.Group) so adding pre-configured entities
+    // never overwrites their custom allowGravity, immovable, bounce, drag, or velocity!
+    this.enemies = this.add.group();
+    this.allies = this.add.group();
+    this.pickups = this.add.group();
   }
 
   private createPlayer(): void {

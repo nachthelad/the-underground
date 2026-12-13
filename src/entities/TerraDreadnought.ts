@@ -131,6 +131,10 @@ export class TerraDreadnought extends Enemy {
     cameraScrollX: number
   ): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.setAllowGravity(false);
+    body.setVelocity(0, 0);
+    this.y = GAME_CONFIG.GROUND_Y;
     this.fxGraphics.clear();
 
     if (player.getIsDead()) {
