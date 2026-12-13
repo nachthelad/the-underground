@@ -235,6 +235,10 @@ export class Grenade extends Phaser.Physics.Arcade.Sprite {
 
 export class BossMortar extends Phaser.Physics.Arcade.Sprite {
   private exploded = false;
+  private rotateToVelocity = false;
+  private nextSmokeAt = 0;
+  private smokeCallback: ((x: number, y: number) => void) | null = null;
+  public blastRadius = 28;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y, TEXTURE_KEYS.BOSS_MORTAR);
@@ -246,9 +250,21 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
     y: number,
     vx: number,
     vy: number,
-    gravityY: number
+    gravityY: number,
+    options?: {
+      textureKey?: string;
+      rotateToVelocity?: boolean;
+      blastRadius?: number;
+      onSmoke?: (x: number, y: number) => void;
+    }
   ): void {
     this.exploded = false;
+    this.setTexture(options?.textureKey ?? TEXTURE_KEYS.BOSS_MORTAR);
+    this.rotateToVelocity = options?.rotateToVelocity ?? false;
+    this.blastRadius = options?.blastRadius ?? 28;
+    this.smokeCallback = options?.onSmoke ?? null;
+    this.nextSmokeAt = 0;
+
     this.enableBody(true, x, y, true, true);
     this.setAngle(0);
 
@@ -262,6 +278,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
   public markExploded(): boolean {
     if (this.exploded || !this.active) return false;
     this.exploded = true;
+    this.smokeCallback = null;
     this.disableBody(true, true);
     return true;
   }
@@ -270,7 +287,18 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
     super.preUpdate(time, delta);
     if (!this.active) return;
 
-    this.angle -= 360 * (delta / 1000);
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    if (this.rotateToVelocity) {
+      // Missile art points straight down (+PI/2), so align rotation to velocity vector
+      this.setRotation(Math.atan2(body.velocity.y, body.velocity.x) - Math.PI / 2);
+    } else {
+      this.angle -= 360 * (delta / 1000);
+    }
+
+    if (this.smokeCallback && time >= this.nextSmokeAt) {
+      this.nextSmokeAt = time + 45;
+      this.smokeCallback(this.x, this.y);
+    }
 
     const cam = this.scene.cameras.main;
     const margin = 48;
@@ -280,6 +308,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
       this.y > GAME_CONFIG.WORLD_HEIGHT + 32
     ) {
       this.exploded = true;
+      this.smokeCallback = null;
       this.disableBody(true, true);
     }
   }

@@ -111,6 +111,7 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
 export interface HudSnapshot {
   score: number;
   lives: number;
+  credits: number;
   weaponLabel: string;
   weaponBadge: string;
   ammo: number | null;
@@ -121,6 +122,27 @@ export interface HudSnapshot {
   muted: boolean;
 }
 
+export interface ContinuePromptPayload {
+  credits: number;
+  score: number;
+}
+
+export interface GameOverPayload {
+  finalScore: number;
+  highScore: number;
+  isNewHighScore: boolean;
+}
+
+export interface VictorySceneData {
+  stageScore: number;
+  rescuedAllies: number;
+  livesRemaining: number;
+}
+
+export interface BossWarningPayload {
+  name: string;
+}
+
 export interface BossHpSnapshot {
   visible: boolean;
   name: string;
@@ -129,10 +151,18 @@ export interface BossHpSnapshot {
   enraged: boolean;
 }
 
+export interface StageClearSnapshot {
+  stageName: string;
+  bossName: string;
+  nextStageName: string;
+  score: number;
+}
+
 export interface MissionCompleteSnapshot {
   combatScore: number;
   timeBonus: number;
   lifeBonus: number;
   totalScore: number;
   stage: string;
+  subtitle?: string;
 }

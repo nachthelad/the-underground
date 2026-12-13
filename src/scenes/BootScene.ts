@@ -6,6 +6,7 @@ import {
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
+import { hasStage2ShortcutFromUrl } from '../config/levels';
 
 /**
  * BootScene generates procedural placeholder textures for Phases 1 & 2.
@@ -26,7 +27,11 @@ export class BootScene extends Phaser.Scene {
     this.generateLevelTextures();
     this.generateParallaxTextures();
 
-    this.scene.start(SCENE_KEYS.GAME);
+    if (hasStage2ShortcutFromUrl()) {
+      this.scene.start(SCENE_KEYS.GAME, { stageId: 2 });
+    } else {
+      this.scene.start(SCENE_KEYS.TITLE);
+    }
   }
 
   private generatePlayerTextures(): void {
@@ -164,6 +169,42 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(26, 7, 2, 20); // bright reflective front shield edge
       g.fillStyle(0x0f172a, 1);
       g.fillRect(23, 10, 4, 3); // viewport slit
+    });
+
+    // Thermal ShieldTrooper (Stage 2 volcanic variant, 30x32, higher HP)
+    this.makeTexture(TEXTURE_KEYS.ENEMY_SHIELD_TROOPER_THERMAL, 30, 32, (g) => {
+      g.fillStyle(0x1c1210, 1);
+      g.fillRect(6, 28, 5, 4);
+      g.fillRect(14, 28, 5, 4);
+      g.fillStyle(0x572619, 1);
+      g.fillRect(7, 21, 4, 7);
+      g.fillRect(14, 21, 4, 7);
+      // Scorched volcanic orange-crimson heavy torso
+      g.fillStyle(0xb91c1c, 1);
+      g.fillRect(6, 11, 13, 11);
+      g.fillStyle(0xea580c, 1);
+      g.fillRect(7, 12, 11, 4);
+      g.fillStyle(0x291815, 1);
+      g.fillRect(6, 19, 13, 2);
+      // Volcanic helmet + glowing amber visor
+      g.fillStyle(0x2e1512, 1);
+      g.fillRect(7, 3, 11, 8);
+      g.fillStyle(0xfacc15, 1);
+      g.fillRect(14, 6, 4, 2);
+      // Gun barrel
+      g.fillStyle(0x9a3412, 1);
+      g.fillRect(19, 14, 10, 3);
+      g.fillStyle(0xfdba74, 1);
+      g.fillRect(26, 14, 3, 3);
+      // Superheated thermal orange/gold riot shield
+      g.fillStyle(0xea580c, 1);
+      g.fillRect(22, 6, 6, 22);
+      g.fillStyle(0xf97316, 1);
+      g.fillRect(23, 8, 4, 18);
+      g.fillStyle(0xfef08a, 1);
+      g.fillRect(26, 7, 2, 20);
+      g.fillStyle(0x1c1210, 1);
+      g.fillRect(23, 10, 4, 3);
     });
 
     // SpiderDrone normal (28x22)
@@ -375,6 +416,131 @@ export class BootScene extends Phaser.Scene {
     this.makeTexture(TEXTURE_KEYS.BOSS_HULL_DAMAGED, 136, 116, (g) =>
       drawBossHull(g, true)
     );
+
+    // MAGMA-CRUSHER "VULCAN-02" Boss Hull (140x132, facing left, emerging from lava)
+    const drawVulcanHull = (
+      g: Phaser.GameObjects.Graphics,
+      damaged: boolean
+    ): void => {
+      // Lower submerged volcanic chassis skirt (sits in lava)
+      g.fillStyle(0x1c1110, 1);
+      g.fillRect(26, 102, 106, 30);
+      g.fillStyle(0x7c2d12, 0.8);
+      g.fillRect(28, 118, 102, 12);
+      g.fillStyle(0xf97316, 0.65);
+      g.fillRect(30, 126, 98, 6);
+
+      // Massive volcanic iron torso
+      g.fillStyle(damaged ? 0x451a1a : 0x2d1d1c, 1);
+      g.fillRect(28, 30, 102, 74);
+      g.fillStyle(damaged ? 0x6b2218 : 0x452724, 1);
+      g.fillRect(34, 34, 90, 32);
+
+      // Shoulder armor & upper missile launcher pods
+      g.fillStyle(damaged ? 0x9a3412 : 0xb45309, 1);
+      g.fillRect(36, 16, 88, 18);
+      // Hazard stripe collar
+      g.fillStyle(0x140d0c, 1);
+      g.fillRect(40, 29, 80, 5);
+      for (let hx = 42; hx < 118; hx += 12) {
+        g.fillStyle(0xfacc15, 1);
+        g.fillRect(hx, 29, 6, 5);
+      }
+
+      // Twin upper missile pods (launchers)
+      g.fillStyle(0x3f2723, 1);
+      g.fillRect(46, 2, 24, 16);
+      g.fillRect(82, 2, 24, 16);
+      g.fillStyle(0x140d0c, 1);
+      g.fillRect(49, 4, 7, 6);
+      g.fillRect(59, 4, 7, 6);
+      g.fillRect(85, 4, 7, 6);
+      g.fillRect(95, 4, 7, 6);
+      g.fillStyle(0xef4444, 1);
+      g.fillRect(51, 5, 3, 4);
+      g.fillRect(61, 5, 3, 4);
+      g.fillRect(87, 5, 3, 4);
+      g.fillRect(97, 5, 3, 4);
+
+      // Armored volcanic head / sensor cowl (upper-left)
+      g.fillStyle(0x1f1414, 1);
+      g.fillRect(24, 22, 26, 18);
+      g.fillStyle(0x0f0909, 1);
+      g.fillRect(26, 27, 16, 7);
+      g.fillStyle(damaged ? 0xffffff : 0xf97316, 1);
+      g.fillRect(28, 29, 12, 3);
+
+      // Hydraulic claw shoulder socket on left front
+      g.fillStyle(0x52342f, 1);
+      g.fillRect(10, 44, 24, 26);
+      g.fillStyle(0x9a3412, 1);
+      g.fillRect(12, 48, 16, 18);
+      g.fillStyle(0xf97316, 1);
+      g.fillCircle(20, 57, 5);
+
+      // Central FUSION REACTOR CORE (chest weak point)
+      g.fillStyle(0x140c0b, 1);
+      g.fillRect(40, 52, 38, 34);
+      g.lineStyle(2, 0xf97316, 1);
+      g.strokeRect(41, 53, 36, 32);
+      g.fillStyle(damaged ? 0xff4500 : 0xea580c, 1);
+      g.fillCircle(59, 69, 14);
+      g.fillStyle(0xfacc15, 1);
+      g.fillCircle(59, 69, 9);
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(59, 69, 4);
+
+      // Rear geothermal cooling vents (right side)
+      for (let vy = 42; vy <= 88; vy += 11) {
+        g.fillStyle(0x140d0c, 1);
+        g.fillRect(90, vy, 30, 7);
+        g.fillStyle(0xef4444, 0.85);
+        g.fillRect(92, vy + 2, 26, 3);
+      }
+
+      // Battle damage fractures in Overdrive / Phase 2
+      if (damaged) {
+        g.lineStyle(2, 0x090505, 1);
+        g.lineBetween(76, 34, 92, 62);
+        g.lineBetween(92, 62, 82, 94);
+        g.lineBetween(42, 88, 66, 108);
+        g.fillStyle(0xfef08a, 0.9);
+        g.fillRect(88, 58, 5, 5);
+        g.fillRect(54, 94, 4, 4);
+      }
+    };
+
+    this.makeTexture(TEXTURE_KEYS.VULCAN_HULL, 140, 132, (g) =>
+      drawVulcanHull(g, false)
+    );
+    this.makeTexture(TEXTURE_KEYS.VULCAN_HULL_DAMAGED, 140, 132, (g) =>
+      drawVulcanHull(g, true)
+    );
+
+    // Supply Hoist Cage (32x38) for Vulcan-02 boss fight AllyNpc drops
+    this.makeTexture(TEXTURE_KEYS.SUPPLY_CAGE, 32, 38, (g) => {
+      // Top cable ring & roof beam
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRect(13, 0, 6, 4);
+      g.fillStyle(0x475569, 1);
+      g.fillRect(1, 4, 30, 4);
+      g.fillStyle(0xf59e0b, 1);
+      g.fillRect(3, 5, 6, 2);
+      g.fillRect(13, 5, 6, 2);
+      g.fillRect(23, 5, 6, 2);
+      // Side steel pillars & thin bars
+      g.fillStyle(0x64748b, 1);
+      g.fillRect(2, 8, 3, 25);
+      g.fillRect(27, 8, 3, 25);
+      g.fillStyle(0x94a3b8, 0.5);
+      g.fillRect(10, 8, 1, 25);
+      g.fillRect(21, 8, 1, 25);
+      // Heavy cage deck floor
+      g.fillStyle(0x334155, 1);
+      g.fillRect(0, 33, 32, 5);
+      g.fillStyle(0xfbbf24, 1);
+      g.fillRect(2, 34, 28, 2);
+    });
   }
 
   private generateAllyAndPickupTextures(): void {
@@ -577,6 +743,43 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(4, 3, 2, 2);
     });
 
+    // Vulcan-02 Fusion Fireball (12x12)
+    this.makeTexture(TEXTURE_KEYS.VULCAN_FIREBALL, 12, 12, (g) => {
+      g.fillStyle(0xb91c1c, 0.9);
+      g.fillCircle(6, 6, 6);
+      g.fillStyle(0xf97316, 1);
+      g.fillCircle(6, 6, 4);
+      g.fillStyle(0xfef08a, 1);
+      g.fillCircle(6, 6, 2);
+    });
+
+    // Vulcan-02 Barrage Missile (10x16, pointing down by default or rotated to velocity)
+    this.makeTexture(TEXTURE_KEYS.VULCAN_MISSILE, 10, 16, (g) => {
+      g.fillStyle(0xf97316, 1);
+      g.fillRect(3, 0, 4, 4); // thruster flame
+      g.fillStyle(0xfef08a, 1);
+      g.fillRect(4, 0, 2, 3);
+      g.fillStyle(0x991b1b, 1);
+      g.fillRect(1, 4, 8, 3); // tail fins
+      g.fillStyle(0xcbd5e1, 1);
+      g.fillRect(3, 4, 4, 9); // fuselage
+      g.fillStyle(0xef4444, 1);
+      g.fillTriangle(5, 16, 2, 11, 8, 11); // warhead cone
+    });
+
+    // Lava pit erupting Magma Orb (14x18)
+    this.makeTexture(TEXTURE_KEYS.MAGMA_ORB, 14, 18, (g) => {
+      g.fillStyle(0xb91c1c, 0.92);
+      g.fillCircle(7, 8, 7);
+      g.fillTriangle(2, 10, 12, 10, 7, 18);
+      g.fillStyle(0xf97316, 1);
+      g.fillCircle(7, 8, 5);
+      g.fillStyle(0xfef08a, 1);
+      g.fillCircle(7, 7, 3);
+      g.fillStyle(0xffffff, 1);
+      g.fillRect(6, 5, 2, 2);
+    });
+
     // Grenade (8x10)
     this.makeTexture(TEXTURE_KEYS.GRENADE, 8, 10, (g) => {
       g.fillStyle(0xfbbf24, 1);
@@ -717,6 +920,65 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0x0f172a, 1);
       g.fillRect(0, 9, 32, 1);
     });
+
+    // Stage 2 Volcanic Basalt/Iron Ground Tile (32x32)
+    this.makeTexture(TEXTURE_KEYS.GROUND_TILE_VOLCANIC, 32, 32, (g) => {
+      g.fillStyle(0x281818, 1);
+      g.fillRect(0, 0, 32, 32);
+      g.fillStyle(0xea580c, 1);
+      g.fillRect(0, 0, 32, 4);
+      g.fillStyle(0x1a0e0e, 1);
+      g.fillRect(4, 0, 6, 4);
+      g.fillRect(18, 0, 6, 4);
+      g.fillStyle(0x1a0e0e, 1);
+      g.fillRect(0, 4, 32, 3);
+      g.fillStyle(0x522a24, 1);
+      g.fillRect(0, 8, 32, 1);
+      g.fillRect(15, 7, 1, 25);
+      g.fillStyle(0x3a1c19, 1);
+      g.fillRect(3, 14, 10, 10);
+      g.fillRect(19, 16, 10, 8);
+      // Subtle molten seam glow
+      g.fillStyle(0xdc2626, 0.55);
+      g.fillRect(15, 18, 1, 10);
+    });
+
+    // Stage 2 Molten Core Metallic Catwalk Platform (32x10)
+    this.makeTexture(TEXTURE_KEYS.PLATFORM_TILE_VOLCANIC, 32, 10, (g) => {
+      g.fillStyle(0xfdba74, 1);
+      g.fillRect(0, 0, 32, 2);
+      g.fillStyle(0x572b24, 1);
+      g.fillRect(0, 2, 32, 5);
+      g.fillStyle(0x1c0d0c, 1);
+      g.fillRect(3, 3, 6, 3);
+      g.fillRect(13, 3, 6, 3);
+      g.fillRect(23, 3, 6, 3);
+      g.fillStyle(0xea580c, 1);
+      g.fillRect(0, 7, 32, 2);
+      g.fillStyle(0x140808, 1);
+      g.fillRect(0, 9, 32, 1);
+    });
+
+    // Stage 2 Animated Molten Lava Tile (32x32)
+    this.makeTexture(TEXTURE_KEYS.LAVA_TILE, 32, 32, (g) => {
+      g.fillStyle(0x991b1b, 1);
+      g.fillRect(0, 0, 32, 32);
+      g.fillStyle(0xdc2626, 1);
+      g.fillRect(0, 2, 32, 18);
+      g.fillStyle(0xf97316, 1);
+      g.fillRect(0, 1, 32, 8);
+      // Bright yellow-white wavy molten surface crust
+      g.fillStyle(0xfef08a, 1);
+      g.fillRect(0, 0, 10, 3);
+      g.fillRect(14, 1, 12, 3);
+      g.fillRect(28, 0, 4, 2);
+      // Sub-surface magma streaks
+      g.fillStyle(0xfb923c, 0.8);
+      g.fillRect(4, 12, 11, 3);
+      g.fillRect(19, 17, 10, 3);
+      g.fillStyle(0x7f1d1d, 0.7);
+      g.fillRect(0, 24, 32, 8);
+    });
   }
 
   private generateParallaxTextures(): void {
@@ -781,6 +1043,99 @@ export class BootScene extends Phaser.Scene {
       for (let x = 48; x < w; x += 120) {
         g.lineBetween(x, 34, x + 26, 20);
         g.lineBetween(x + 102, 34, x + 76, 20);
+      }
+    });
+
+    // Stage 2 Volcanic Far Parallax: dark crimson cavern + cascading lava waterfalls
+    this.makeTexture(TEXTURE_KEYS.BG_FAR_VOLCANIC, w, h, (g) => {
+      g.fillStyle(0x140709, 1);
+      g.fillRect(0, 0, w, h);
+      g.fillStyle(0x1f0b0e, 1);
+      g.fillRect(0, 32, w, 190);
+      // Warm magma ambient horizon glow
+      g.fillStyle(0x45120d, 0.85);
+      g.fillRect(0, 178, w, 92);
+      g.fillStyle(0x7c1d13, 0.6);
+      g.fillRect(0, 212, w, 58);
+
+      // Geothermal arches & cascading lava falls
+      for (let x = 0; x < w; x += 160) {
+        g.fillStyle(0x110507, 1);
+        g.fillRect(x + 20, 48, 120, 174);
+        g.fillStyle(0x2d1214, 1);
+        g.fillRect(x + 14, 42, 132, 8);
+        g.fillRect(x + 14, 42, 8, 180);
+        g.fillRect(x + 138, 42, 8, 180);
+
+        // Lava waterfall spout & cascade
+        g.fillStyle(0x471c19, 1);
+        g.fillRect(x + 62, 46, 36, 10);
+        g.fillStyle(0xb91c1c, 0.9);
+        g.fillRect(x + 68, 56, 24, 178);
+        g.fillStyle(0xf97316, 0.9);
+        g.fillRect(x + 73, 56, 14, 178);
+        g.fillStyle(0xfef08a, 0.85);
+        g.fillRect(x + 78, 56, 4, 178);
+
+        // Overhead warm amber industrial lamp
+        g.fillStyle(0x7c2d12, 0.8);
+        g.fillRect(x + 56, 36, 48, 4);
+        g.fillStyle(0xfdba74, 0.85);
+        g.fillRect(x + 64, 37, 32, 2);
+      }
+
+      // Distant glowing magma river line
+      g.fillStyle(0xea580c, 0.7);
+      g.fillRect(0, 224, w, 6);
+      g.fillStyle(0xfef08a, 0.45);
+      g.fillRect(0, 226, w, 2);
+    });
+
+    // Stage 2 Volcanic Mid Parallax: foundry steel girders, overhead crane rail & chains
+    this.makeTexture(TEXTURE_KEYS.BG_MID_VOLCANIC, w, h, (g) => {
+      // Overhead industrial crane rail
+      g.fillStyle(0x2b1615, 1);
+      g.fillRect(0, 18, w, 10);
+      g.fillStyle(0x4a2420, 1);
+      g.fillRect(0, 20, w, 2);
+      g.fillStyle(0x1a0c0c, 1);
+      g.fillRect(0, 31, w, 4);
+
+      for (let x = 28; x < w; x += 120) {
+        // Heavy dark industrial foundry column
+        g.fillStyle(0x231212, 1);
+        g.fillRect(x, 0, 18, h);
+        g.fillStyle(0x3f1f1c, 1);
+        g.fillRect(x + 2, 0, 3, h);
+        g.fillStyle(0x140909, 1);
+        g.fillRect(x + 13, 0, 3, h);
+        g.fillStyle(0x5c2b24, 1);
+        g.fillRect(x - 3, 28, 24, 6);
+
+        // Glowing thermal warning beacon on alternating pillars
+        if ((x - 28) % 240 === 0) {
+          g.fillStyle(0xea580c, 0.9);
+          g.fillRect(x + 3, 128, 12, 14);
+          g.fillStyle(0xfef08a, 0.9);
+          g.fillRect(x + 6, 132, 6, 6);
+        } else {
+          // Overhead gantry crane trolley & hanging chain between columns
+          g.fillStyle(0x3f1f1c, 1);
+          g.fillRect(x + 42, 26, 36, 10);
+          g.fillStyle(0xf59e0b, 0.85);
+          g.fillRect(x + 46, 29, 28, 3);
+          g.lineStyle(2, 0x4a2824, 0.85);
+          g.lineBetween(x + 60, 36, x + 60, 104);
+          g.fillStyle(0x5c2b24, 1);
+          g.fillRect(x + 54, 102, 12, 8);
+        }
+      }
+
+      // Cross-bracing steel trusses under crane rail
+      g.lineStyle(3, 0x331816, 1);
+      for (let x = 46; x < w; x += 120) {
+        g.lineBetween(x, 34, x + 26, 18);
+        g.lineBetween(x + 102, 34, x + 76, 18);
       }
     });
   }

@@ -27,6 +27,13 @@ export interface PlayerGrenadeEvent {
   aimingUp: boolean;
 }
 
+export interface PlayerInitialState {
+  lives?: number;
+  weaponId?: WeaponId;
+  ammo?: number | null;
+  bombs?: number;
+}
+
 export interface PlayerCallbacks {
   onFire: (event: PlayerFireEvent) => void;
   onGrenade: (event: PlayerGrenadeEvent) => void;
@@ -80,10 +87,26 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     scene: Phaser.Scene,
     x: number,
     y: number,
-    callbacks: PlayerCallbacks
+    callbacks: PlayerCallbacks,
+    initialState?: PlayerInitialState
   ) {
     super(scene, x, y, TEXTURE_KEYS.PLAYER_STAND);
     this.callbacks = callbacks;
+
+    if (initialState) {
+      if (initialState.lives !== undefined) {
+        this.lives = Math.max(1, initialState.lives);
+      }
+      if (initialState.weaponId) {
+        const w = WEAPONS[initialState.weaponId];
+        this.currentWeapon = w;
+        this.currentAmmo =
+          initialState.ammo !== undefined ? initialState.ammo : w.defaultAmmo;
+      }
+      if (initialState.bombs !== undefined) {
+        this.bombs = Math.max(0, initialState.bombs);
+      }
+    }
 
     scene.add.existing(this);
     scene.physics.add.existing(this);
@@ -205,6 +228,103 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return true;
   }
 
+  /**
+   * Handles falling into molten lava in Stage 2:
+   * Deducts 1 life (unless already invulnerable) and teleports player back
+   * onto the last safe platform with temporary invulnerability.
+   */
+  public takeLavaHit(
+    now: number,
+    safeX: number,
+    safeY: number
+  ): 'damaged' | 'repositioned' | 'gameover' {
+    if (this.isDead || this.victoryLocked) {
+      return 'repositioned';
+    }
+
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    this.setCrouchingState(false);
+
+    if (this.isInvulnerable(now)) {
+      this.setPosition(safeX, safeY - 2);
+      body.setVelocity(0, -60);
+      return 'repositioned';
+    }
+
+    this.lives = Math.max(0, this.lives - 1);
+    this.pointerShootHeld = false;
+
+    if (this.lives <= 0) {
+      this.isDead = true;
+      body.setVelocity(0, 0);
+      this.setAlpha(0.45);
+      this.setTint(0xef4444);
+      this.callbacks.onInventoryChanged();
+      this.callbacks.onGameOver();
+      return 'gameover';
+    }
+
+    this.setPosition(safeX, safeY - 2);
+    body.setVelocity(0, -90);
+    this.invulnerableUntil = now + PLAYER_CONFIG.INVULNERABILITY_MS;
+
+    this.setTintFill(0xffffff);
+    this.scene.time.delayedCall(90, () => {
+      if (this.active && !this.isDead) {
+        this.clearTint();
+      }
+    });
+
+    this.callbacks.onInventoryChanged();
+    this.callbacks.onDamaged(this.lives);
+    return 'damaged';
+  }
+
+  public teleportTo(x: number, y: number): void {
+    this.setCrouchingState(false);
+    this.setPosition(x, y);
+    const body = this.body as Phaser.Physics.Arcade.Body | null;
+    if (body) {
+      body.setVelocity(0, 0);
+    }
+  }
+
+  public reviveInPlace(now: number, x: number, y: number): void {
+    this.isDead = false;
+    this.victoryLocked = false;
+    this.lives = PLAYER_CONFIG.INITIAL_LIVES;
+    this.invulnerableUntil = now + 2500;
+    this.pointerShootHeld = false;
+    this.setCrouchingState(false);
+    this.clearTint();
+    this.setAlpha(1);
+    this.setPosition(x, y);
+
+    const body = this.body as Phaser.Physics.Arcade.Body | null;
+    if (body) {
+      body.setVelocity(0, -65);
+    }
+
+    this.resetInputState();
+    this.callbacks.onInventoryChanged();
+  }
+
+  public resetInputState(): void {
+    this.pointerShootHeld = false;
+    this.jumpBufferTimerMs = 0;
+    for (const key of Object.values(this.keys)) {
+      key.reset();
+    }
+  }
+
+  public shiftTimersOnPause(pausedDurationMs: number): void {
+    if (pausedDurationMs <= 0) return;
+    if (this.invulnerableUntil > 0) this.invulnerableUntil += pausedDurationMs;
+    if (this.nextFireAt > 0) this.nextFireAt += pausedDurationMs;
+    if (this.nextGrenadeAt > 0) this.nextGrenadeAt += pausedDurationMs;
+    if (this.dropThroughUntil > 0) this.dropThroughUntil += pausedDurationMs;
+  }
+
   public equipWeapon(weaponId: WeaponId, ammoOverride?: number): void {
     const weapon = WEAPONS[weaponId];
     this.currentWeapon = weapon;
@@ -216,6 +336,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public addBombs(amount: number): void {
     this.bombs = Math.max(0, this.bombs + amount);
     this.callbacks.onInventoryChanged();
+  }
+
+  public getWeaponId(): WeaponId {
+    return this.currentWeapon.id;
   }
 
   public getWeaponLabel(): string {

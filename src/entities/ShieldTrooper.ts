@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ENEMY_CONFIG, TEXTURE_KEYS } from '../config/constants';
+import type { ShieldTrooperVariant } from '../systems/WaveManager';
 import {
   Enemy,
   type DamageSource,
@@ -10,11 +11,13 @@ import type { Player } from './Player';
 export interface ShieldTrooperOptions {
   patrolMinX?: number;
   patrolMaxX?: number;
+  variant?: ShieldTrooperVariant;
 }
 
 export class ShieldTrooper extends Enemy {
   private readonly patrolMinX: number | null;
   private readonly patrolMaxX: number | null;
+  public readonly variant: ShieldTrooperVariant;
 
   private burstRemaining = 0;
   private nextActionAt = 0;
@@ -26,16 +29,25 @@ export class ShieldTrooper extends Enemy {
     callbacks: EnemyCallbacks,
     options?: ShieldTrooperOptions
   ) {
+    const variant: ShieldTrooperVariant = options?.variant ?? 'standard';
+    const isThermal = variant === 'thermal';
     super(
       scene,
       x,
       y,
-      TEXTURE_KEYS.ENEMY_SHIELD_TROOPER,
-      ENEMY_CONFIG.SHIELD_TROOPER.HP,
-      ENEMY_CONFIG.SHIELD_TROOPER.SCORE,
+      isThermal
+        ? TEXTURE_KEYS.ENEMY_SHIELD_TROOPER_THERMAL
+        : TEXTURE_KEYS.ENEMY_SHIELD_TROOPER,
+      isThermal
+        ? ENEMY_CONFIG.SHIELD_TROOPER.THERMAL_HP
+        : ENEMY_CONFIG.SHIELD_TROOPER.HP,
+      isThermal
+        ? ENEMY_CONFIG.SHIELD_TROOPER.THERMAL_SCORE
+        : ENEMY_CONFIG.SHIELD_TROOPER.SCORE,
       callbacks
     );
 
+    this.variant = variant;
     this.patrolMinX = options?.patrolMinX ?? null;
     this.patrolMaxX = options?.patrolMaxX ?? null;
 

@@ -8,14 +8,32 @@ import {
 } from '../config/constants';
 import type {
   BossHpSnapshot,
+  BossWarningPayload,
+  ContinuePromptPayload,
+  GameOverPayload,
   HudSnapshot,
-  MissionCompleteSnapshot,
+  StageClearSnapshot,
 } from '../config/weapons';
+import { highScoreManager } from '../systems/HighScoreManager';
 import { soundManager } from '../systems/SoundManager';
+
+interface PauseRequestPayload {
+  accepted: boolean;
+}
+
+const PAUSE_OPTIONS = [
+  'RESUME',
+  'SOUND',
+  'RESTART STAGE',
+  'EXIT TO TITLE',
+] as const;
+
+const GAME_OVER_OPTIONS = ['RETRY STAGE 1', 'EXIT TO TITLE'] as const;
 
 export class HudScene extends Phaser.Scene {
   private livesText!: Phaser.GameObjects.Text;
   private scoreText!: Phaser.GameObjects.Text;
+  private creditText!: Phaser.GameObjects.Text;
   private weaponText!: Phaser.GameObjects.Text;
   private ammoText!: Phaser.GameObjects.Text;
   private bombText!: Phaser.GameObjects.Text;
@@ -28,6 +46,7 @@ export class HudScene extends Phaser.Scene {
   private goBlinkTween: Phaser.Tweens.Tween | null = null;
 
   private bossWarningContainer!: Phaser.GameObjects.Container;
+  private bossWarningSubText!: Phaser.GameObjects.Text;
   private bossWarningTimer: Phaser.Time.TimerEvent | null = null;
   private bossWarningTween: Phaser.Tweens.Tween | null = null;
 
@@ -35,26 +54,58 @@ export class HudScene extends Phaser.Scene {
   private bossNameText!: Phaser.GameObjects.Text;
   private bossHpFill!: Phaser.GameObjects.Graphics;
 
+  private stageClearContainer!: Phaser.GameObjects.Container;
+  private scTitleText!: Phaser.GameObjects.Text;
+  private scSubText!: Phaser.GameObjects.Text;
+  private scScoreText!: Phaser.GameObjects.Text;
+  private scNextText!: Phaser.GameObjects.Text;
+
+  // Pause overlay
+  private pauseContainer!: Phaser.GameObjects.Container;
+  private pauseOptionTexts: Phaser.GameObjects.Text[] = [];
+  private pauseSelectedIndex = 0;
+  private isPaused = false;
+
+  // Continue overlay
+  private continueContainer!: Phaser.GameObjects.Container;
+  private continueNumberText!: Phaser.GameObjects.Text;
+  private continueCreditsText!: Phaser.GameObjects.Text;
+  private continueCountdownTimer: Phaser.Time.TimerEvent | null = null;
+  private continueRemaining = 9;
+  private isContinueActive = false;
+
+  // Game Over overlay
   private gameOverContainer!: Phaser.GameObjects.Container;
   private finalScoreText!: Phaser.GameObjects.Text;
-
-  private missionCompleteContainer!: Phaser.GameObjects.Container;
-  private mcCombatText!: Phaser.GameObjects.Text;
-  private mcTimeText!: Phaser.GameObjects.Text;
-  private mcLifeText!: Phaser.GameObjects.Text;
-  private mcTotalText!: Phaser.GameObjects.Text;
-
-  private enterKey!: Phaser.Input.Keyboard.Key;
-  private rKey!: Phaser.Input.Keyboard.Key;
-  private mKey!: Phaser.Input.Keyboard.Key;
+  private highScoreText!: Phaser.GameObjects.Text;
+  private newHighScoreBadge!: Phaser.GameObjects.Text;
+  private gameOverOptionTexts: Phaser.GameObjects.Text[] = [];
+  private gameOverSelectedIndex = 0;
   private isGameOver = false;
-  private isMissionComplete = false;
+
+  private isStageClear = false;
+  private isTransitioning = false;
 
   constructor() {
     super(SCENE_KEYS.HUD);
   }
 
   public create(): void {
+    this.isPaused = false;
+    this.isContinueActive = false;
+    this.isGameOver = false;
+    this.isStageClear = false;
+    this.isTransitioning = false;
+    this.pauseSelectedIndex = 0;
+    this.gameOverSelectedIndex = 0;
+    this.pauseOptionTexts = [];
+    this.gameOverOptionTexts = [];
+    this.goHideTimer = null;
+    this.goBlinkTween = null;
+    this.bossWarningTimer = null;
+    this.bossWarningTween = null;
+    this.continueCountdownTimer = null;
+
     const baseStyle: Phaser.Types.GameObjects.Text.TextStyle = {
       fontFamily: '"Courier New", Courier, monospace',
       fontSize: '10px',
@@ -71,12 +122,12 @@ export class HudScene extends Phaser.Scene {
 
     // Crisp translucent arcade top bar
     const bar = this.add.graphics();
-    bar.fillStyle(0x090b10, 0.76);
+    bar.fillStyle(0x090b10, 0.78);
     bar.fillRect(0, 0, GAME_CONFIG.WIDTH, 28);
     bar.fillStyle(0x334155, 0.9);
     bar.fillRect(0, 28, GAME_CONFIG.WIDTH, 1);
 
-    // Row 1: 1P x3 | SCORE | TIME | STAGE
+    // Row 1: 1P x3 | SCORE | TIME | CREDIT | STAGE
     this.livesText = this.add.text(
       8,
       3,
@@ -84,13 +135,25 @@ export class HudScene extends Phaser.Scene {
       accentStyle
     );
 
-    this.scoreText = this.add.text(56, 3, 'SCORE: 000000', baseStyle);
+    this.scoreText = this.add.text(50, 3, 'SCORE: 000000', baseStyle);
 
     this.timeText = this.add
       .text(GAME_CONFIG.WIDTH / 2, 3, `TIME ${GAME_CONFIG.INITIAL_TIME}`, {
         ...accentStyle,
         fontSize: '11px',
       })
+      .setOrigin(0.5, 0);
+
+    this.creditText = this.add
+      .text(
+        346,
+        3,
+        `CREDIT ${String(GAME_CONFIG.INITIAL_CREDITS).padStart(2, '0')}`,
+        {
+          ...baseStyle,
+          color: '#38bdf8',
+        }
+      )
       .setOrigin(0.5, 0);
 
     this.stageText = this.add
@@ -108,7 +171,7 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0.5, 0);
 
     this.bombText = this.add
-      .text(350, 15, `BOMB: ${PLAYER_CONFIG.INITIAL_BOMBS}`, {
+      .text(346, 15, `BOMB: ${PLAYER_CONFIG.INITIAL_BOMBS}`, {
         ...baseStyle,
         color: '#a3e635',
       })
@@ -125,13 +188,16 @@ export class HudScene extends Phaser.Scene {
     this.createGoIndicator();
     this.createBossWarningBanner();
     this.createBossHpBar();
+    this.createStageClearOverlay();
+    this.createPauseOverlay();
+    this.createContinueOverlay();
     this.createGameOverOverlay();
-    this.createMissionCompleteOverlay();
 
     const kb = this.input.keyboard!;
-    this.enterKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
-    this.rKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.R);
-    this.mKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.M);
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      this.onKeyDown(event);
+    };
+    kb.on('keydown', handleKeyDown);
 
     const handleStateUpdate = (snapshot: HudSnapshot): void => {
       this.applySnapshot(snapshot);
@@ -139,14 +205,20 @@ export class HudScene extends Phaser.Scene {
     const handleGoPrompt = (): void => {
       this.showGoIndicator();
     };
-    const handleBossWarning = (): void => {
-      this.showBossWarning();
+    const handleBossWarning = (payload?: BossWarningPayload): void => {
+      this.showBossWarning(payload);
     };
     const handleBossHp = (payload: BossHpSnapshot): void => {
       this.applyBossHp(payload);
     };
-    const handleMissionComplete = (summary: MissionCompleteSnapshot): void => {
-      this.showMissionComplete(summary);
+    const handleStageClear = (summary: StageClearSnapshot): void => {
+      this.showStageClear(summary);
+    };
+    const handleContinuePrompt = (payload: ContinuePromptPayload): void => {
+      this.showContinuePrompt(payload);
+    };
+    const handleGameOver = (payload: GameOverPayload): void => {
+      this.showGameOverOverlay(payload);
     };
     const handleGameReset = (): void => {
       this.resetAllOverlays();
@@ -156,19 +228,25 @@ export class HudScene extends Phaser.Scene {
     this.game.events.on(HUD_EVENTS.GO_PROMPT, handleGoPrompt);
     this.game.events.on(HUD_EVENTS.BOSS_WARNING, handleBossWarning);
     this.game.events.on(HUD_EVENTS.BOSS_HP_UPDATED, handleBossHp);
-    this.game.events.on(HUD_EVENTS.MISSION_COMPLETE, handleMissionComplete);
+    this.game.events.on(HUD_EVENTS.STAGE_CLEAR, handleStageClear);
+    this.game.events.on(HUD_EVENTS.CONTINUE_PROMPT, handleContinuePrompt);
+    this.game.events.on(HUD_EVENTS.GAME_OVER, handleGameOver);
     this.game.events.on(HUD_EVENTS.GAME_RESET, handleGameReset);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      kb.off('keydown', handleKeyDown);
       this.goHideTimer?.remove(false);
       this.bossWarningTimer?.remove(false);
+      this.continueCountdownTimer?.remove(false);
       this.goBlinkTween?.stop();
       this.bossWarningTween?.stop();
       this.game.events.off(HUD_EVENTS.STATE_UPDATED, handleStateUpdate);
       this.game.events.off(HUD_EVENTS.GO_PROMPT, handleGoPrompt);
       this.game.events.off(HUD_EVENTS.BOSS_WARNING, handleBossWarning);
       this.game.events.off(HUD_EVENTS.BOSS_HP_UPDATED, handleBossHp);
-      this.game.events.off(HUD_EVENTS.MISSION_COMPLETE, handleMissionComplete);
+      this.game.events.off(HUD_EVENTS.STAGE_CLEAR, handleStageClear);
+      this.game.events.off(HUD_EVENTS.CONTINUE_PROMPT, handleContinuePrompt);
+      this.game.events.off(HUD_EVENTS.GAME_OVER, handleGameOver);
       this.game.events.off(HUD_EVENTS.GAME_RESET, handleGameReset);
     });
 
@@ -176,24 +254,583 @@ export class HudScene extends Phaser.Scene {
     this.game.events.emit(HUD_EVENTS.REQUEST_SYNC);
   }
 
-  public override update(): void {
-    if (Phaser.Input.Keyboard.JustDown(this.mKey)) {
+  private onKeyDown(event: KeyboardEvent): void {
+    if (event.repeat) return;
+    const code = event.code;
+
+    if (code === 'KeyM') {
+      soundManager.unlock();
       const muted = soundManager.toggleMute();
       this.updateMuteLabel(muted);
+      this.refreshPauseMenuLabels();
       this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, muted);
+      return;
     }
 
-    if (!this.isGameOver && !this.isMissionComplete) return;
+    if (this.isTransitioning) return;
 
-    if (
-      Phaser.Input.Keyboard.JustDown(this.enterKey) ||
-      Phaser.Input.Keyboard.JustDown(this.rKey)
-    ) {
-      this.isMissionComplete = false;
-      this.missionCompleteContainer.setVisible(false);
-      this.game.events.emit(HUD_EVENTS.RESTART_REQUESTED);
+    // 1. Continue countdown screen input
+    if (this.isContinueActive) {
+      if (code === 'Enter' || code === 'Space') {
+        event.preventDefault();
+        this.acceptContinue();
+      } else if (code === 'Escape') {
+        event.preventDefault();
+        this.expireContinue();
+      }
+      return;
+    }
+
+    // 2. Game Over menu navigation
+    if (this.isGameOver) {
+      this.handleGameOverKeyDown(code, event);
+      return;
+    }
+
+    // 3. Pause menu toggle & navigation
+    const isPauseToggle = code === 'KeyP' || code === 'Escape';
+
+    if (this.isPaused) {
+      if (isPauseToggle) {
+        event.preventDefault();
+        this.resumeFromPause();
+        return;
+      }
+      this.handlePauseKeyDown(code, event);
+      return;
+    }
+
+    if (isPauseToggle && !this.isStageClear) {
+      event.preventDefault();
+      const req: PauseRequestPayload = { accepted: false };
+      this.game.events.emit(HUD_EVENTS.PAUSE_OPENED, req);
+      if (req.accepted) {
+        this.openPauseOverlay();
+      }
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Pause Overlay
+  // ---------------------------------------------------------------------------
+
+  private createPauseOverlay(): void {
+    const cx = GAME_CONFIG.WIDTH / 2;
+    const cy = GAME_CONFIG.HEIGHT / 2;
+
+    const backdrop = this.add.graphics();
+    backdrop.fillStyle(0x090b10, 0.78);
+    backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
+    backdrop.fillStyle(0x0f172a, 0.94);
+    backdrop.fillRect(cx - 118, cy - 68, 236, 136);
+    backdrop.lineStyle(2, 0xfbbf24, 0.95);
+    backdrop.strokeRect(cx - 118, cy - 68, 236, 136);
+    backdrop.fillStyle(0xfbbf24, 0.14);
+    backdrop.fillRect(cx - 116, cy - 66, 232, 26);
+
+    const heading = this.add
+      .text(cx, cy - 53, 'PAUSED', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#facc15',
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5);
+
+    const items: Phaser.GameObjects.GameObject[] = [backdrop, heading];
+
+    this.pauseOptionTexts = PAUSE_OPTIONS.map((label, idx) => {
+      const txt = this.add
+        .text(cx, cy - 22 + idx * 20, label, {
+          fontFamily: '"Courier New", Courier, monospace',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#cbd5e1',
+          stroke: '#000000',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5);
+      items.push(txt);
+      return txt;
+    });
+
+    const hint = this.add
+      .text(cx, cy + 56, 'UP/DOWN: SELECT   ENTER: OK', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#94a3b8',
+        stroke: '#000000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+    items.push(hint);
+
+    this.pauseContainer = this.add
+      .container(0, 0, items)
+      .setDepth(120)
+      .setVisible(false);
+
+    this.refreshPauseMenuLabels();
+  }
+
+  private openPauseOverlay(): void {
+    this.isPaused = true;
+    this.pauseSelectedIndex = 0;
+    this.refreshPauseMenuLabels();
+    this.pauseContainer.setVisible(true);
+    soundManager.playMenuMove();
+  }
+
+  private resumeFromPause(): void {
+    this.isPaused = false;
+    this.pauseContainer.setVisible(false);
+    soundManager.playMenuConfirm();
+    this.game.events.emit(HUD_EVENTS.PAUSE_RESUME);
+  }
+
+  private refreshPauseMenuLabels(): void {
+    const soundLabel = soundManager.isMuted() ? 'SOUND: OFF' : 'SOUND: ON';
+    this.pauseOptionTexts.forEach((txt, idx) => {
+      const baseLabel = idx === 1 ? soundLabel : PAUSE_OPTIONS[idx];
+      const selected = idx === this.pauseSelectedIndex;
+      txt.setText(selected ? `> ${baseLabel} <` : baseLabel);
+      txt.setColor(selected ? '#facc15' : '#cbd5e1');
+    });
+  }
+
+  private handlePauseKeyDown(code: string, event: KeyboardEvent): void {
+    if (code === 'ArrowUp' || code === 'KeyW') {
+      event.preventDefault();
+      this.pauseSelectedIndex =
+        (this.pauseSelectedIndex - 1 + PAUSE_OPTIONS.length) %
+        PAUSE_OPTIONS.length;
+      soundManager.playMenuMove();
+      this.refreshPauseMenuLabels();
+      return;
+    }
+
+    if (code === 'ArrowDown' || code === 'KeyS') {
+      event.preventDefault();
+      this.pauseSelectedIndex =
+        (this.pauseSelectedIndex + 1) % PAUSE_OPTIONS.length;
+      soundManager.playMenuMove();
+      this.refreshPauseMenuLabels();
+      return;
+    }
+
+    // Allow Left/Right to toggle sound when on SOUND row
+    if (
+      this.pauseSelectedIndex === 1 &&
+      (code === 'ArrowLeft' ||
+        code === 'ArrowRight' ||
+        code === 'KeyA' ||
+        code === 'KeyD')
+    ) {
+      event.preventDefault();
+      this.toggleSoundFromPause();
+      return;
+    }
+
+    if (code !== 'Enter' && code !== 'Space') return;
+    event.preventDefault();
+
+    switch (this.pauseSelectedIndex) {
+      case 0: // RESUME
+        this.resumeFromPause();
+        break;
+      case 1: // SOUND: ON / OFF
+        this.toggleSoundFromPause();
+        break;
+      case 2: // RESTART STAGE
+        this.triggerFadeRestart(HUD_EVENTS.RESTART_STAGE);
+        break;
+      case 3: // EXIT TO TITLE
+        this.triggerExitToTitle();
+        break;
+    }
+  }
+
+  private toggleSoundFromPause(): void {
+    soundManager.unlock();
+    const muted = soundManager.toggleMute();
+    this.updateMuteLabel(muted);
+    this.refreshPauseMenuLabels();
+    if (!muted) {
+      soundManager.playMenuConfirm();
+    }
+    this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, muted);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Continue? Overlay (9 -> 0 countdown)
+  // ---------------------------------------------------------------------------
+
+  private createContinueOverlay(): void {
+    const cx = GAME_CONFIG.WIDTH / 2;
+    const cy = GAME_CONFIG.HEIGHT / 2;
+
+    const backdrop = this.add.graphics();
+    backdrop.fillStyle(0x090b10, 0.8);
+    backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
+    backdrop.fillStyle(0x0f172a, 0.94);
+    backdrop.fillRect(cx - 144, cy - 72, 288, 144);
+    backdrop.lineStyle(2, 0x38bdf8, 0.95);
+    backdrop.strokeRect(cx - 144, cy - 72, 288, 144);
+
+    const title = this.add
+      .text(cx, cy - 52, 'CONTINUE?', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: '#38bdf8',
+        stroke: '#000000',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5);
+
+    this.continueNumberText = this.add
+      .text(cx, cy - 10, '9', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '40px',
+        fontStyle: 'bold',
+        color: '#facc15',
+        stroke: '#7c2d12',
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5);
+
+    this.continueCreditsText = this.add
+      .text(cx, cy + 25, 'CREDITS LEFT: 02', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#fbbf24',
+        stroke: '#000000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+
+    const prompt = this.add
+      .text(cx, cy + 44, 'PRESS ENTER TO CONTINUE', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#f8fafc',
+        stroke: '#000000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+
+    this.tweens.add({
+      targets: prompt,
+      alpha: 0.25,
+      duration: 380,
+      yoyo: true,
+      repeat: -1,
+    });
+
+    const note = this.add
+      .text(cx, cy + 60, 'RESETS SCORE TO 000000  |  [ESC] GIVE UP', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '7px',
+        fontStyle: 'bold',
+        color: '#94a3b8',
+        stroke: '#000000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+
+    this.continueContainer = this.add
+      .container(0, 0, [
+        backdrop,
+        title,
+        this.continueNumberText,
+        this.continueCreditsText,
+        prompt,
+        note,
+      ])
+      .setDepth(115)
+      .setVisible(false);
+  }
+
+  private showContinuePrompt(payload: ContinuePromptPayload): void {
+    this.isContinueActive = true;
+    this.isPaused = false;
+    this.pauseContainer.setVisible(false);
+    this.goHideTimer?.remove(false);
+    this.goContainer.setVisible(false);
+
+    this.continueRemaining = 9;
+    this.continueNumberText.setText('9');
+    this.continueNumberText.setColor('#facc15');
+    this.continueCreditsText.setText(
+      `CREDITS LEFT: ${String(payload.credits).padStart(2, '0')}`
+    );
+    this.continueContainer.setVisible(true);
+    soundManager.playCountdownTick(false);
+
+    this.continueCountdownTimer?.remove(false);
+    this.continueCountdownTimer = this.time.addEvent({
+      delay: 1000,
+      repeat: 9,
+      callback: () => {
+        if (!this.isContinueActive) return;
+        this.continueRemaining -= 1;
+
+        if (this.continueRemaining < 0) {
+          this.expireContinue();
+          return;
+        }
+
+        this.continueNumberText.setText(String(this.continueRemaining));
+        this.continueNumberText.setColor(
+          this.continueRemaining <= 3 ? '#ef4444' : '#facc15'
+        );
+        this.continueNumberText.setScale(1.22);
+        this.tweens.add({
+          targets: this.continueNumberText,
+          scale: 1,
+          duration: 220,
+          ease: 'Quad.easeOut',
+        });
+        soundManager.playCountdownTick(this.continueRemaining <= 3);
+
+        if (this.continueRemaining === 0) {
+          this.time.delayedCall(650, () => {
+            if (this.isContinueActive) {
+              this.expireContinue();
+            }
+          });
+        }
+      },
+    });
+  }
+
+  private acceptContinue(): void {
+    if (!this.isContinueActive) return;
+    this.isContinueActive = false;
+    this.continueCountdownTimer?.remove(false);
+    this.continueCountdownTimer = null;
+    this.continueContainer.setVisible(false);
+    soundManager.playCoinStart();
+    this.game.events.emit(HUD_EVENTS.CONTINUE_ACCEPTED);
+  }
+
+  private expireContinue(): void {
+    if (!this.isContinueActive) return;
+    this.isContinueActive = false;
+    this.continueCountdownTimer?.remove(false);
+    this.continueCountdownTimer = null;
+    this.continueContainer.setVisible(false);
+    this.game.events.emit(HUD_EVENTS.CONTINUE_EXPIRED);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Game Over Overlay
+  // ---------------------------------------------------------------------------
+
+  private createGameOverOverlay(): void {
+    const cx = GAME_CONFIG.WIDTH / 2;
+    const cy = GAME_CONFIG.HEIGHT / 2;
+
+    const backdrop = this.add.graphics();
+    backdrop.fillStyle(0x090b10, 0.84);
+    backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
+    backdrop.fillStyle(0x0f172a, 0.94);
+    backdrop.fillRect(cx - 140, cy - 76, 280, 152);
+    backdrop.lineStyle(2, 0xef4444, 0.95);
+    backdrop.strokeRect(cx - 140, cy - 76, 280, 152);
+
+    const title = this.add
+      .text(cx, cy - 54, 'GAME OVER', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '22px',
+        fontStyle: 'bold',
+        color: '#ef4444',
+        stroke: '#000000',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5);
+
+    this.finalScoreText = this.add
+      .text(cx, cy - 26, 'FINAL SCORE: 000000', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fbbf24',
+        stroke: '#000000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+
+    this.highScoreText = this.add
+      .text(cx, cy - 10, 'HIGH SCORE:  000000', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#cbd5e1',
+        stroke: '#000000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
+
+    this.newHighScoreBadge = this.add
+      .text(cx, cy + 6, '*** NEW HIGH SCORE! ***', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '9px',
+        fontStyle: 'bold',
+        color: '#facc15',
+        stroke: '#7c2d12',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
+
+    this.tweens.add({
+      targets: this.newHighScoreBadge,
+      alpha: 0.25,
+      duration: 260,
+      yoyo: true,
+      repeat: -1,
+    });
+
+    const items: Phaser.GameObjects.GameObject[] = [
+      backdrop,
+      title,
+      this.finalScoreText,
+      this.highScoreText,
+      this.newHighScoreBadge,
+    ];
+
+    this.gameOverOptionTexts = GAME_OVER_OPTIONS.map((label, idx) => {
+      const txt = this.add
+        .text(cx, cy + 30 + idx * 20, label, {
+          fontFamily: '"Courier New", Courier, monospace',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#cbd5e1',
+          stroke: '#000000',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5);
+      items.push(txt);
+      return txt;
+    });
+
+    this.gameOverContainer = this.add
+      .container(0, 0, items)
+      .setVisible(false)
+      .setDepth(118);
+
+    this.refreshGameOverMenuLabels();
+  }
+
+  private showGameOverOverlay(payload: GameOverPayload): void {
+    this.isGameOver = true;
+    this.isContinueActive = false;
+    this.isPaused = false;
+    this.continueCountdownTimer?.remove(false);
+    this.continueContainer.setVisible(false);
+    this.pauseContainer.setVisible(false);
+    this.goHideTimer?.remove(false);
+    this.goBlinkTween?.stop();
+    this.goContainer.setVisible(false);
+    this.bossWarningTimer?.remove(false);
+    this.bossWarningTween?.stop();
+    this.bossWarningContainer.setVisible(false);
+    this.bossHpContainer.setVisible(false);
+
+    const pad6 = (v: number): string =>
+      String(Math.max(0, Math.floor(v))).padStart(6, '0');
+
+    this.finalScoreText.setText(`FINAL SCORE: ${pad6(payload.finalScore)}`);
+    this.highScoreText.setText(`HIGH SCORE:  ${pad6(payload.highScore)}`);
+    this.newHighScoreBadge.setVisible(payload.isNewHighScore);
+
+    this.gameOverSelectedIndex = 0;
+    this.refreshGameOverMenuLabels();
+    this.gameOverContainer.setVisible(true);
+  }
+
+  private refreshGameOverMenuLabels(): void {
+    this.gameOverOptionTexts.forEach((txt, idx) => {
+      const selected = idx === this.gameOverSelectedIndex;
+      const label = GAME_OVER_OPTIONS[idx];
+      txt.setText(selected ? `> ${label} <` : label);
+      txt.setColor(selected ? '#facc15' : '#cbd5e1');
+    });
+  }
+
+  private handleGameOverKeyDown(code: string, event: KeyboardEvent): void {
+    if (
+      code === 'ArrowUp' ||
+      code === 'KeyW' ||
+      code === 'ArrowDown' ||
+      code === 'KeyS'
+    ) {
+      event.preventDefault();
+      this.gameOverSelectedIndex =
+        (this.gameOverSelectedIndex + 1) % GAME_OVER_OPTIONS.length;
+      soundManager.playMenuMove();
+      this.refreshGameOverMenuLabels();
+      return;
+    }
+
+    if (code !== 'Enter' && code !== 'Space') return;
+    event.preventDefault();
+
+    if (this.gameOverSelectedIndex === 0) {
+      this.triggerFadeRestart(HUD_EVENTS.RESTART_REQUESTED);
+    } else {
+      this.triggerExitToTitle();
+    }
+  }
+
+  private triggerFadeRestart(eventKey: string): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    this.isPaused = false;
+    this.isGameOver = false;
+    this.pauseContainer.setVisible(false);
+    this.gameOverContainer.setVisible(false);
+
+    soundManager.playMenuConfirm();
+    this.cameras.main.fadeOut(280, 0, 0, 0);
+    this.cameras.main.once(
+      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+      () => {
+        this.cameras.main.resetFX();
+        this.isTransitioning = false;
+        this.game.events.emit(eventKey);
+      }
+    );
+  }
+
+  private triggerExitToTitle(): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    this.isPaused = false;
+    this.isGameOver = false;
+
+    soundManager.playMenuConfirm();
+    soundManager.stopMusic();
+
+    this.cameras.main.fadeOut(320, 0, 0, 0);
+    this.cameras.main.once(
+      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+      () => {
+        this.scene.stop(SCENE_KEYS.GAME);
+        this.scene.start(SCENE_KEYS.TITLE);
+      }
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Gameplay HUD Widgets (GO!, Boss Warning, Boss HP, Stage Clear)
+  // ---------------------------------------------------------------------------
 
   private createGoIndicator(): void {
     const label = this.add
@@ -225,7 +862,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private showGoIndicator(): void {
-    if (this.isGameOver || this.isMissionComplete) return;
+    if (this.isGameOver || this.isContinueActive || this.isStageClear) return;
 
     this.goHideTimer?.remove(false);
     this.goBlinkTween?.stop();
@@ -270,7 +907,7 @@ export class HudScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    const sub = this.add
+    this.bossWarningSubText = this.add
       .text(cx, cy + 11, `${ENEMY_CONFIG.TERRA_DREADNOUGHT.NAME} DETECTED`, {
         fontFamily: '"Courier New", Courier, monospace',
         fontSize: '8px',
@@ -282,14 +919,17 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.bossWarningContainer = this.add
-      .container(0, 0, [bg, heading, sub])
+      .container(0, 0, [bg, heading, this.bossWarningSubText])
       .setDepth(90)
       .setVisible(false);
   }
 
-  private showBossWarning(): void {
+  private showBossWarning(payload?: BossWarningPayload): void {
     this.bossWarningTimer?.remove(false);
     this.bossWarningTween?.stop();
+
+    const bossLabel = payload?.name ?? ENEMY_CONFIG.TERRA_DREADNOUGHT.NAME;
+    this.bossWarningSubText.setText(`${bossLabel} DETECTED`);
 
     this.bossWarningContainer.setVisible(true);
     this.bossWarningContainer.setAlpha(1);
@@ -311,7 +951,7 @@ export class HudScene extends Phaser.Scene {
 
   private createBossHpBar(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
-    const barW = 280;
+    const barW = 304;
     const barH = 8;
     const left = cx - barW / 2;
     const top = GAME_CONFIG.HEIGHT - 14;
@@ -346,7 +986,7 @@ export class HudScene extends Phaser.Scene {
     if (!payload.visible) return;
 
     const cx = GAME_CONFIG.WIDTH / 2;
-    const barW = 280;
+    const barW = 304;
     const barH = 8;
     const left = cx - barW / 2;
     const top = GAME_CONFIG.HEIGHT - 14;
@@ -365,77 +1005,20 @@ export class HudScene extends Phaser.Scene {
     this.bossHpFill.fillRect(left, top, Math.ceil(barW * ratio), 2);
   }
 
-  private createGameOverOverlay(): void {
+  private createStageClearOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
     const cy = GAME_CONFIG.HEIGHT / 2;
 
-    const backdrop = this.add.graphics();
-    backdrop.fillStyle(0x090b10, 0.78);
-    backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-    backdrop.lineStyle(2, 0xef4444, 0.9);
-    backdrop.strokeRect(cx - 126, cy - 48, 252, 96);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x090b10, 0.84);
+    bg.fillRect(cx - 170, cy - 54, 340, 108);
+    bg.lineStyle(2, 0x38bdf8, 0.95);
+    bg.strokeRect(cx - 170, cy - 54, 340, 108);
+    bg.fillStyle(0x0ea5e9, 0.14);
+    bg.fillRect(cx - 168, cy - 52, 336, 30);
 
-    const title = this.add
-      .text(cx, cy - 26, 'GAME OVER', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '22px',
-        fontStyle: 'bold',
-        color: '#ef4444',
-        stroke: '#000000',
-        strokeThickness: 4,
-      })
-      .setOrigin(0.5);
-
-    this.finalScoreText = this.add
-      .text(cx, cy + 4, 'FINAL SCORE: 000000', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: '#fbbf24',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
-
-    const prompt = this.add
-      .text(cx, cy + 28, 'PRESS ENTER OR R TO RESTART', {
-        fontFamily: '"Courier New", Courier, monospace',
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5);
-
-    this.tweens.add({
-      targets: prompt,
-      alpha: 0.3,
-      duration: 500,
-      yoyo: true,
-      repeat: -1,
-    });
-
-    this.gameOverContainer = this.add
-      .container(0, 0, [backdrop, title, this.finalScoreText, prompt])
-      .setVisible(false)
-      .setDepth(100);
-  }
-
-  private createMissionCompleteOverlay(): void {
-    const cx = GAME_CONFIG.WIDTH / 2;
-    const cy = GAME_CONFIG.HEIGHT / 2 + 6;
-
-    const backdrop = this.add.graphics();
-    backdrop.fillStyle(0x090b10, 0.82);
-    backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-    backdrop.lineStyle(2, 0xfbbf24, 0.95);
-    backdrop.strokeRect(cx - 156, cy - 76, 312, 152);
-    backdrop.fillStyle(0xfbbf24, 0.12);
-    backdrop.fillRect(cx - 154, cy - 74, 308, 34);
-
-    const title = this.add
-      .text(cx, cy - 58, 'MISSION COMPLETE!', {
+    this.scTitleText = this.add
+      .text(cx, cy - 36, 'STAGE 1 CLEAR', {
         fontFamily: '"Courier New", Courier, monospace',
         fontSize: '20px',
         fontStyle: 'bold',
@@ -445,8 +1028,8 @@ export class HudScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    const subtitle = this.add
-      .text(cx, cy - 36, 'STAGE 1-1 CLEAR — TERRA-DREADNOUGHT DESTROYED', {
+    this.scSubText = this.add
+      .text(cx, cy - 12, 'TERRA-DREADNOUGHT MK-IV DESTROYED', {
         fontFamily: '"Courier New", Courier, monospace',
         fontSize: '8px',
         fontStyle: 'bold',
@@ -456,66 +1039,67 @@ export class HudScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    const rowStyle: Phaser.Types.GameObjects.Text.TextStyle = {
-      fontFamily: '"Courier New", Courier, monospace',
-      fontSize: '10px',
-      fontStyle: 'bold',
-      color: '#e2e8f0',
-      stroke: '#000000',
-      strokeThickness: 2,
-    };
-
-    this.mcCombatText = this.add
-      .text(cx, cy - 14, 'COMBAT SCORE: 000000', rowStyle)
-      .setOrigin(0.5);
-    this.mcTimeText = this.add
-      .text(cx, cy + 2, 'TIME BONUS:   +00000', { ...rowStyle, color: '#38bdf8' })
-      .setOrigin(0.5);
-    this.mcLifeText = this.add
-      .text(cx, cy + 18, 'LIFE BONUS:   +00000', { ...rowStyle, color: '#a3e635' })
-      .setOrigin(0.5);
-    this.mcTotalText = this.add
-      .text(cx, cy + 38, 'TOTAL SCORE:  000000', {
-        ...rowStyle,
-        fontSize: '12px',
-        color: '#fbbf24',
-      })
-      .setOrigin(0.5);
-
-    const prompt = this.add
-      .text(cx, cy + 60, 'PRESS ENTER OR R TO PLAY AGAIN', {
-        ...rowStyle,
-        fontSize: '9px',
+    this.scScoreText = this.add
+      .text(cx, cy + 10, 'SCORE: 000000', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '11px',
+        fontStyle: 'bold',
         color: '#f8fafc',
+        stroke: '#000000',
+        strokeThickness: 2,
       })
       .setOrigin(0.5);
 
-    this.tweens.add({
-      targets: prompt,
-      alpha: 0.3,
-      duration: 500,
-      yoyo: true,
-      repeat: -1,
-    });
+    this.scNextText = this.add
+      .text(cx, cy + 32, 'ENTERING STAGE 2-1: MOLTEN CORE...', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '9px',
+        fontStyle: 'bold',
+        color: '#fb923c',
+        stroke: '#000000',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5);
 
-    this.missionCompleteContainer = this.add
+    this.stageClearContainer = this.add
       .container(0, 0, [
-        backdrop,
-        title,
-        subtitle,
-        this.mcCombatText,
-        this.mcTimeText,
-        this.mcLifeText,
-        this.mcTotalText,
-        prompt,
+        bg,
+        this.scTitleText,
+        this.scSubText,
+        this.scScoreText,
+        this.scNextText,
       ])
-      .setVisible(false)
-      .setDepth(105);
+      .setDepth(102)
+      .setVisible(false);
+  }
+
+  private showStageClear(summary: StageClearSnapshot): void {
+    this.isStageClear = true;
+    this.goHideTimer?.remove(false);
+    this.goBlinkTween?.stop();
+    this.goContainer.setVisible(false);
+    this.bossWarningTimer?.remove(false);
+    this.bossWarningTween?.stop();
+    this.bossWarningContainer.setVisible(false);
+    this.bossHpContainer.setVisible(false);
+
+    const pad6 = (v: number): string => String(v).padStart(6, '0');
+    this.scTitleText.setText(`${summary.stageName} CLEAR`);
+    this.scSubText.setText(`${summary.bossName} DESTROYED`);
+    this.scScoreText.setText(`SCORE: ${pad6(summary.score)}`);
+    this.scNextText.setText(`NEXT: ${summary.nextStageName}`);
+    this.stageClearContainer.setVisible(true);
   }
 
   private resetAllOverlays(): void {
+    this.cameras.main.resetFX();
+    this.cameras.main.fadeIn(360, 0, 0, 0);
+
+    this.isPaused = false;
+    this.isContinueActive = false;
     this.isGameOver = false;
-    this.isMissionComplete = false;
+    this.isStageClear = false;
+    this.isTransitioning = false;
 
     this.goHideTimer?.remove(false);
     this.goHideTimer = null;
@@ -531,36 +1115,21 @@ export class HudScene extends Phaser.Scene {
     this.bossWarningContainer.setVisible(false);
     this.bossWarningContainer.setAlpha(1);
 
+    this.continueCountdownTimer?.remove(false);
+    this.continueCountdownTimer = null;
+
     this.bossHpContainer.setVisible(false);
+    this.stageClearContainer.setVisible(false);
+    this.pauseContainer.setVisible(false);
+    this.continueContainer.setVisible(false);
     this.gameOverContainer.setVisible(false);
-    this.missionCompleteContainer.setVisible(false);
-  }
-
-  private showMissionComplete(summary: MissionCompleteSnapshot): void {
-    this.isMissionComplete = true;
-    this.goHideTimer?.remove(false);
-    this.goBlinkTween?.stop();
-    this.goContainer.setVisible(false);
-    this.bossWarningTimer?.remove(false);
-    this.bossWarningTween?.stop();
-    this.bossWarningContainer.setVisible(false);
-    this.bossHpContainer.setVisible(false);
-
-    const pad6 = (v: number): string => String(v).padStart(6, '0');
-    const pad5 = (v: number): string => String(v).padStart(5, '0');
-
-    this.mcCombatText.setText(`COMBAT SCORE: ${pad6(summary.combatScore)}`);
-    this.mcTimeText.setText(`TIME BONUS:   +${pad5(summary.timeBonus)}`);
-    this.mcLifeText.setText(`LIFE BONUS:   +${pad5(summary.lifeBonus)}`);
-    this.mcTotalText.setText(`TOTAL SCORE:  ${pad6(summary.totalScore)}`);
-
-    this.missionCompleteContainer.setVisible(true);
   }
 
   private applySnapshot(snapshot: HudSnapshot): void {
     const paddedScore = String(snapshot.score).padStart(6, '0');
     const ammoStr = snapshot.ammo === null ? 'INF' : String(snapshot.ammo);
     const paddedTime = String(snapshot.timeLeft).padStart(2, '0');
+    const paddedCredits = String(snapshot.credits).padStart(2, '0');
     const weaponDisplay = snapshot.weaponBadge
       ? `${snapshot.weaponBadge} ${snapshot.weaponLabel}`
       : snapshot.weaponLabel;
@@ -569,6 +1138,9 @@ export class HudScene extends Phaser.Scene {
     this.livesText.setColor(snapshot.lives <= 1 ? '#ef4444' : '#fbbf24');
 
     this.scoreText.setText(`SCORE: ${paddedScore}`);
+    this.creditText.setText(`CREDIT ${paddedCredits}`);
+    this.creditText.setColor(snapshot.credits === 0 ? '#64748b' : '#38bdf8');
+
     this.weaponText.setText(`WEAPON: ${weaponDisplay}`);
     this.weaponText.setColor(this.getWeaponColor(snapshot.weaponBadge));
     this.ammoText.setText(`AMMO: ${ammoStr}`);
@@ -578,22 +1150,12 @@ export class HudScene extends Phaser.Scene {
     this.stageText.setText(snapshot.stage);
     this.updateMuteLabel(snapshot.muted);
 
-    this.isGameOver = snapshot.isGameOver;
-    this.gameOverContainer.setVisible(snapshot.isGameOver);
-    if (!snapshot.isGameOver && this.isMissionComplete && snapshot.score === 0) {
-      this.isMissionComplete = false;
-      this.missionCompleteContainer.setVisible(false);
-    }
-
-    if (snapshot.isGameOver) {
-      this.goHideTimer?.remove(false);
-      this.goBlinkTween?.stop();
-      this.goContainer.setVisible(false);
-      this.bossWarningTimer?.remove(false);
-      this.bossWarningTween?.stop();
-      this.bossWarningContainer.setVisible(false);
-      this.bossHpContainer.setVisible(false);
-      this.finalScoreText.setText(`FINAL SCORE: ${paddedScore}`);
+    if (snapshot.isGameOver && !this.isGameOver) {
+      this.showGameOverOverlay({
+        finalScore: snapshot.score,
+        highScore: highScoreManager.getHighScore(),
+        isNewHighScore: false,
+      });
     }
   }
 

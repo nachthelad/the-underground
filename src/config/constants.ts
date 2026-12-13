@@ -8,6 +8,11 @@ export const GAME_CONFIG = {
   GROUND_HEIGHT: 32,
   STAGE_LABEL: 'STAGE 1-1',
   INITIAL_TIME: 99,
+  INITIAL_CREDITS: 2,
+  RESCUE_BONUS_PER_ALLY: 2000,
+  LIVES_BONUS_PER_LIFE: 10000,
+  MECH_HITSTOP_MS: 40,
+  BOSS_HITSTOP_MS: 50,
 } as const;
 
 export const PLAYER_CONFIG = {
@@ -40,8 +45,10 @@ export const ENEMY_CONFIG = {
   ACTIVATION_MARGIN: 28,
   SHIELD_TROOPER: {
     HP: 6,
+    THERMAL_HP: 9,
     SPEED: 38,
     SCORE: 500,
+    THERMAL_SCORE: 650,
     FIRE_BURST_COUNT: 2,
     BURST_INTERVAL_MS: 210,
     BURST_COOLDOWN_MS: 1550,
@@ -82,6 +89,24 @@ export const ENEMY_CONFIG = {
     BEAM_ACTIVE_MS: 700,
     SUPPLY_DROP_INTERVAL_MS: 12000,
   },
+  VULCAN_BOSS: {
+    NAME: 'BOSS: MAGMA-CRUSHER "VULCAN-02"',
+    SHORT_NAME: 'MAGMA-CRUSHER "VULCAN-02"',
+    HP: 115,
+    SCORE: 8000,
+    HOME_X: 3112,
+    SUBMERGED_Y: 360,
+    HOME_Y: 256,
+    RISE_SPEED: 78,
+    CLAW_CHARGE_MS: 760,
+    CLAW_SWEEP_MS: 620,
+    FUSION_CHARGE_MS: 880,
+    BEAM_ACTIVE_MS: 680,
+    FIREBALL_GRAVITY: 480,
+    MISSILE_CHARGE_MS: 640,
+    MISSILE_GRAVITY: 380,
+    SUPPLY_CAGE_INTERVAL_MS: 12500,
+  },
 } as const;
 
 export const ALLY_CONFIG = {
@@ -112,8 +137,10 @@ export const CAMERA_CONFIG = {
 
 export const SCENE_KEYS = {
   BOOT: 'BootScene',
+  TITLE: 'TitleScene',
   GAME: 'GameScene',
   HUD: 'HudScene',
+  VICTORY: 'VictoryScene',
 } as const;
 
 /**
@@ -135,6 +162,7 @@ export const TEXTURE_KEYS = {
   ENEMY_ORB: 'enemy_orb',
   GRENADE: 'grenade',
   ENEMY_SHIELD_TROOPER: 'enemy_shield_trooper',
+  ENEMY_SHIELD_TROOPER_THERMAL: 'enemy_shield_trooper_thermal',
   ENEMY_SPIDER_DRONE: 'enemy_spider_drone',
   ENEMY_SPIDER_DRONE_TELEGRAPH: 'enemy_spider_drone_telegraph',
   ENEMY_MECH_WALKER: 'enemy_mech_walker',
@@ -142,6 +170,12 @@ export const TEXTURE_KEYS = {
   BOSS_HULL: 'boss_hull',
   BOSS_HULL_DAMAGED: 'boss_hull_damaged',
   BOSS_MORTAR: 'boss_mortar',
+  VULCAN_HULL: 'vulcan_hull',
+  VULCAN_HULL_DAMAGED: 'vulcan_hull_damaged',
+  VULCAN_FIREBALL: 'vulcan_fireball',
+  VULCAN_MISSILE: 'vulcan_missile',
+  MAGMA_ORB: 'magma_orb',
+  SUPPLY_CAGE: 'supply_cage',
   ALLY_CAPTIVE: 'ally_captive',
   ALLY_RUNNING: 'ally_running',
   PICKUP_SHOTGUN: 'pickup_shotgun',
@@ -158,19 +192,33 @@ export const TEXTURE_KEYS = {
   PARTICLE_SMOKE: 'particle_smoke',
   EXPLOSION_FLASH: 'explosion_flash',
   GROUND_TILE: 'ground_tile',
+  GROUND_TILE_VOLCANIC: 'ground_tile_volcanic',
   PLATFORM_TILE: 'platform_tile',
+  PLATFORM_TILE_VOLCANIC: 'platform_tile_volcanic',
+  LAVA_TILE: 'lava_tile',
   BG_FAR: 'bg_far',
   BG_MID: 'bg_mid',
+  BG_FAR_VOLCANIC: 'bg_far_volcanic',
+  BG_MID_VOLCANIC: 'bg_mid_volcanic',
 } as const;
 
 export const HUD_EVENTS = {
   STATE_UPDATED: 'hud:state-updated',
   REQUEST_SYNC: 'hud:request-sync',
   RESTART_REQUESTED: 'hud:restart-requested',
+  RESTART_STAGE: 'hud:restart-stage',
+  EXIT_TO_TITLE: 'hud:exit-to-title',
+  PAUSE_OPENED: 'hud:pause-opened',
+  PAUSE_RESUME: 'hud:pause-resume',
+  CONTINUE_PROMPT: 'hud:continue-prompt',
+  CONTINUE_ACCEPTED: 'hud:continue-accepted',
+  CONTINUE_EXPIRED: 'hud:continue-expired',
+  GAME_OVER: 'hud:game-over',
   GAME_RESET: 'hud:game-reset',
   GO_PROMPT: 'hud:go-prompt',
   BOSS_WARNING: 'hud:boss-warning',
   BOSS_HP_UPDATED: 'hud:boss-hp-updated',
+  STAGE_CLEAR: 'hud:stage-clear',
   MISSION_COMPLETE: 'hud:mission-complete',
   MUTE_CHANGED: 'hud:mute-changed',
 } as const;
@@ -178,6 +226,7 @@ export const HUD_EVENTS = {
 export const DEPTHS = {
   BG_FAR: 0,
   BG_MID: 5,
+  LAVA_BACK: 12,
   PLATFORMS: 15,
   CRATES: 20,
   PICKUPS: 22,
@@ -185,6 +234,7 @@ export const DEPTHS = {
   SHELLS: 25,
   ENEMIES: 28,
   PLAYER: 30,
+  LAVA_FRONT: 32,
   PROJECTILES: 35,
   FX: 45,
   FLOATING_TEXT: 55,

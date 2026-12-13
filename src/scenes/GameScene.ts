@@ -10,10 +10,21 @@ import {
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
+import {
+  getStageConfig,
+  type CarryOverState,
+  type GameSceneInitData,
+  type MagmaHazardDef,
+  type StageConfig,
+} from '../config/levels';
 import type {
   BossHpSnapshot,
+  BossWarningPayload,
+  ContinuePromptPayload,
+  GameOverPayload,
   HudSnapshot,
-  MissionCompleteSnapshot,
+  StageClearSnapshot,
+  VictorySceneData,
 } from '../config/weapons';
 import { AllyNpc } from '../entities/AllyNpc';
 import {
@@ -40,35 +51,49 @@ import {
   TerraDreadnought,
   type BossMortarRequest,
 } from '../entities/TerraDreadnought';
+import {
+  VulcanBoss,
+  type VulcanProjectileRequest,
+} from '../entities/VulcanBoss';
+import { highScoreManager } from '../systems/HighScoreManager';
 import { soundManager } from '../systems/SoundManager';
 import {
   WaveManager,
   type WaveEnemySpawn,
-  type WaveZoneDef,
 } from '../systems/WaveManager';
 
 interface CrateObject extends Phaser.Physics.Arcade.Sprite {
   hp: number;
 }
 
-interface PlatformDef {
-  x: number;
-  y: number;
-  width: number;
+type ActiveBoss = TerraDreadnought | VulcanBoss;
+
+interface MagmaHazardRuntime {
+  readonly def: MagmaHazardDef;
+  state: 'idle' | 'warning' | 'erupting';
+  timerMs: number;
+  orb: Phaser.Physics.Arcade.Sprite;
+  nextSparkAt: number;
 }
 
-interface CrateDef {
-  x: number;
-  y: number;
-}
+const MAGMA_GRAVITY = 520;
 
 export class GameScene extends Phaser.Scene {
+  private stageConfig!: StageConfig;
+  private carryOverState: CarryOverState | null = null;
+  private initialCarryOverState: CarryOverState | null = null;
+
   private player!: Player;
   private bgFar!: Phaser.GameObjects.TileSprite;
   private bgMid!: Phaser.GameObjects.TileSprite;
 
-  private groundBody!: Phaser.GameObjects.Zone;
+  private groundGroup!: Phaser.Physics.Arcade.StaticGroup;
   private oneWayPlatforms!: Phaser.Physics.Arcade.StaticGroup;
+  private lavaZones!: Phaser.Physics.Arcade.StaticGroup;
+  private lavaTiles: Phaser.GameObjects.TileSprite[] = [];
+  private hazardGraphics!: Phaser.GameObjects.Graphics;
+  private magmaHazards: MagmaHazardRuntime[] = [];
+
   private crates!: Phaser.Physics.Arcade.StaticGroup;
   private projectiles!: Phaser.Physics.Arcade.Group;
   private enemyProjectiles!: Phaser.Physics.Arcade.Group;
@@ -85,17 +110,32 @@ export class GameScene extends Phaser.Scene {
 
   private waveManager!: WaveManager;
   private enemyCallbacks!: EnemyCallbacks;
-  private boss: TerraDreadnought | null = null;
+  private boss: ActiveBoss | null = null;
 
   private countdownEvent: Phaser.Time.TimerEvent | null = null;
   private bossSupplyEvent: Phaser.Time.TimerEvent | null = null;
+  private bossSpawnTimer: Phaser.Time.TimerEvent | null = null;
+  private stageTransitionTimer: Phaser.Time.TimerEvent | null = null;
   private bossSupplyIndex = 0;
+  private supplyCageActive = false;
+
+  private lastSafePos: { x: number; y: number } = {
+    x: PLAYER_CONFIG.SPAWN_X,
+    y: PLAYER_CONFIG.SPAWN_Y,
+  };
 
   private cameraLockX = 0;
   private score = 0;
+  private credits: number = GAME_CONFIG.INITIAL_CREDITS;
+  private rescuedAllies = 0;
   private timeLeft: number = GAME_CONFIG.INITIAL_TIME;
   private isGameOver = false;
-  private isMissionComplete = false;
+  private isStageEnding = false;
+  private isPaused = false;
+  private isContinueActive = false;
+  private isTransitioning = false;
+  private pausedAtMs = 0;
+  private hitstopRemainingMs = 0;
 
   private idleAdvanceX = 0;
   private idleTimerMs = 0;
@@ -104,25 +144,53 @@ export class GameScene extends Phaser.Scene {
     super(SCENE_KEYS.GAME);
   }
 
+  public init(data?: GameSceneInitData): void {
+    this.stageConfig = getStageConfig(data?.stageId ?? 1);
+    this.carryOverState = data?.carryOverState ?? null;
+    this.initialCarryOverState = data?.carryOverState
+      ? { ...data.carryOverState }
+      : null;
+  }
+
   public create(): void {
     soundManager.bindAutoUnlock();
+    soundManager.playMusic(this.stageConfig.id === 2 ? 'stage2' : 'stage1');
 
     this.cameraLockX = 0;
-    this.score = 0;
+    this.score = this.carryOverState?.score ?? 0;
+    this.credits =
+      this.carryOverState?.credits ?? GAME_CONFIG.INITIAL_CREDITS;
+    this.rescuedAllies = this.carryOverState?.rescuedAllies ?? 0;
     this.timeLeft = GAME_CONFIG.INITIAL_TIME;
     this.isGameOver = false;
-    this.isMissionComplete = false;
+    this.isStageEnding = false;
+    this.isPaused = false;
+    this.isContinueActive = false;
+    this.isTransitioning = false;
+    this.pausedAtMs = 0;
+    this.hitstopRemainingMs = 0;
+    this.tweens.timeScale = 1;
+    this.physics.world.resume();
     this.boss = null;
     this.countdownEvent = null;
     this.bossSupplyEvent = null;
+    this.bossSpawnTimer = null;
+    this.stageTransitionTimer = null;
     this.bossSupplyIndex = 0;
-    this.idleAdvanceX = PLAYER_CONFIG.SPAWN_X;
+    this.supplyCageActive = false;
+    this.lavaTiles = [];
+    this.magmaHazards = [];
+    this.idleAdvanceX = this.stageConfig.spawnX;
     this.idleTimerMs = 0;
+    this.lastSafePos = {
+      x: this.stageConfig.spawnX,
+      y: this.stageConfig.spawnY,
+    };
 
     this.physics.world.setBounds(
       0,
       0,
-      GAME_CONFIG.WORLD_WIDTH,
+      this.stageConfig.worldWidth,
       GAME_CONFIG.WORLD_HEIGHT
     );
 
@@ -135,6 +203,7 @@ export class GameScene extends Phaser.Scene {
 
     this.createParallaxBackground();
     this.createStageGeometry();
+    this.createLavaAndHazards();
     this.createCrates();
     this.createParticleEmitters();
     this.createEntityPools();
@@ -143,30 +212,67 @@ export class GameScene extends Phaser.Scene {
     this.createWaveManager();
     this.setupCollisions();
     this.setupCamera();
+    this.setupDebugKeys();
     this.setupHudAndTimer();
+
+    this.cameras.main.fadeIn(360, 0, 0, 0);
   }
 
   public override update(time: number, delta: number): void {
-    if (this.isGameOver || this.isMissionComplete) {
+    if (this.hitstopRemainingMs > 0) {
+      this.hitstopRemainingMs -= delta;
+      if (this.hitstopRemainingMs <= 0) {
+        this.hitstopRemainingMs = 0;
+        if (!this.isPaused && !this.isContinueActive) {
+          this.physics.world.resume();
+          this.tweens.timeScale = 1;
+        }
+      }
+      return;
+    }
+
+    if (this.isGameOver || this.isStageEnding) {
+      this.animateLavaSurface(delta);
       return;
     }
 
     const locked = this.waveManager.isLocked();
     const maxPlayerX = locked
       ? this.cameraLockX + GAME_CONFIG.WIDTH
-      : GAME_CONFIG.WORLD_WIDTH;
+      : this.stageConfig.worldWidth;
 
     this.player.updatePlayer(time, delta, this.cameraLockX, maxPlayerX);
+    this.updateLastSafePosition();
     this.waveManager.update(this.player.x);
     this.updateCamera();
     this.updateParallax();
+    this.animateLavaSurface(delta);
 
     const scrollX = this.cameras.main.scrollX;
 
+    this.updateMagmaHazards(time, delta, scrollX);
+    this.checkLavaFallFailsafe(time);
+
     const enemyList = this.enemies.getChildren() as Enemy[];
+    const lavaSurfaceY = this.stageConfig.palette.lavaSurfaceY;
+    const hasLava = this.stageConfig.lavaPits.length > 0;
+
     for (const enemy of [...enemyList]) {
-      if (enemy.active) {
-        enemy.updateEnemy(time, delta, this.player, scrollX);
+      if (!enemy.active) continue;
+      enemy.updateEnemy(time, delta, this.player, scrollX);
+
+      // Anti-softlock: if a non-boss ground enemy falls into a lava pit, eliminate it cleanly
+      if (
+        hasLava &&
+        enemy.active &&
+        !enemy.getIsDead() &&
+        !(enemy instanceof TerraDreadnought) &&
+        !(enemy instanceof VulcanBoss) &&
+        enemy.y > lavaSurfaceY + 12
+      ) {
+        this.waveManager.notifyEnemyKilled(enemy);
+        this.sparkEmitter.emitParticleAt(enemy.x, lavaSurfaceY, 8);
+        enemy.destroy();
       }
     }
 
@@ -180,14 +286,82 @@ export class GameScene extends Phaser.Scene {
     this.updateIdleGoPrompt(delta, scrollX);
   }
 
+  private setupDebugKeys(): void {
+    const kb = this.input.keyboard!;
+    // Capture F2 & F3 so browser shortcuts don't hijack debug controls,
+    // and bind event-driven listeners so even instantaneous taps always fire.
+    kb.addCapture([
+      Phaser.Input.Keyboard.KeyCodes.F2,
+      Phaser.Input.Keyboard.KeyCodes.F3,
+    ]);
+
+    const onF2 = (event: KeyboardEvent): void => {
+      event.preventDefault();
+      if (this.isPaused || this.isContinueActive || this.isTransitioning) {
+        return;
+      }
+      const carryOver: CarryOverState | undefined =
+        !this.isGameOver && !this.isStageEnding
+          ? this.captureCarryOverState()
+          : undefined;
+      this.scene.restart({ stageId: 2, carryOverState: carryOver });
+    };
+
+    const onF3 = (event: KeyboardEvent): void => {
+      event.preventDefault();
+      if (this.isPaused || this.isContinueActive || this.isTransitioning) {
+        return;
+      }
+      this.debugWarpToBossArena();
+    };
+
+    kb.on('keydown-F2', onF2);
+    kb.on('keydown-F3', onF3);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      kb.off('keydown-F2', onF2);
+      kb.off('keydown-F3', onF3);
+    });
+  }
+
+  private debugWarpToBossArena(): void {
+    if (this.isGameOver || this.isStageEnding) return;
+    if (this.waveManager.isInBossArena()) return;
+
+    const bossCfg = this.stageConfig.boss;
+    this.clearActiveEnemyHazards();
+    for (const enemy of [...(this.enemies.getChildren() as Enemy[])]) {
+      if (enemy.active) {
+        enemy.destroy();
+      }
+    }
+
+    this.player.teleportTo(bossCfg.teleportX, bossCfg.teleportY);
+    this.lastSafePos = { x: bossCfg.teleportX, y: bossCfg.teleportY };
+    this.cameraLockX = bossCfg.arenaLeftX;
+    this.cameras.main.scrollX = bossCfg.arenaLeftX;
+    this.idleAdvanceX = bossCfg.teleportX;
+    this.idleTimerMs = 0;
+
+    this.waveManager.skipToBossArena();
+    this.spawnFloatingText(
+      bossCfg.teleportX,
+      bossCfg.teleportY - 36,
+      'WARP: BOSS ARENA',
+      '#38bdf8'
+    );
+  }
+
   private createParallaxBackground(): void {
+    const pal = this.stageConfig.palette;
+    const worldW = this.stageConfig.worldWidth;
+
     this.bgFar = this.add
       .tileSprite(
         0,
         0,
         GAME_CONFIG.WIDTH,
         GAME_CONFIG.HEIGHT,
-        TEXTURE_KEYS.BG_FAR
+        pal.bgFarKey
       )
       .setOrigin(0, 0)
       .setScrollFactor(0)
@@ -199,23 +373,26 @@ export class GameScene extends Phaser.Scene {
         0,
         GAME_CONFIG.WIDTH,
         GAME_CONFIG.HEIGHT,
-        TEXTURE_KEYS.BG_MID
+        pal.bgMidKey
       )
       .setOrigin(0, 0)
       .setScrollFactor(0)
       .setDepth(DEPTHS.BG_MID);
 
-    for (let x = 160; x < GAME_CONFIG.WORLD_WIDTH; x += 400) {
-      const meters = Math.round((x / GAME_CONFIG.WORLD_WIDTH) * 1000);
-      const label =
-        x >= 2920 ? 'BOSS CHAMBER' : `SEC-${String(meters).padStart(3, '0')}M`;
+    for (let x = 160; x < worldW; x += 400) {
+      const meters = Math.round((x / worldW) * 1000);
+      const isBossSection = x >= this.stageConfig.boss.arenaLeftX + 180;
+      const label = isBossSection
+        ? pal.bossSectorLabel
+        : `${pal.sectorPrefix}-${String(meters).padStart(3, '0')}M`;
+
       this.add
         .text(x, 62, label, {
           fontFamily: '"Courier New", Courier, monospace',
           fontSize: '9px',
           fontStyle: 'bold',
-          color: x >= 2920 ? '#f87171' : '#64748b',
-          backgroundColor: '#0f172a',
+          color: isBossSection ? pal.bossSectorColor : pal.sectorColor,
+          backgroundColor: pal.labelBgColor,
           padding: { x: 4, y: 2 },
         })
         .setOrigin(0.5)
@@ -225,93 +402,130 @@ export class GameScene extends Phaser.Scene {
 
     // Visual bulkhead / hazard framing at the right end of the Boss Arena
     const bulkhead = this.add.graphics().setDepth(DEPTHS.BG_MID + 2);
-    bulkhead.fillStyle(0x1e293b, 1);
-    bulkhead.fillRect(3174, 28, 26, GAME_CONFIG.GROUND_Y - 28);
-    bulkhead.fillStyle(0xb91c1c, 0.85);
-    bulkhead.fillRect(3174, 42, 4, GAME_CONFIG.GROUND_Y - 42);
+    const rightWallX = worldW - 26;
+    bulkhead.fillStyle(pal.bulkheadMainColor, 1);
+    bulkhead.fillRect(rightWallX, 28, 26, GAME_CONFIG.GROUND_Y - 28);
+    bulkhead.fillStyle(pal.bulkheadAccentColor, 0.85);
+    bulkhead.fillRect(rightWallX, 42, 4, GAME_CONFIG.GROUND_Y - 42);
     for (let y = 52; y < GAME_CONFIG.GROUND_Y - 12; y += 22) {
-      bulkhead.fillStyle(0xd97706, 0.85);
-      bulkhead.fillRect(3182, y, 12, 8);
+      bulkhead.fillStyle(pal.bulkheadStripeColor, 0.85);
+      bulkhead.fillRect(rightWallX + 8, y, 12, 8);
     }
   }
 
   private createStageGeometry(): void {
-    this.add
-      .tileSprite(
-        0,
-        GAME_CONFIG.GROUND_Y,
-        GAME_CONFIG.WORLD_WIDTH,
-        GAME_CONFIG.GROUND_HEIGHT,
-        TEXTURE_KEYS.GROUND_TILE
-      )
-      .setOrigin(0, 0)
-      .setDepth(DEPTHS.PLATFORMS);
-
-    this.groundBody = this.add
-      .zone(
-        GAME_CONFIG.WORLD_WIDTH / 2,
-        GAME_CONFIG.GROUND_Y + GAME_CONFIG.GROUND_HEIGHT / 2,
-        GAME_CONFIG.WORLD_WIDTH,
-        GAME_CONFIG.GROUND_HEIGHT
-      )
-      .setOrigin(0.5);
-    this.physics.add.existing(this.groundBody, true);
-
+    const pal = this.stageConfig.palette;
+    this.groundGroup = this.physics.add.staticGroup();
     this.oneWayPlatforms = this.physics.add.staticGroup();
-    const platforms: PlatformDef[] = [
-      // Early tunnel platforms
-      { x: 220, y: 186, width: 128 },
-      // Zone 1 combat catwalks
-      { x: 690, y: 186, width: 128 },
-      { x: 850, y: 136, width: 96 },
-      // Zone 2 combat catwalk
-      { x: 1400, y: 184, width: 160 },
-      // Zone 3 (MechWalker) catwalk
-      { x: 2050, y: 184, width: 128 },
-      // Boss Arena left-side two-tier metal scaffolding (2720..3200)
-      { x: 2742, y: 186, width: 128 },
-      { x: 2766, y: 144, width: 96 },
-    ];
 
-    for (const def of platforms) {
+    // Segmented ground floor blocks
+    for (const seg of this.stageConfig.groundSegments) {
       const tile = this.add
-        .tileSprite(def.x, def.y, def.width, 10, TEXTURE_KEYS.PLATFORM_TILE)
+        .tileSprite(
+          seg.x,
+          GAME_CONFIG.GROUND_Y,
+          seg.width,
+          GAME_CONFIG.GROUND_HEIGHT,
+          pal.groundTileKey
+        )
         .setOrigin(0, 0)
         .setDepth(DEPTHS.PLATFORMS);
 
-      this.oneWayPlatforms.add(tile);
+      this.groundGroup.add(tile);
       const body = tile.body as Phaser.Physics.Arcade.StaticBody;
       body.updateFromGameObject();
-      body.checkCollision.up = true;
-      body.checkCollision.down = false;
-      body.checkCollision.left = false;
-      body.checkCollision.right = false;
     }
 
-    // Subtle vertical scaffold support poles in the Boss Arena left side
-    const scaffoldPoles = this.add.graphics().setDepth(DEPTHS.PLATFORMS - 1);
-    scaffoldPoles.fillStyle(0x334155, 0.85);
-    scaffoldPoles.fillRect(2748, 186, 4, GAME_CONFIG.GROUND_Y - 186);
-    scaffoldPoles.fillRect(2860, 186, 4, GAME_CONFIG.GROUND_Y - 186);
-    scaffoldPoles.fillRect(2772, 144, 4, 42);
-    scaffoldPoles.fillRect(2852, 144, 4, 42);
+    // Elevated platforms (solid steel decks vs one-way catwalks)
+    for (const def of this.stageConfig.platforms) {
+      const tile = this.add
+        .tileSprite(def.x, def.y, def.width, 10, pal.platformTileKey)
+        .setOrigin(0, 0)
+        .setDepth(DEPTHS.PLATFORMS);
+
+      if (def.solid) {
+        this.groundGroup.add(tile);
+        const body = tile.body as Phaser.Physics.Arcade.StaticBody;
+        body.updateFromGameObject();
+      } else {
+        this.oneWayPlatforms.add(tile);
+        const body = tile.body as Phaser.Physics.Arcade.StaticBody;
+        body.updateFromGameObject();
+        body.checkCollision.up = true;
+        body.checkCollision.down = false;
+        body.checkCollision.left = false;
+        body.checkCollision.right = false;
+      }
+    }
+
+    // Structural support trusses / scaffold poles
+    if (this.stageConfig.scaffoldPoles.length > 0) {
+      const poles = this.add.graphics().setDepth(DEPTHS.PLATFORMS - 1);
+      poles.fillStyle(pal.scaffoldPoleColor, 0.9);
+      for (const pole of this.stageConfig.scaffoldPoles) {
+        poles.fillRect(pole.x, pole.y, 4, pole.height);
+      }
+    }
+  }
+
+  private createLavaAndHazards(): void {
+    const lavaSurfaceY = this.stageConfig.palette.lavaSurfaceY;
+    const lavaHeight = GAME_CONFIG.WORLD_HEIGHT - lavaSurfaceY;
+
+    this.lavaZones = this.physics.add.staticGroup();
+    this.hazardGraphics = this.add.graphics().setDepth(DEPTHS.FX);
+
+    for (const pit of this.stageConfig.lavaPits) {
+      // Back ember glow behind platforms/boss
+      const glow = this.add.graphics().setDepth(DEPTHS.LAVA_BACK);
+      glow.fillStyle(0xf97316, 0.2);
+      glow.fillRect(pit.x, lavaSurfaceY - 12, pit.width, 14);
+      glow.fillStyle(0xdc2626, 0.35);
+      glow.fillRect(pit.x, lavaSurfaceY - 5, pit.width, 8);
+
+      // Foreground animated molten lava surface (boss rises/sinks behind this layer!)
+      const tile = this.add
+        .tileSprite(
+          pit.x,
+          lavaSurfaceY,
+          pit.width,
+          lavaHeight,
+          TEXTURE_KEYS.LAVA_TILE
+        )
+        .setOrigin(0, 0)
+        .setDepth(DEPTHS.LAVA_FRONT);
+      this.lavaTiles.push(tile);
+
+      // Lava hazard trigger zone slightly recessed so edge footing feels fair
+      const zoneW = Math.max(8, pit.width - 4);
+      const zone = this.add
+        .zone(pit.x + pit.width / 2, lavaSurfaceY + 14, zoneW, 24)
+        .setOrigin(0.5);
+      this.physics.add.existing(zone, true);
+      this.lavaZones.add(zone);
+    }
+
+    // Periodic magma fireballs erupting from lava pits with visual bubbling warning
+    for (const def of this.stageConfig.magmaHazards) {
+      const orb = this.physics.add
+        .sprite(def.x, lavaSurfaceY + 24, TEXTURE_KEYS.MAGMA_ORB)
+        .setDepth(DEPTHS.PROJECTILES);
+      orb.disableBody(true, true);
+
+      this.magmaHazards.push({
+        def,
+        state: 'idle',
+        timerMs: def.initialDelayMs,
+        orb,
+        nextSparkAt: 0,
+      });
+    }
   }
 
   private createCrates(): void {
     this.crates = this.physics.add.staticGroup();
-    const groundCrateY = GAME_CONFIG.GROUND_Y - CRATE_CONFIG.HEIGHT / 2;
 
-    const crateDefs: CrateDef[] = [
-      { x: 175, y: groundCrateY },
-      { x: 318, y: 186 - CRATE_CONFIG.HEIGHT / 2 },
-      { x: 468, y: groundCrateY },
-      { x: 754, y: 186 - CRATE_CONFIG.HEIGHT / 2 },
-      { x: 1528, y: 184 - CRATE_CONFIG.HEIGHT / 2 },
-      { x: 1695, y: groundCrateY },
-      { x: 2114, y: 184 - CRATE_CONFIG.HEIGHT / 2 },
-    ];
-
-    for (const def of crateDefs) {
+    for (const def of this.stageConfig.crates) {
       const crate = this.crates.create(
         def.x,
         def.y,
@@ -386,7 +600,7 @@ export class GameScene extends Phaser.Scene {
 
     this.bossMortars = this.physics.add.group({
       classType: BossMortar,
-      maxSize: 16,
+      maxSize: 24,
       runChildUpdate: false,
     });
 
@@ -396,8 +610,7 @@ export class GameScene extends Phaser.Scene {
       runChildUpdate: false,
     });
 
-    // Plain Groups (not Physics.Arcade.Group) so adding pre-configured entities
-    // never overwrites their custom allowGravity, immovable, bounce, drag, or velocity!
+    // Plain Groups so pre-configured physics properties on entities are preserved
     this.enemies = this.add.group();
     this.allies = this.add.group();
     this.pickups = this.add.group();
@@ -406,37 +619,52 @@ export class GameScene extends Phaser.Scene {
   private createPlayer(): void {
     this.player = new Player(
       this,
-      PLAYER_CONFIG.SPAWN_X,
-      PLAYER_CONFIG.SPAWN_Y,
+      this.stageConfig.spawnX,
+      this.stageConfig.spawnY,
       {
         onFire: (event) => this.handlePlayerFire(event),
         onGrenade: (event) => this.handlePlayerGrenade(event),
         onInventoryChanged: () => this.emitHudState(),
         onDamaged: () => this.handlePlayerDamaged(),
         onGameOver: () => this.handleGameOver(),
-      }
+      },
+      this.carryOverState
+        ? {
+            lives: this.carryOverState.lives,
+            weaponId: this.carryOverState.weaponId,
+            ammo: this.carryOverState.ammo,
+            bombs: this.carryOverState.bombs,
+          }
+        : undefined
     );
   }
 
   private populateStageEntities(): void {
-    const groundY = GAME_CONFIG.GROUND_Y;
+    for (const def of this.stageConfig.roamingEnemies) {
+      let enemy: Enemy;
+      if (def.kind === 'SPIDER_DRONE') {
+        enemy = new SpiderDrone(this, def.x, def.y, this.enemyCallbacks);
+      } else if (def.kind === 'MECH_WALKER') {
+        enemy = new MechWalker(this, def.x, def.y, this.enemyCallbacks, {
+          patrolMinX: def.patrolMinX,
+          patrolMaxX: def.patrolMaxX,
+        });
+      } else {
+        enemy = new ShieldTrooper(this, def.x, def.y, this.enemyCallbacks, {
+          variant: def.variant,
+          patrolMinX: def.patrolMinX,
+          patrolMaxX: def.patrolMaxX,
+        });
+      }
+      this.enemies.add(enemy);
+    }
 
-    // Opening stretch roaming enemies before Combat Zone 1
-    this.enemies.add(new ShieldTrooper(this, 390, groundY, this.enemyCallbacks));
-    this.enemies.add(new SpiderDrone(this, 560, 118, this.enemyCallbacks));
-
-    // 3 Rescuable Ally NPCs dropping [S] Shotgun, [R] Rocket Launcher, and [L] Laser Gun
     const allyCallbacks = {
       onRescued: (ally: AllyNpc, dropKind: PickupKind) =>
         this.handleAllyRescued(ally, dropKind),
     };
 
-    const allySpecs: Array<{ x: number; y: number; drop: PickupKind }> = [
-      { x: 256, y: 186, drop: 'SHOTGUN' },
-      { x: 896, y: 136, drop: 'ROCKET' },
-      { x: 1748, y: groundY, drop: 'LASER' },
-    ];
-    for (const spec of allySpecs) {
+    for (const spec of this.stageConfig.allies) {
       const ally = new AllyNpc(
         this,
         spec.x,
@@ -447,70 +675,16 @@ export class GameScene extends Phaser.Scene {
       this.allies.add(ally);
     }
 
-    // Bonus bomb refill pickup waiting on the Boss Arena lower scaffold
-    const bombPickup = new Pickup(this, 2806, 186, 'BOMB', false);
-    this.pickups.add(bombPickup);
+    for (const spec of this.stageConfig.pickups) {
+      const pickup = new Pickup(this, spec.x, spec.y, spec.kind, false);
+      this.pickups.add(pickup);
+    }
   }
 
   private createWaveManager(): void {
-    const groundY = GAME_CONFIG.GROUND_Y;
-
-    const zones: WaveZoneDef[] = [
-      {
-        id: 'zone-1',
-        triggerX: 840,
-        lockScrollX: 680,
-        waves: [
-          [
-            { kind: 'SHIELD_TROOPER', offsetX: 468, y: groundY },
-            { kind: 'SPIDER_DRONE', offsetX: 460, y: 106, delayMs: 400 },
-          ],
-          [
-            { kind: 'SHIELD_TROOPER', offsetX: 468, y: groundY },
-            { kind: 'SPIDER_DRONE', offsetX: 24, y: 112, delayMs: 350 },
-          ],
-        ],
-      },
-      {
-        id: 'zone-2',
-        triggerX: 1500,
-        lockScrollX: 1340,
-        waves: [
-          [
-            { kind: 'SHIELD_TROOPER', offsetX: 468, y: groundY },
-            { kind: 'SPIDER_DRONE', offsetX: 458, y: 108, delayMs: 300 },
-            { kind: 'SHIELD_TROOPER', offsetX: 18, y: groundY, delayMs: 750 },
-          ],
-        ],
-      },
-      {
-        id: 'zone-3-mech',
-        triggerX: 2140,
-        lockScrollX: 1980,
-        waves: [
-          [
-            {
-              kind: 'MECH_WALKER',
-              offsetX: 465,
-              y: groundY,
-              patrolMinOffset: 245,
-              patrolMaxOffset: 432,
-            },
-            { kind: 'SPIDER_DRONE', offsetX: 456, y: 100, delayMs: 850 },
-          ],
-        ],
-      },
-      {
-        id: 'boss-arena',
-        triggerX: 2820,
-        lockScrollX: GAME_CONFIG.WORLD_WIDTH - GAME_CONFIG.WIDTH,
-        waves: [],
-        isBossArena: true,
-      },
-    ];
-
-    this.waveManager = new WaveManager(this, zones, {
-      spawnEnemy: (spawn, lockScrollX) => this.spawnWaveEnemy(spawn, lockScrollX),
+    this.waveManager = new WaveManager(this, this.stageConfig.waveZones, {
+      spawnEnemy: (spawn, lockScrollX) =>
+        this.spawnWaveEnemy(spawn, lockScrollX),
       onZoneLocked: () => {
         this.idleTimerMs = 0;
       },
@@ -527,18 +701,31 @@ export class GameScene extends Phaser.Scene {
 
   private handleBossArenaEntered(): void {
     this.idleTimerMs = 0;
+    soundManager.playMusic('boss');
     soundManager.playBossWarning();
     this.cameras.main.shake(260, 0.01);
-    this.game.events.emit(HUD_EVENTS.BOSS_WARNING);
 
-    // Spawn TERRA-DREADNOUGHT MK-IV rolling in dramatically after initial alert
-    this.time.delayedCall(1200, () => {
-      if (this.isGameOver || this.isMissionComplete || this.boss) return;
-      this.spawnFinalBoss();
+    const payload: BossWarningPayload = {
+      name: this.stageConfig.boss.warningName,
+    };
+    this.game.events.emit(HUD_EVENTS.BOSS_WARNING, payload);
+
+    this.bossSpawnTimer?.remove(false);
+    this.bossSpawnTimer = this.time.delayedCall(1200, () => {
+      if (this.isGameOver || this.isStageEnding || this.boss) return;
+      this.spawnStageBoss();
     });
   }
 
-  private spawnFinalBoss(): void {
+  private spawnStageBoss(): void {
+    if (this.stageConfig.boss.type === 'VULCAN_02') {
+      this.spawnVulcanBoss();
+    } else {
+      this.spawnTerraDreadnought();
+    }
+  }
+
+  private spawnTerraDreadnought(): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
     const boss = new TerraDreadnought(this, GAME_CONFIG.GROUND_Y, {
       ...this.enemyCallbacks,
@@ -571,8 +758,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.shake(380, 0.008);
     this.emitBossHp(true, boss.hp, boss.maxHp, false);
 
-    // Periodic reinforcement supply drop onto left scaffolding during Boss Fight
-    // Capped at 2 uncollected arena drops; prioritizes special weapons if player is on Pistol
+    // Stage 1 periodic supply drop onto left scaffolding
     const weaponCycle: PickupKind[] = ['ROCKET', 'LASER', 'SHOTGUN'];
     const fullCycle: PickupKind[] = ['ROCKET', 'LASER', 'BOMB', 'SHOTGUN'];
     this.bossSupplyEvent = this.time.addEvent({
@@ -581,14 +767,14 @@ export class GameScene extends Phaser.Scene {
       callback: () => {
         if (
           this.isGameOver ||
-          this.isMissionComplete ||
+          this.isStageEnding ||
           !this.boss ||
           this.boss.getIsDead()
         ) {
           return;
         }
         const arenaPickups = (this.pickups.getChildren() as Pickup[]).filter(
-          (p) => p.active && p.x >= 2720
+          (p) => p.active && p.x >= this.stageConfig.boss.arenaLeftX
         );
         if (arenaPickups.length >= 2) {
           return;
@@ -607,20 +793,209 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private spawnVulcanBoss(): void {
+    const cfg = ENEMY_CONFIG.VULCAN_BOSS;
+    const boss = new VulcanBoss(this, {
+      ...this.enemyCallbacks,
+      onVolleyProjectile: (req) => this.handleVulcanProjectile(req),
+      onClawSlam: () => {
+        soundManager.playClawSlam();
+        this.cameras.main.shake(220, 0.013);
+      },
+      onBeamChargeStart: () => {
+        soundManager.playBossLaserCharge();
+      },
+      onBeamFireStart: () => {
+        soundManager.playBossLaserFire();
+        this.cameras.main.shake(cfg.BEAM_ACTIVE_MS, 0.01);
+      },
+      onHazardHitPlayer: (fromX) => {
+        this.player.takeHit(this.time.now, fromX);
+      },
+      onCoreCritHit: (cx, cy) => {
+        this.sparkEmitter.emitParticleAt(cx, cy, 8);
+      },
+      onHpChanged: (hp, maxHp, enraged) => {
+        this.emitBossHp(hp > 0, hp, maxHp, enraged);
+      },
+      onPhase2Triggered: (bx, by) => {
+        soundManager.playExplosion(true);
+        this.spawnExplosionFx(bx, by, 48);
+        this.cameras.main.shake(280, 0.018);
+        this.spawnFloatingText(bx, by - 16, 'CORE OVERLOAD!', '#facc15');
+      },
+      onRiseSplash: (sx, sy) => {
+        soundManager.playLavaSplash();
+        this.sparkEmitter.emitParticleAt(sx, sy, 8);
+        this.smokeEmitter.emitParticleAt(sx, sy - 6, 4);
+      },
+    });
+
+    this.boss = boss;
+    this.enemies.add(boss);
+    boss.forceActivate(this.time.now, true);
+
+    this.cameras.main.shake(520, 0.012);
+    this.emitBossHp(true, boss.hp, boss.maxHp, false);
+
+    // Periodic hoist cage lowering an AllyNpc with [R], [L], or Bomb supplies
+    this.bossSupplyEvent = this.time.addEvent({
+      delay: cfg.SUPPLY_CAGE_INTERVAL_MS,
+      loop: true,
+      callback: () => {
+        this.spawnVulcanSupplyCage();
+      },
+    });
+  }
+
+  private spawnVulcanSupplyCage(): void {
+    if (
+      this.isGameOver ||
+      this.isStageEnding ||
+      !this.boss ||
+      this.boss.getIsDead() ||
+      this.supplyCageActive
+    ) {
+      return;
+    }
+
+    const arenaLeft = this.stageConfig.boss.arenaLeftX;
+    const arenaPickups = (this.pickups.getChildren() as Pickup[]).filter(
+      (p) => p.active && p.x >= arenaLeft
+    );
+    const arenaCaptives = (this.allies.getChildren() as AllyNpc[]).filter(
+      (a) => a.active && !a.isRescued() && a.x >= arenaLeft
+    );
+    if (arenaPickups.length >= 2 || arenaCaptives.length >= 1) {
+      return;
+    }
+
+    const weaponCycle: PickupKind[] = ['ROCKET', 'LASER'];
+    const fullCycle: PickupKind[] = ['ROCKET', 'LASER', 'BOMB'];
+    const onPistol = this.player.getAmmo() === null;
+    const pool = onPistol ? weaponCycle : fullCycle;
+    const dropKind = pool[this.bossSupplyIndex % pool.length];
+    this.bossSupplyIndex += 1;
+
+    this.supplyCageActive = true;
+    const dropX = 2812;
+    const startY = 12;
+    const targetPlatformY = 148;
+    const cageTargetY = targetPlatformY - 19;
+
+    const cable = this.add.graphics().setDepth(DEPTHS.ALLIES - 2);
+    const cage = this.add
+      .image(dropX, startY, TEXTURE_KEYS.SUPPLY_CAGE)
+      .setOrigin(0.5, 0.5)
+      .setDepth(DEPTHS.ALLIES - 1);
+
+    const ally = new AllyNpc(
+      this,
+      dropX,
+      startY + 14,
+      dropKind,
+      {
+        onRescued: (rescuedAlly, kind) => {
+          const aBody = rescuedAlly.body as Phaser.Physics.Arcade.Body | null;
+          if (aBody) {
+            aBody.setAllowGravity(true);
+          }
+          this.handleAllyRescued(rescuedAlly, kind);
+        },
+      }
+    );
+    const allyBody = ally.body as Phaser.Physics.Arcade.Body;
+    allyBody.setAllowGravity(false);
+    allyBody.setCollideWorldBounds(false);
+    allyBody.setVelocity(0, 0);
+    this.allies.add(ally);
+
+    this.spawnFloatingText(dropX, 46, 'SUPPLY HOIST!', '#38bdf8');
+
+    const redrawCable = (): void => {
+      if (!cable.scene || !cage.active) return;
+      cable.clear();
+      cable.lineStyle(2, 0x94a3b8, 0.9);
+      cable.lineBetween(dropX, 0, dropX, Math.max(0, cage.y - 18));
+    };
+
+    const cleanupHoist = (): void => {
+      this.supplyCageActive = false;
+      if (cable.scene) cable.destroy();
+      if (cage.active) cage.destroy();
+    };
+
+    this.tweens.add({
+      targets: cage,
+      y: cageTargetY,
+      duration: 1150,
+      ease: 'Sine.easeOut',
+      onUpdate: () => {
+        redrawCable();
+        if (ally.active && !ally.isRescued()) {
+          ally.setPosition(dropX, cage.y + 15);
+          const b = ally.body as Phaser.Physics.Arcade.Body | null;
+          if (b) b.setVelocity(0, 0);
+        }
+      },
+      onComplete: () => {
+        if (ally.active && !ally.isRescued()) {
+          ally.setPosition(dropX, targetPlatformY);
+          const b = ally.body as Phaser.Physics.Arcade.Body | null;
+          if (b) {
+            b.setCollideWorldBounds(true);
+            b.setAllowGravity(true);
+          }
+        }
+
+        // Retract empty cage smoothly back up to the ceiling
+        this.time.delayedCall(650, () => {
+          if (!cage.active) {
+            cleanupHoist();
+            return;
+          }
+          this.tweens.add({
+            targets: cage,
+            y: -26,
+            duration: 900,
+            ease: 'Sine.easeIn',
+            onUpdate: redrawCable,
+            onComplete: cleanupHoist,
+          });
+        });
+      },
+    });
+  }
+
   private handleBossMortar(req: BossMortarRequest): void {
-    if (this.isGameOver || this.isMissionComplete) return;
+    if (this.isGameOver || this.isStageEnding) return;
     const mortar = this.bossMortars.get(req.x, req.y) as BossMortar | null;
     if (!mortar) return;
     soundManager.playBossMortar();
     mortar.launch(req.x, req.y, req.vx, req.vy, req.gravityY);
   }
 
+  private handleVulcanProjectile(req: VulcanProjectileRequest): void {
+    if (this.isGameOver || this.isStageEnding) return;
+    const mortar = this.bossMortars.get(req.x, req.y) as BossMortar | null;
+    if (!mortar) return;
+    soundManager.playBossMortar();
+    mortar.launch(req.x, req.y, req.vx, req.vy, req.gravityY, {
+      textureKey: req.textureKey,
+      rotateToVelocity: req.rotateToVelocity,
+      blastRadius: req.blastRadius,
+      onSmoke: req.withSmoke
+        ? (sx, sy) => this.smokeEmitter.emitParticleAt(sx, sy, 1)
+        : undefined,
+    });
+  }
+
   private detonateBossMortar(mortar: BossMortar): void {
+    const blastRadius = mortar.blastRadius;
     if (!mortar.markExploded()) return;
-    if (this.isGameOver || this.isMissionComplete) return;
+    if (this.isGameOver || this.isStageEnding) return;
     const mx = mortar.x;
     const my = mortar.y;
-    const blastRadius = 28;
 
     soundManager.playExplosion(false);
     this.spawnExplosionFx(mx, my, blastRadius);
@@ -643,7 +1018,7 @@ export class GameScene extends Phaser.Scene {
     const x = Phaser.Math.Clamp(
       lockScrollX + spawn.offsetX,
       16,
-      GAME_CONFIG.WORLD_WIDTH - 16
+      this.stageConfig.worldWidth - 16
     );
     let enemy: Enemy;
 
@@ -661,7 +1036,17 @@ export class GameScene extends Phaser.Scene {
             : undefined,
       });
     } else {
-      enemy = new ShieldTrooper(this, x, spawn.y, this.enemyCallbacks);
+      enemy = new ShieldTrooper(this, x, spawn.y, this.enemyCallbacks, {
+        variant: spawn.variant,
+        patrolMinX:
+          spawn.patrolMinOffset !== undefined
+            ? lockScrollX + spawn.patrolMinOffset
+            : undefined,
+        patrolMaxX:
+          spawn.patrolMaxOffset !== undefined
+            ? lockScrollX + spawn.patrolMaxOffset
+            : undefined,
+      });
     }
 
     this.enemies.add(enemy);
@@ -670,9 +1055,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private setupCollisions(): void {
-    // Player <-> ground, one-way platforms, crates
-    this.physics.add.collider(this.player, this.groundBody);
+    // Player <-> solid ground & solid bridges
+    this.physics.add.collider(this.player, this.groundGroup);
 
+    // Player <-> one-way catwalk platforms
     this.physics.add.collider(
       this.player,
       this.oneWayPlatforms,
@@ -700,12 +1086,27 @@ export class GameScene extends Phaser.Scene {
 
     this.physics.add.collider(this.player, this.crates);
 
-    // Grounded enemies (ShieldTrooper & MechWalker) <-> ground, platforms, crates
+    // Player <-> Lava Pit hazard zones
+    this.physics.add.overlap(this.player, this.lavaZones, () => {
+      this.handlePlayerLavaContact(this.time.now);
+    });
+
+    // Player <-> erupting Magma Fireballs
+    for (const hazard of this.magmaHazards) {
+      this.physics.add.overlap(this.player, hazard.orb, () => {
+        if (this.isGameOver || this.isStageEnding) return;
+        if (!hazard.orb.active || hazard.state !== 'erupting') return;
+        if (this.player.isInvulnerable(this.time.now)) return;
+        this.player.takeHit(this.time.now, hazard.orb.x);
+      });
+    }
+
+    // Grounded enemies (ShieldTrooper & MechWalker) <-> solid ground, platforms, crates
     const isGroundedEnemy = (obj: unknown): boolean =>
       obj instanceof ShieldTrooper || obj instanceof MechWalker;
 
     this.physics.add.collider(
-      this.groundBody,
+      this.groundGroup,
       this.enemies,
       undefined,
       (a, b) => isGroundedEnemy(a) || isGroundedEnemy(b)
@@ -723,13 +1124,13 @@ export class GameScene extends Phaser.Scene {
       (a, b) => a instanceof ShieldTrooper || b instanceof ShieldTrooper
     );
 
-    // Allies & Pickups <-> ground & one-way platforms
-    this.physics.add.collider(this.groundBody, this.allies);
+    // Allies & Pickups <-> solid ground & one-way platforms
+    this.physics.add.collider(this.groundGroup, this.allies);
     this.physics.add.collider(this.allies, this.oneWayPlatforms);
-    this.physics.add.collider(this.groundBody, this.pickups);
+    this.physics.add.collider(this.groundGroup, this.pickups);
     this.physics.add.collider(this.pickups, this.oneWayPlatforms);
 
-    // Player projectiles <-> enemies (including Boss) — order-independent
+    // Player projectiles <-> enemies (including Bosses)
     this.physics.add.overlap(this.projectiles, this.enemies, (a, b) => {
       const projObj =
         a instanceof Projectile ? a : b instanceof Projectile ? b : null;
@@ -799,14 +1200,14 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
-    // Player projectiles <-> main ground
-    this.physics.add.overlap(this.groundBody, this.projectiles, (a, b) => {
+    // Player projectiles <-> solid ground
+    this.physics.add.overlap(this.groundGroup, this.projectiles, (a, b) => {
       const projObj =
         a instanceof Projectile ? a : b instanceof Projectile ? b : null;
       if (!projObj || !projObj.active) return;
 
       const x = projObj.x;
-      const y = GAME_CONFIG.GROUND_Y;
+      const y = projObj.y;
       const explosiveRadius = projObj.explosiveRadius;
       const damage = projObj.damage;
 
@@ -835,7 +1236,7 @@ export class GameScene extends Phaser.Scene {
       allyObj.rescue(this.player.x);
     });
 
-    // Grenades <-> ground, platforms, crates, enemies
+    // Grenades <-> solid ground, platforms, crates, enemies
     const detonateFromPair = (a: unknown, b: unknown): void => {
       const grenadeObj =
         a instanceof Grenade ? a : b instanceof Grenade ? b : null;
@@ -843,7 +1244,7 @@ export class GameScene extends Phaser.Scene {
         this.detonateGrenade(grenadeObj);
       }
     };
-    this.physics.add.collider(this.groundBody, this.grenades, detonateFromPair);
+    this.physics.add.collider(this.groundGroup, this.grenades, detonateFromPair);
     this.physics.add.collider(
       this.grenades,
       this.oneWayPlatforms,
@@ -859,7 +1260,7 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
-    // Boss Mortars <-> ground, one-way platforms (when falling), player
+    // Boss Mortars / Fireballs / Missiles <-> solid ground, platforms (when falling), lava, player
     const detonateMortarFromPair = (a: unknown, b: unknown): void => {
       const mortarObj =
         a instanceof BossMortar ? a : b instanceof BossMortar ? b : null;
@@ -868,13 +1269,25 @@ export class GameScene extends Phaser.Scene {
       }
     };
     this.physics.add.collider(
-      this.groundBody,
+      this.groundGroup,
       this.bossMortars,
       detonateMortarFromPair
     );
     this.physics.add.collider(
       this.bossMortars,
       this.oneWayPlatforms,
+      detonateMortarFromPair,
+      (a, b) => {
+        const mortarObj =
+          a instanceof BossMortar ? a : b instanceof BossMortar ? b : null;
+        if (!mortarObj) return false;
+        const mBody = mortarObj.body as Phaser.Physics.Arcade.Body;
+        return mBody.velocity.y > 0;
+      }
+    );
+    this.physics.add.overlap(
+      this.lavaZones,
+      this.bossMortars,
       detonateMortarFromPair
     );
     this.physics.add.overlap(
@@ -883,9 +1296,9 @@ export class GameScene extends Phaser.Scene {
       detonateMortarFromPair
     );
 
-    // Enemy projectiles <-> player, ground, crates
+    // Enemy projectiles <-> player, solid ground, crates
     this.physics.add.overlap(this.player, this.enemyProjectiles, (a, b) => {
-      if (this.isGameOver || this.isMissionComplete) return;
+      if (this.isGameOver || this.isStageEnding) return;
       const projObj =
         a instanceof EnemyProjectile
           ? a
@@ -899,17 +1312,21 @@ export class GameScene extends Phaser.Scene {
       projObj.deactivate();
       this.player.takeHit(this.time.now, hitFromX);
     });
-    this.physics.add.overlap(this.groundBody, this.enemyProjectiles, (a, b) => {
-      const projObj =
-        a instanceof EnemyProjectile
-          ? a
-          : b instanceof EnemyProjectile
-            ? b
-            : null;
-      if (!projObj || !projObj.active) return;
-      this.sparkEmitter.emitParticleAt(projObj.x, GAME_CONFIG.GROUND_Y, 3);
-      projObj.deactivate();
-    });
+    this.physics.add.overlap(
+      this.groundGroup,
+      this.enemyProjectiles,
+      (a, b) => {
+        const projObj =
+          a instanceof EnemyProjectile
+            ? a
+            : b instanceof EnemyProjectile
+              ? b
+              : null;
+        if (!projObj || !projObj.active) return;
+        this.sparkEmitter.emitParticleAt(projObj.x, projObj.y, 3);
+        projObj.deactivate();
+      }
+    );
     this.physics.add.overlap(this.enemyProjectiles, this.crates, (a, b) => {
       const projObj =
         a instanceof EnemyProjectile
@@ -925,7 +1342,7 @@ export class GameScene extends Phaser.Scene {
 
     // Player <-> direct enemy contact
     this.physics.add.overlap(this.player, this.enemies, (a, b) => {
-      if (this.isGameOver || this.isMissionComplete) return;
+      if (this.isGameOver || this.isStageEnding) return;
       const enemyObj = a instanceof Enemy ? a : b instanceof Enemy ? b : null;
       if (!enemyObj || enemyObj.getIsDead()) return;
       if (this.player.isInvulnerable(this.time.now)) return;
@@ -967,7 +1384,7 @@ export class GameScene extends Phaser.Scene {
 
   private setupCamera(): void {
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, GAME_CONFIG.WORLD_WIDTH, GAME_CONFIG.WORLD_HEIGHT);
+    cam.setBounds(0, 0, this.stageConfig.worldWidth, GAME_CONFIG.WORLD_HEIGHT);
     cam.setRoundPixels(true);
     cam.scrollX = 0;
   }
@@ -980,25 +1397,104 @@ export class GameScene extends Phaser.Scene {
     const onSyncRequest = (): void => {
       this.emitHudState();
       if (this.boss && !this.boss.getIsDead()) {
-        this.emitBossHp(true, this.boss.hp, this.boss.maxHp, this.boss.isEnraged());
+        this.emitBossHp(
+          true,
+          this.boss.hp,
+          this.boss.maxHp,
+          this.boss.isEnraged()
+        );
       } else {
-        this.emitBossHp(false, 0, ENEMY_CONFIG.TERRA_DREADNOUGHT.HP, false);
+        this.emitBossHp(false, 0, this.stageConfig.boss.maxHp, false);
       }
     };
 
     const onRestartRequest = (): void => {
-      if (this.isGameOver || this.isMissionComplete) {
-        this.scene.restart();
+      if (this.scene.isPaused(SCENE_KEYS.GAME)) {
+        this.scene.resume(SCENE_KEYS.GAME);
       }
+      this.isPaused = false;
+      this.isContinueActive = false;
+      this.scene.restart({ stageId: 1 });
+    };
+
+    const onRestartStage = (): void => {
+      if (this.scene.isPaused(SCENE_KEYS.GAME)) {
+        this.scene.resume(SCENE_KEYS.GAME);
+      }
+      this.isPaused = false;
+      this.isContinueActive = false;
+      this.scene.restart({
+        stageId: this.stageConfig.id,
+        carryOverState: this.initialCarryOverState
+          ? { ...this.initialCarryOverState }
+          : undefined,
+      });
+    };
+
+    const onPauseOpened = (req?: { accepted: boolean }): void => {
+      if (
+        this.isGameOver ||
+        this.isStageEnding ||
+        this.isContinueActive ||
+        this.isTransitioning ||
+        this.isPaused
+      ) {
+        return;
+      }
+      if (req) {
+        req.accepted = true;
+      }
+      this.isPaused = true;
+      this.pausedAtMs = this.game.loop.time;
+      this.hitstopRemainingMs = 0;
+      this.tweens.timeScale = 1;
+      soundManager.pauseMusic();
+      this.scene.pause(SCENE_KEYS.GAME);
+    };
+
+    const onPauseResume = (): void => {
+      if (!this.isPaused) return;
+      this.isPaused = false;
+      const pausedDuration = Math.max(0, this.game.loop.time - this.pausedAtMs);
+      this.player.shiftTimersOnPause(pausedDuration);
+      this.player.resetInputState();
+      this.scene.resume(SCENE_KEYS.GAME);
+      this.physics.world.resume();
+      this.tweens.timeScale = 1;
+      soundManager.resumeMusic();
+    };
+
+    const onContinueAccepted = (): void => {
+      this.handleContinueAccepted();
+    };
+
+    const onContinueExpired = (): void => {
+      this.handleContinueExpired();
     };
 
     this.game.events.on(HUD_EVENTS.REQUEST_SYNC, onSyncRequest);
     this.game.events.on(HUD_EVENTS.RESTART_REQUESTED, onRestartRequest);
+    this.game.events.on(HUD_EVENTS.RESTART_STAGE, onRestartStage);
+    this.game.events.on(HUD_EVENTS.PAUSE_OPENED, onPauseOpened);
+    this.game.events.on(HUD_EVENTS.PAUSE_RESUME, onPauseResume);
+    this.game.events.on(HUD_EVENTS.CONTINUE_ACCEPTED, onContinueAccepted);
+    this.game.events.on(HUD_EVENTS.CONTINUE_EXPIRED, onContinueExpired);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(HUD_EVENTS.REQUEST_SYNC, onSyncRequest);
       this.game.events.off(HUD_EVENTS.RESTART_REQUESTED, onRestartRequest);
+      this.game.events.off(HUD_EVENTS.RESTART_STAGE, onRestartStage);
+      this.game.events.off(HUD_EVENTS.PAUSE_OPENED, onPauseOpened);
+      this.game.events.off(HUD_EVENTS.PAUSE_RESUME, onPauseResume);
+      this.game.events.off(HUD_EVENTS.CONTINUE_ACCEPTED, onContinueAccepted);
+      this.game.events.off(HUD_EVENTS.CONTINUE_EXPIRED, onContinueExpired);
+      this.countdownEvent?.remove(false);
       this.bossSupplyEvent?.remove(false);
+      this.bossSpawnTimer?.remove(false);
+      this.stageTransitionTimer?.remove(false);
+      this.tweens.timeScale = 1;
+      this.hitstopRemainingMs = 0;
+      this.boss?.clearTelegraphFx();
       this.waveManager.destroy();
     });
 
@@ -1006,7 +1502,7 @@ export class GameScene extends Phaser.Scene {
       delay: 1000,
       loop: true,
       callback: () => {
-        if (!this.isGameOver && !this.isMissionComplete && this.timeLeft > 0) {
+        if (!this.isGameOver && !this.isStageEnding && this.timeLeft > 0) {
           this.timeLeft -= 1;
           this.emitHudState();
         }
@@ -1014,12 +1510,210 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.game.events.emit(HUD_EVENTS.GAME_RESET);
-    this.emitBossHp(false, 0, ENEMY_CONFIG.TERRA_DREADNOUGHT.HP, false);
+    this.emitBossHp(false, 0, this.stageConfig.boss.maxHp, false);
     this.emitHudState();
   }
 
+  private animateLavaSurface(delta: number): void {
+    if (this.lavaTiles.length === 0) return;
+    const shift = (delta / 1000) * 18;
+    for (const tile of this.lavaTiles) {
+      tile.tilePositionX += shift;
+    }
+  }
+
+  private updateMagmaHazards(
+    time: number,
+    delta: number,
+    scrollX: number
+  ): void {
+    if (this.magmaHazards.length === 0) return;
+    const lavaY = this.stageConfig.palette.lavaSurfaceY;
+    this.hazardGraphics.clear();
+
+    for (const h of this.magmaHazards) {
+      const inRange =
+        h.def.x >= scrollX - 48 &&
+        h.def.x <= scrollX + GAME_CONFIG.WIDTH + 48;
+
+      if (!inRange && h.state !== 'erupting') {
+        continue;
+      }
+
+      if (h.state === 'idle') {
+        h.timerMs -= delta;
+        if (h.timerMs <= 0) {
+          h.state = 'warning';
+          h.timerMs = h.def.warnMs;
+        }
+        continue;
+      }
+
+      if (h.state === 'warning') {
+        h.timerMs -= delta;
+        const pulse = Math.floor(time / 70) % 2 === 0;
+        // Bubbling molten surface warning before eruption
+        this.hazardGraphics.fillStyle(0xf97316, pulse ? 0.95 : 0.55);
+        this.hazardGraphics.fillCircle(h.def.x, lavaY + 1, pulse ? 10 : 7);
+        this.hazardGraphics.fillStyle(0xfef08a, 1);
+        this.hazardGraphics.fillCircle(h.def.x, lavaY, pulse ? 6 : 3);
+        this.hazardGraphics.lineStyle(1, 0xfef08a, pulse ? 0.9 : 0.35);
+        this.hazardGraphics.lineBetween(h.def.x, lavaY - 2, h.def.x, lavaY - 22);
+
+        if (time >= h.nextSparkAt) {
+          h.nextSparkAt = time + 160;
+          this.sparkEmitter.emitParticleAt(h.def.x, lavaY - 2, 2);
+        }
+
+        if (h.timerMs <= 0) {
+          h.state = 'erupting';
+          const vy = -Math.sqrt(2 * MAGMA_GRAVITY * h.def.peakHeight);
+          h.orb.enableBody(true, h.def.x, lavaY + 4, true, true);
+          h.orb.setFlipY(false);
+          const body = h.orb.body as Phaser.Physics.Arcade.Body;
+          body.setAllowGravity(true);
+          body.setGravityY(MAGMA_GRAVITY - GAME_CONFIG.GRAVITY);
+          body.setSize(10, 12, true);
+          body.setVelocity(0, vy);
+          this.sparkEmitter.emitParticleAt(h.def.x, lavaY, 7);
+          soundManager.playLavaSplash();
+        }
+        continue;
+      }
+
+      // Erupting state
+      if (!h.orb.active) {
+        h.state = 'idle';
+        h.timerMs = h.def.intervalMs;
+        continue;
+      }
+
+      const body = h.orb.body as Phaser.Physics.Arcade.Body;
+      h.orb.setFlipY(body.velocity.y > 0);
+
+      // Fiery trail column beneath rising magma ball
+      if (body.velocity.y < 0) {
+        this.hazardGraphics.fillStyle(0xf97316, 0.35);
+        this.hazardGraphics.fillRect(
+          h.def.x - 3,
+          h.orb.y + 4,
+          6,
+          Math.max(0, lavaY - h.orb.y)
+        );
+      }
+
+      if (time >= h.nextSparkAt) {
+        h.nextSparkAt = time + 85;
+        this.sparkEmitter.emitParticleAt(h.orb.x, h.orb.y + 4, 1);
+      }
+
+      if (body.velocity.y > 0 && h.orb.y >= lavaY + 8) {
+        h.orb.disableBody(true, true);
+        this.sparkEmitter.emitParticleAt(h.def.x, lavaY, 5);
+        h.state = 'idle';
+        h.timerMs = h.def.intervalMs;
+      }
+    }
+  }
+
+  private updateLastSafePosition(): void {
+    const pBody = this.player.body as Phaser.Physics.Arcade.Body;
+    const grounded = pBody.blocked.down || pBody.touching.down;
+    if (!grounded) return;
+
+    const px = this.player.x;
+    const py = this.player.y;
+    const margin = 10;
+
+    // Check solid ground segments
+    if (Math.abs(py - GAME_CONFIG.GROUND_Y) <= 4) {
+      for (const seg of this.stageConfig.groundSegments) {
+        if (px >= seg.x + margin && px <= seg.x + seg.width - margin) {
+          this.lastSafePos = { x: px, y: GAME_CONFIG.GROUND_Y };
+          return;
+        }
+      }
+    }
+
+    // Check platforms (both solid bridges & one-way catwalks)
+    for (const plat of this.stageConfig.platforms) {
+      if (
+        Math.abs(py - plat.y) <= 4 &&
+        px >= plat.x + margin &&
+        px <= plat.x + plat.width - margin
+      ) {
+        this.lastSafePos = { x: px, y: plat.y };
+        return;
+      }
+    }
+  }
+
+  private resolveSafeRespawn(): { x: number; y: number } {
+    const minX = this.cameraLockX + 18;
+    const maxX = this.cameraLockX + GAME_CONFIG.WIDTH - 18;
+
+    if (this.lastSafePos.x >= minX && this.lastSafePos.x <= maxX) {
+      return this.lastSafePos;
+    }
+
+    const zoneSafe = this.waveManager.getActiveSafeRespawn();
+    if (zoneSafe) {
+      return { x: zoneSafe.x, y: zoneSafe.y };
+    }
+
+    // Fallback: pick a safe platform or ground segment visible inside current viewport
+    for (const plat of this.stageConfig.platforms) {
+      const center = plat.x + plat.width / 2;
+      if (center >= minX && center <= maxX) {
+        return { x: center, y: plat.y };
+      }
+    }
+    for (const seg of this.stageConfig.groundSegments) {
+      const clamped = Phaser.Math.Clamp(
+        this.cameraLockX + 48,
+        seg.x + 16,
+        seg.x + seg.width - 16
+      );
+      if (clamped >= seg.x + 16 && clamped <= seg.x + seg.width - 16) {
+        return { x: clamped, y: GAME_CONFIG.GROUND_Y };
+      }
+    }
+
+    return { x: this.stageConfig.spawnX, y: this.stageConfig.spawnY };
+  }
+
+  private checkLavaFallFailsafe(time: number): void {
+    if (this.stageConfig.lavaPits.length === 0) return;
+    const lavaY = this.stageConfig.palette.lavaSurfaceY;
+    if (this.player.y >= lavaY + 10) {
+      for (const pit of this.stageConfig.lavaPits) {
+        if (this.player.x >= pit.x && this.player.x <= pit.x + pit.width) {
+          this.handlePlayerLavaContact(time);
+          return;
+        }
+      }
+    }
+  }
+
+  private handlePlayerLavaContact(time: number): void {
+    if (this.isGameOver || this.isStageEnding) return;
+
+    const splashX = this.player.x;
+    const splashY = this.stageConfig.palette.lavaSurfaceY;
+    const safe = this.resolveSafeRespawn();
+
+    soundManager.playLavaSplash();
+    this.sparkEmitter.emitParticleAt(splashX, splashY, 14);
+    this.smokeEmitter.emitParticleAt(splashX, splashY - 4, 6);
+
+    const outcome = this.player.takeLavaHit(time, safe.x, safe.y);
+    if (outcome === 'damaged') {
+      this.spawnFloatingText(safe.x, safe.y - 26, 'LAVA BURN!', '#f97316');
+    }
+  }
+
   private updateCamera(): void {
-    const maxScrollX = GAME_CONFIG.WORLD_WIDTH - GAME_CONFIG.WIDTH;
+    const maxScrollX = this.stageConfig.worldWidth - GAME_CONFIG.WIDTH;
     const lockedScrollX = this.waveManager.getLockScrollX();
 
     if (lockedScrollX !== null) {
@@ -1150,7 +1844,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleEnemyFire(req: EnemyFireRequest): void {
-    if (this.isGameOver || this.isMissionComplete) return;
+    if (this.isGameOver || this.isStageEnding) return;
     const proj = this.enemyProjectiles.get(
       req.x,
       req.y
@@ -1178,12 +1872,13 @@ export class GameScene extends Phaser.Scene {
     const ex = enemy.x;
     const ey = enemy.y - enemy.displayHeight * 0.45;
 
-    if (enemy instanceof TerraDreadnought) {
-      this.handleBossDefeated(ex, ey, enemy.scoreValue);
+    if (enemy instanceof TerraDreadnought || enemy instanceof VulcanBoss) {
+      this.handleBossDefeated(enemy, ex, ey, enemy.scoreValue);
       return;
     }
 
     if (enemy instanceof MechWalker) {
+      this.triggerHitstop(GAME_CONFIG.MECH_HITSTOP_MS);
       this.spawnChainedExplosions(ex, ey);
     } else {
       soundManager.playExplosion(false);
@@ -1199,26 +1894,48 @@ export class GameScene extends Phaser.Scene {
     this.emitHudState();
   }
 
-  private handleBossDefeated(bx: number, by: number, scoreValue: number): void {
-    this.isMissionComplete = true;
+  private handleBossDefeated(
+    defeatedBoss: ActiveBoss,
+    bx: number,
+    by: number,
+    scoreValue: number
+  ): void {
+    this.isStageEnding = true;
+    this.triggerHitstop(GAME_CONFIG.BOSS_HITSTOP_MS);
     this.boss = null;
     this.countdownEvent?.remove(false);
     this.bossSupplyEvent?.remove(false);
+    this.bossSpawnTimer?.remove(false);
     this.player.setVictoryMode();
 
-    // Clear all remaining enemy hazards & stray enemies so player cannot die post-victory
+    // Clear all active projectiles, mortars, magma hazards, and stray enemies
     this.clearActiveEnemyHazards();
     for (const enemy of [...(this.enemies.getChildren() as Enemy[])]) {
-      if (enemy.active && !enemy.getIsDead()) {
+      if (enemy !== defeatedBoss && enemy.active && !enemy.getIsDead()) {
         enemy.destroy();
       }
     }
 
-    this.emitBossHp(false, 0, ENEMY_CONFIG.TERRA_DREADNOUGHT.HP, false);
+    this.emitBossHp(false, 0, this.stageConfig.boss.maxHp, false);
 
     this.score += scoreValue;
     this.spawnFloatingText(bx - 12, by - 24, `+${scoreValue}`, '#fbbf24');
     this.emitHudState();
+
+    // Vulcan-02 sinks dramatically back down into the molten lake while exploding!
+    if (defeatedBoss instanceof VulcanBoss && defeatedBoss.active) {
+      this.tweens.add({
+        targets: defeatedBoss,
+        y: defeatedBoss.y + 140,
+        duration: 1580,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          if (defeatedBoss.active) {
+            defeatedBoss.destroy();
+          }
+        },
+      });
+    }
 
     // Epic 10-blast chained boss destruction finale
     const blasts = [
@@ -1242,26 +1959,79 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // Show MISSION COMPLETE! overlay with full score breakdown
-    this.time.delayedCall(1650, () => {
-      const combatScore = this.score;
-      const timeBonus = this.timeLeft * 50;
-      const lifeBonus = this.player.getLives() * 1000;
-      const totalScore = combatScore + timeBonus + lifeBonus;
+    // Either advance to the next stage (Stage 1 -> Stage 2) or fade to VictoryScene
+    const nextStageId = this.stageConfig.nextStageId;
+    if (nextStageId !== null) {
+      const nextStage = getStageConfig(nextStageId);
+      this.time.delayedCall(1600, () => {
+        soundManager.stopMusic();
+        soundManager.playStageClear();
+        const clearSummary: StageClearSnapshot = {
+          stageName: this.stageConfig.name,
+          bossName: this.stageConfig.boss.warningName,
+          nextStageName: `${nextStage.name} — ${nextStage.subtitle}`,
+          score: this.score,
+        };
+        this.game.events.emit(HUD_EVENTS.STAGE_CLEAR, clearSummary);
 
-      this.score = totalScore;
-      this.emitHudState();
-      soundManager.playMissionComplete();
+        // 2.2s STAGE CLEAR screen + smooth fade-out before transitioning with carry-over state
+        this.stageTransitionTimer = this.time.delayedCall(2200, () => {
+          this.isTransitioning = true;
+          const carryOverState = this.captureCarryOverState();
+          const hudScene = this.scene.get(SCENE_KEYS.HUD);
+          hudScene?.cameras?.main?.fadeOut(450, 0, 0, 0);
+          this.cameras.main.fadeOut(450, 0, 0, 0);
+          this.cameras.main.once(
+            Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+            () => {
+              this.scene.restart({ stageId: nextStageId, carryOverState });
+            }
+          );
+        });
+      });
+      return;
+    }
 
-      const summary: MissionCompleteSnapshot = {
-        combatScore,
-        timeBonus,
-        lifeBonus,
-        totalScore,
-        stage: GAME_CONFIG.STAGE_LABEL,
+    // Final stage completed -> smooth fade-out into VictoryScene
+    this.stageTransitionTimer = this.time.delayedCall(1700, () => {
+      this.isTransitioning = true;
+      soundManager.stopMusic();
+      const victoryData: VictorySceneData = {
+        stageScore: this.score,
+        rescuedAllies: this.rescuedAllies,
+        livesRemaining: this.player.getLives(),
       };
-      this.game.events.emit(HUD_EVENTS.MISSION_COMPLETE, summary);
+
+      const hudScene = this.scene.get(SCENE_KEYS.HUD);
+      hudScene?.cameras?.main?.fadeOut(650, 0, 0, 0);
+      this.cameras.main.fadeOut(650, 0, 0, 0);
+      this.cameras.main.once(
+        Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+        () => {
+          this.scene.stop(SCENE_KEYS.HUD);
+          this.scene.start(SCENE_KEYS.VICTORY, victoryData);
+        }
+      );
     });
+  }
+
+  private captureCarryOverState(): CarryOverState {
+    return {
+      score: this.score,
+      lives: this.player.getLives(),
+      credits: this.credits,
+      rescuedAllies: this.rescuedAllies,
+      weaponId: this.player.getWeaponId(),
+      ammo: this.player.getAmmo(),
+      bombs: this.player.getBombs(),
+    };
+  }
+
+  private triggerHitstop(durationMs: number): void {
+    if (this.isPaused || this.isContinueActive) return;
+    this.hitstopRemainingMs = Math.max(this.hitstopRemainingMs, durationMs);
+    this.physics.world.pause();
+    this.tweens.timeScale = 0.05;
   }
 
   private spawnChainedExplosions(cx: number, cy: number): void {
@@ -1295,6 +2065,7 @@ export class GameScene extends Phaser.Scene {
     this.pickups.add(pickup);
 
     soundManager.playAllyRescue();
+    this.rescuedAllies += 1;
     this.score += ally.scoreValue;
     this.spawnFloatingText(ax, ay - 10, `+${ally.scoreValue}`, '#4ade80');
     this.emitHudState();
@@ -1311,10 +2082,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleGameOver(): void {
-    this.isGameOver = true;
-    this.countdownEvent?.remove(false);
-    this.bossSupplyEvent?.remove(false);
-    this.boss?.clearTelegraphFx();
     this.clearActiveEnemyHazards();
     soundManager.playExplosion(true);
     this.spawnExplosionFx(this.player.x, this.player.y - 14, 38);
@@ -1322,8 +2089,110 @@ export class GameScene extends Phaser.Scene {
       CAMERA_CONFIG.HURT_SHAKE_DURATION_MS,
       CAMERA_CONFIG.HURT_SHAKE_INTENSITY
     );
-    this.emitBossHp(false, 0, ENEMY_CONFIG.TERRA_DREADNOUGHT.HP, false);
+
+    if (this.credits > 0) {
+      this.isContinueActive = true;
+      this.pausedAtMs = this.game.loop.time;
+      this.hitstopRemainingMs = 0;
+      this.tweens.timeScale = 1;
+      soundManager.pauseMusic();
+      this.scene.pause(SCENE_KEYS.GAME);
+
+      const payload: ContinuePromptPayload = {
+        credits: this.credits,
+        score: this.score,
+      };
+      this.game.events.emit(HUD_EVENTS.CONTINUE_PROMPT, payload);
+      return;
+    }
+
+    this.finalizeGameOver();
+  }
+
+  private handleContinueAccepted(): void {
+    if (!this.isContinueActive) return;
+
+    // Preserve any strong pre-continue score on the High Score board before arcade score reset
+    highScoreManager.submitScore(this.score);
+
+    this.credits = Math.max(0, this.credits - 1);
+    this.score = 0;
+    this.isContinueActive = false;
+
+    const revivePos = this.resolveContinueRevivePosition();
+    this.clearActiveEnemyHazards();
+    this.player.reviveInPlace(this.game.loop.time, revivePos.x, revivePos.y);
+
+    if (this.scene.isPaused(SCENE_KEYS.GAME)) {
+      this.scene.resume(SCENE_KEYS.GAME);
+    }
+    this.physics.world.resume();
+    this.tweens.timeScale = 1;
+    soundManager.resumeMusic();
+
+    this.spawnFloatingText(
+      revivePos.x,
+      revivePos.y - 28,
+      'CONTINUE! 3 LIVES',
+      '#facc15'
+    );
     this.emitHudState();
+  }
+
+  private handleContinueExpired(): void {
+    if (!this.isContinueActive) return;
+    this.isContinueActive = false;
+    if (this.scene.isPaused(SCENE_KEYS.GAME)) {
+      this.scene.resume(SCENE_KEYS.GAME);
+    }
+    this.finalizeGameOver();
+  }
+
+  private resolveContinueRevivePosition(): { x: number; y: number } {
+    const px = this.player.x;
+    const py = this.player.y;
+
+    // If over a lava pit (Stage 2), safely return to the nearest solid platform
+    for (const pit of this.stageConfig.lavaPits) {
+      if (px >= pit.x - 6 && px <= pit.x + pit.width + 6) {
+        return this.resolveSafeRespawn();
+      }
+    }
+
+    return {
+      x: Phaser.Math.Clamp(
+        px,
+        this.cameraLockX + 18,
+        this.cameraLockX + GAME_CONFIG.WIDTH - 18
+      ),
+      y: Math.min(py, GAME_CONFIG.GROUND_Y),
+    };
+  }
+
+  private finalizeGameOver(): void {
+    this.isGameOver = true;
+    this.countdownEvent?.remove(false);
+    this.bossSupplyEvent?.remove(false);
+    this.bossSpawnTimer?.remove(false);
+    this.stageTransitionTimer?.remove(false);
+    this.boss?.clearTelegraphFx();
+    this.clearActiveEnemyHazards();
+
+    soundManager.stopMusic();
+    soundManager.playGameOver();
+
+    const isNewHighScore = highScoreManager.submitScore(this.score);
+    const highScore = highScoreManager.getHighScore();
+
+    this.emitBossHp(false, 0, this.stageConfig.boss.maxHp, false);
+    this.emitHudState();
+
+    const payload: GameOverPayload = {
+      finalScore: this.score,
+      highScore,
+      isNewHighScore,
+    };
+    this.game.events.emit(HUD_EVENTS.GAME_OVER, payload);
   }
 
   private clearActiveEnemyHazards(): void {
@@ -1332,6 +2201,16 @@ export class GameScene extends Phaser.Scene {
     }
     for (const m of this.bossMortars.getChildren() as BossMortar[]) {
       m.markExploded();
+    }
+    for (const h of this.magmaHazards) {
+      h.state = 'idle';
+      h.timerMs = h.def.intervalMs;
+      if (h.orb.active) {
+        h.orb.disableBody(true, true);
+      }
+    }
+    if (this.hazardGraphics.scene) {
+      this.hazardGraphics.clear();
     }
   }
 
@@ -1454,7 +2333,9 @@ export class GameScene extends Phaser.Scene {
     for (const enemy of [...enemyChildren]) {
       if (!enemy.active || enemy.getIsDead()) continue;
       const enemyCenterY = enemy.y - enemy.displayHeight * 0.45;
-      const extraRadius = enemy instanceof TerraDreadnought ? 54 : 20;
+      const isBoss =
+        enemy instanceof TerraDreadnought || enemy instanceof VulcanBoss;
+      const extraRadius = isBoss ? 58 : 20;
       const dist = Phaser.Math.Distance.Between(x, y, enemy.x, enemyCenterY);
       if (dist <= radius + extraRadius) {
         enemy.takeDamage(damage, {
@@ -1515,7 +2396,7 @@ export class GameScene extends Phaser.Scene {
   ): void {
     const payload: BossHpSnapshot = {
       visible,
-      name: ENEMY_CONFIG.TERRA_DREADNOUGHT.NAME,
+      name: this.stageConfig.boss.barName,
       hp,
       maxHp,
       enraged,
@@ -1527,12 +2408,13 @@ export class GameScene extends Phaser.Scene {
     const snapshot: HudSnapshot = {
       score: this.score,
       lives: this.player.getLives(),
+      credits: this.credits,
       weaponLabel: this.player.getWeaponLabel(),
       weaponBadge: this.player.getWeaponBadge(),
       ammo: this.player.getAmmo(),
       bombs: this.player.getBombs(),
       timeLeft: this.timeLeft,
-      stage: GAME_CONFIG.STAGE_LABEL,
+      stage: this.stageConfig.name,
       isGameOver: this.isGameOver,
       muted: soundManager.isMuted(),
     };

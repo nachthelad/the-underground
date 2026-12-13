@@ -1,33 +1,192 @@
 import type { WeaponId } from '../config/weapons';
 
+export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'boss' | 'victory';
+
+interface MusicPattern {
+  readonly bpm: number;
+  readonly leadWave: OscillatorType;
+  readonly bassWave: OscillatorType;
+  readonly leadVol: number;
+  readonly bassVol: number;
+  readonly drumVol: number;
+  /** MIDI note numbers per 16th-note step; 0 = rest */
+  readonly lead: ReadonlyArray<number>;
+  /** MIDI note numbers per 16th-note step; 0 = rest */
+  readonly bass: ReadonlyArray<number>;
+  /** Optional percussion hits: 0 = none, 1 = kick, 2 = snare, 3 = hi-hat */
+  readonly drums: ReadonlyArray<0 | 1 | 2 | 3>;
+}
+
+const MUSIC_VOLUME = 0.2;
+const LOOKAHEAD_MS = 40;
+const SCHEDULE_AHEAD_SEC = 0.14;
+
+const MUSIC_PATTERNS: Record<MusicTrackId, MusicPattern> = {
+  // Atmospheric dark subterranean synth arpeggio (D minor, 104 BPM)
+  title: {
+    bpm: 104,
+    leadWave: 'square',
+    bassWave: 'triangle',
+    leadVol: 0.22,
+    bassVol: 0.38,
+    drumVol: 0.12,
+    lead: [
+      62, 0, 65, 0, 69, 0, 74, 0, 72, 0, 69, 0, 65, 0, 0, 0,
+      60, 0, 64, 0, 67, 0, 72, 0, 70, 0, 69, 0, 65, 0, 64, 0,
+    ],
+    bass: [
+      38, 0, 0, 0, 38, 0, 45, 0, 38, 0, 0, 0, 41, 0, 45, 0,
+      36, 0, 0, 0, 36, 0, 43, 0, 34, 0, 0, 0, 33, 0, 40, 0,
+    ],
+    drums: [
+      1, 0, 3, 0, 0, 0, 3, 0, 1, 0, 3, 0, 2, 0, 3, 0,
+      1, 0, 3, 0, 0, 0, 3, 0, 1, 0, 3, 0, 2, 0, 3, 3,
+    ],
+  },
+
+  // Driving industrial arcade march (E minor, 138 BPM)
+  stage1: {
+    bpm: 138,
+    leadWave: 'square',
+    bassWave: 'triangle',
+    leadVol: 0.24,
+    bassVol: 0.42,
+    drumVol: 0.2,
+    lead: [
+      64, 0, 67, 0, 71, 0, 67, 64, 62, 0, 64, 0, 67, 0, 0, 0,
+      71, 0, 72, 0, 71, 0, 67, 64, 66, 0, 64, 0, 62, 0, 59, 0,
+    ],
+    bass: [
+      40, 52, 40, 52, 40, 52, 43, 40, 38, 50, 38, 50, 43, 0, 45, 0,
+      40, 52, 40, 52, 47, 0, 43, 0, 38, 50, 36, 48, 35, 0, 38, 0,
+    ],
+    drums: [
+      1, 3, 3, 3, 2, 3, 1, 3, 1, 3, 3, 3, 2, 3, 3, 1,
+      1, 3, 3, 3, 2, 3, 1, 3, 1, 3, 2, 3, 2, 1, 2, 3,
+    ],
+  },
+
+  // Faster tense volcanic run & gun rhythm (F# minor / Phrygian, 154 BPM)
+  stage2: {
+    bpm: 154,
+    leadWave: 'sawtooth',
+    bassWave: 'triangle',
+    leadVol: 0.19,
+    bassVol: 0.44,
+    drumVol: 0.22,
+    lead: [
+      66, 0, 67, 66, 69, 0, 66, 0, 73, 0, 71, 69, 67, 0, 66, 0,
+      66, 0, 69, 0, 73, 0, 74, 73, 71, 0, 69, 67, 66, 0, 61, 0,
+    ],
+    bass: [
+      42, 42, 54, 42, 43, 42, 45, 42, 42, 42, 54, 42, 49, 0, 47, 45,
+      42, 42, 54, 42, 45, 42, 47, 42, 43, 43, 45, 43, 42, 0, 37, 42,
+    ],
+    drums: [
+      1, 3, 1, 3, 2, 3, 1, 3, 1, 3, 3, 1, 2, 3, 1, 3,
+      1, 3, 1, 3, 2, 3, 1, 3, 1, 1, 2, 3, 2, 2, 1, 3,
+    ],
+  },
+
+  // High-intensity boss battle ostinato (C minor chromatic, 168 BPM)
+  boss: {
+    bpm: 168,
+    leadWave: 'square',
+    bassWave: 'sawtooth',
+    leadVol: 0.24,
+    bassVol: 0.22,
+    drumVol: 0.24,
+    lead: [
+      72, 0, 75, 0, 74, 72, 71, 0, 72, 0, 78, 0, 79, 0, 75, 0,
+      74, 0, 75, 74, 72, 0, 70, 0, 68, 0, 70, 0, 71, 0, 74, 0,
+    ],
+    bass: [
+      36, 36, 48, 36, 36, 36, 47, 36, 36, 36, 48, 36, 43, 42, 39, 36,
+      38, 38, 50, 38, 36, 36, 46, 36, 32, 32, 44, 32, 35, 35, 47, 35,
+    ],
+    drums: [
+      1, 3, 1, 3, 2, 1, 1, 3, 1, 3, 1, 1, 2, 3, 1, 2,
+      1, 3, 1, 3, 2, 1, 1, 3, 1, 1, 2, 1, 2, 2, 2, 1,
+    ],
+  },
+
+  // Heroic arcade victory fanfare (C major, 132 BPM)
+  victory: {
+    bpm: 132,
+    leadWave: 'square',
+    bassWave: 'triangle',
+    leadVol: 0.24,
+    bassVol: 0.38,
+    drumVol: 0.16,
+    lead: [
+      72, 0, 76, 0, 79, 0, 84, 0, 84, 0, 81, 0, 79, 0, 0, 0,
+      77, 0, 76, 0, 74, 0, 79, 0, 76, 0, 79, 0, 84, 0, 0, 0,
+    ],
+    bass: [
+      48, 0, 55, 0, 48, 0, 55, 0, 45, 0, 52, 0, 48, 0, 55, 0,
+      41, 0, 48, 0, 43, 0, 50, 0, 48, 0, 52, 0, 48, 0, 55, 0,
+    ],
+    drums: [
+      1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 2, 0, 1, 3,
+      1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 2, 0, 1, 3, 2, 3,
+    ],
+  },
+};
+
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
 /**
- * Lightweight 16-bit procedural retro synthesizer using pure Web Audio API.
+ * Lightweight 16-bit procedural retro synthesizer + BGM sequencer using pure Web Audio API.
  * Includes per-sound cooldown throttling and a dynamics compressor so
  * simultaneous explosions/ricochets never clip or distort.
  */
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private masterOut: AudioNode | null = null;
+  private musicGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
   private unlockBound = false;
   private readonly lastPlayedAt = new Map<string, number>();
 
+  // Procedural chiptune BGM sequencer state
+  private currentTrack: MusicTrackId | null = null;
+  private desiredTrack: MusicTrackId | null = null;
+  private musicPaused = false;
+  private musicTimerId: number | null = null;
+  private musicStepIndex = 0;
+  private musicNextNoteTime = 0;
+
   public bindAutoUnlock(): void {
     if (this.unlockBound || typeof window === 'undefined') return;
     this.unlockBound = true;
 
-    const unlock = (): void => {
-      this.ensureContext();
-      if (this.ctx && this.ctx.state === 'suspended') {
-        void this.ctx.resume().catch(() => {
-          // Ignore autoplay resume rejections until next gesture
-        });
-      }
+    const handleGesture = (): void => {
+      this.unlock();
     };
 
-    window.addEventListener('pointerdown', unlock, { passive: true });
-    window.addEventListener('keydown', unlock, { passive: true });
+    window.addEventListener('pointerdown', handleGesture, { passive: true });
+    window.addEventListener('keydown', handleGesture, { passive: true });
+  }
+
+  public unlock(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(() => {
+          this.tryStartPendingMusic();
+        })
+        .catch(() => {
+          // Ignore autoplay resume rejections until next gesture
+        });
+    } else {
+      this.tryStartPendingMusic();
+    }
   }
 
   public isMuted(): boolean {
@@ -36,12 +195,316 @@ export class SoundManager {
 
   public setMuted(flag: boolean): void {
     this.muted = flag;
+    this.syncMusicGain();
   }
 
   public toggleMute(): boolean {
     this.muted = !this.muted;
+    this.syncMusicGain();
     return this.muted;
   }
+
+  // ---------------------------------------------------------------------------
+  // Procedural BGM Sequencer API
+  // ---------------------------------------------------------------------------
+
+  public playMusic(track: MusicTrackId): void {
+    this.desiredTrack = track;
+    this.musicPaused = false;
+
+    // Already playing this exact track
+    if (this.currentTrack === track && this.musicTimerId !== null) {
+      this.syncMusicGain();
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    if (ctx.state === 'suspended') {
+      void ctx
+        .resume()
+        .then(() => {
+          this.tryStartPendingMusic();
+        })
+        .catch(() => {
+          // Will auto-start on first user gesture via unlock()
+        });
+      return;
+    }
+
+    this.startSequencer(track, ctx);
+  }
+
+  public stopMusic(): void {
+    this.desiredTrack = null;
+    this.currentTrack = null;
+    this.musicPaused = false;
+    this.musicStepIndex = 0;
+    this.clearMusicInterval();
+    this.syncMusicGain();
+  }
+
+  public pauseMusic(): void {
+    if (!this.currentTrack || this.musicPaused) return;
+    this.musicPaused = true;
+    this.clearMusicInterval();
+    this.syncMusicGain();
+  }
+
+  public resumeMusic(): void {
+    if (!this.musicPaused) return;
+    this.musicPaused = false;
+    this.syncMusicGain();
+
+    const track = this.currentTrack ?? this.desiredTrack;
+    if (!track) return;
+
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+
+    this.musicNextNoteTime = ctx.currentTime + 0.05;
+    this.startMusicInterval();
+  }
+
+  public getCurrentTrack(): MusicTrackId | null {
+    return this.currentTrack;
+  }
+
+  private tryStartPendingMusic(): void {
+    if (!this.desiredTrack || this.musicPaused) return;
+    if (this.currentTrack === this.desiredTrack && this.musicTimerId !== null) {
+      this.syncMusicGain();
+      return;
+    }
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    this.startSequencer(this.desiredTrack, this.ctx);
+  }
+
+  private startSequencer(track: MusicTrackId, ctx: AudioContext): void {
+    this.clearMusicInterval();
+    this.currentTrack = track;
+    this.musicPaused = false;
+    this.musicStepIndex = 0;
+    this.musicNextNoteTime = ctx.currentTime + 0.05;
+    this.syncMusicGain();
+    this.startMusicInterval();
+  }
+
+  private startMusicInterval(): void {
+    if (typeof window === 'undefined') return;
+    this.clearMusicInterval();
+    this.musicTimerId = window.setInterval(() => {
+      this.tickMusicScheduler();
+    }, LOOKAHEAD_MS);
+  }
+
+  private clearMusicInterval(): void {
+    if (this.musicTimerId !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.musicTimerId);
+      this.musicTimerId = null;
+    }
+  }
+
+  private syncMusicGain(): void {
+    if (!this.ctx || !this.musicGain) return;
+    const target =
+      this.muted || this.musicPaused || !this.currentTrack ? 0 : MUSIC_VOLUME;
+    try {
+      this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+    } catch {
+      this.musicGain.gain.value = target;
+    }
+  }
+
+  private tickMusicScheduler(): void {
+    if (
+      !this.ctx ||
+      !this.musicGain ||
+      !this.currentTrack ||
+      this.musicPaused ||
+      this.ctx.state !== 'running'
+    ) {
+      return;
+    }
+
+    const pattern = MUSIC_PATTERNS[this.currentTrack];
+    const stepDur = 60 / pattern.bpm / 4; // 16th-note duration in seconds
+    const now = this.ctx.currentTime;
+
+    // Recover cleanly if tab was backgrounded and audio clock jumped forward
+    if (this.musicNextNoteTime < now - 0.25) {
+      this.musicNextNoteTime = now + 0.04;
+    }
+
+    while (this.musicNextNoteTime < now + SCHEDULE_AHEAD_SEC) {
+      if (!this.muted) {
+        this.scheduleMusicStep(
+          this.ctx,
+          pattern,
+          this.musicStepIndex,
+          this.musicNextNoteTime,
+          stepDur
+        );
+      }
+      this.musicNextNoteTime += stepDur;
+      this.musicStepIndex = (this.musicStepIndex + 1) % pattern.lead.length;
+    }
+  }
+
+  private scheduleMusicStep(
+    ctx: AudioContext,
+    pattern: MusicPattern,
+    step: number,
+    time: number,
+    stepDur: number
+  ): void {
+    if (!this.musicGain) return;
+
+    const leadMidi = pattern.lead[step];
+    if (leadMidi > 0) {
+      const freq = midiToFreq(leadMidi);
+      this.playToneTo(
+        ctx,
+        this.musicGain,
+        pattern.leadWave,
+        freq,
+        freq,
+        stepDur * 0.85,
+        pattern.leadVol,
+        time
+      );
+    }
+
+    const bassMidi = pattern.bass[step];
+    if (bassMidi > 0) {
+      const freq = midiToFreq(bassMidi);
+      this.playToneTo(
+        ctx,
+        this.musicGain,
+        pattern.bassWave,
+        freq,
+        freq,
+        stepDur * 0.92,
+        pattern.bassVol,
+        time
+      );
+    }
+
+    const drum = pattern.drums[step];
+    if (drum === 1) {
+      // Punchy retro kick
+      this.playToneTo(
+        ctx,
+        this.musicGain,
+        'triangle',
+        125,
+        38,
+        0.075,
+        pattern.drumVol * 1.15,
+        time
+      );
+    } else if (drum === 2) {
+      // Crisp chiptune snare
+      this.playNoiseTo(
+        ctx,
+        this.musicGain,
+        0.065,
+        pattern.drumVol * 0.75,
+        1500,
+        'bandpass',
+        time
+      );
+    } else if (drum === 3) {
+      // Light hi-hat tick
+      this.playNoiseTo(
+        ctx,
+        this.musicGain,
+        0.028,
+        pattern.drumVol * 0.35,
+        4200,
+        'highpass',
+        time
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Arcade UI / Flow SFX
+  // ---------------------------------------------------------------------------
+
+  public playCoinStart(): void {
+    const ctx = this.getThrottledContext('coin_start', 150);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'square', 987.77, 987.77, 0.08, 0.12, now);
+    this.playTone(ctx, 'square', 1318.51, 1318.51, 0.24, 0.12, now + 0.08);
+    this.playTone(ctx, 'triangle', 659.25, 659.25, 0.24, 0.08, now + 0.08);
+  }
+
+  public playMenuMove(): void {
+    const ctx = this.getThrottledContext('menu_move', 45);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'square', 660, 740, 0.04, 0.075, now);
+  }
+
+  public playMenuConfirm(): void {
+    const ctx = this.getThrottledContext('menu_confirm', 80);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'square', 784, 784, 0.055, 0.09, now);
+    this.playTone(ctx, 'square', 1046.5, 1046.5, 0.11, 0.095, now + 0.06);
+  }
+
+  public playCountdownTick(urgent = false): void {
+    const ctx = this.getThrottledContext('countdown_tick', 150);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const freq = urgent ? 620 : 440;
+    this.playTone(ctx, 'square', freq, freq * 0.92, 0.08, 0.1, now);
+  }
+
+  public playScoreTick(): void {
+    const ctx = this.getThrottledContext('score_tick', 40);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'square', 1120, 1280, 0.032, 0.065, now);
+  }
+
+  public playGameOver(): void {
+    const ctx = this.getThrottledContext('game_over', 400);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const notes = [
+      { freq: 392.0, t: 0.0, dur: 0.18 },
+      { freq: 349.23, t: 0.2, dur: 0.18 },
+      { freq: 329.63, t: 0.4, dur: 0.18 },
+      { freq: 261.63, t: 0.6, dur: 0.46 },
+    ];
+    for (const n of notes) {
+      this.playTone(ctx, 'sawtooth', n.freq, n.freq * 0.96, n.dur, 0.11, now + n.t);
+      this.playTone(
+        ctx,
+        'triangle',
+        n.freq * 0.5,
+        n.freq * 0.48,
+        n.dur,
+        0.09,
+        now + n.t
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Gameplay SFX
+  // ---------------------------------------------------------------------------
 
   public playWeaponFire(weaponId: WeaponId): void {
     switch (weaponId) {
@@ -204,6 +667,40 @@ export class SoundManager {
     this.playNoise(ctx, 0.55, 0.13, 1400, 'bandpass', now);
   }
 
+  public playLavaSplash(): void {
+    const ctx = this.getThrottledContext('lava_splash', 120);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'sawtooth', 165, 52, 0.24, 0.14, now);
+    this.playNoise(ctx, 0.28, 0.14, 900, 'bandpass', now);
+  }
+
+  public playClawSlam(): void {
+    const ctx = this.getThrottledContext('claw_slam', 150);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'square', 140, 36, 0.28, 0.17, now);
+    this.playNoise(ctx, 0.26, 0.16, 420, 'lowpass', now);
+  }
+
+  public playStageClear(): void {
+    const ctx = this.getThrottledContext('stage_clear', 400);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const notes = [
+      { freq: 523.25, t: 0.0, dur: 0.1 },
+      { freq: 659.25, t: 0.11, dur: 0.1 },
+      { freq: 783.99, t: 0.22, dur: 0.1 },
+      { freq: 1046.5, t: 0.34, dur: 0.3 },
+    ];
+    for (const n of notes) {
+      this.playTone(ctx, 'square', n.freq, n.freq, n.dur, 0.1, now + n.t);
+    }
+  }
+
   public playMissionComplete(): void {
     const ctx = this.getThrottledContext('mission_complete', 500);
     if (!ctx) return;
@@ -231,6 +728,10 @@ export class SoundManager {
       );
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Internal Audio Helpers
+  // ---------------------------------------------------------------------------
 
   private getThrottledContext(key: string, minIntervalMs: number): AudioContext | null {
     const ctx = this.getPlayableContext();
@@ -274,12 +775,18 @@ export class SoundManager {
         masterGain.connect(ctx.destination);
       }
 
+      const musicGain = ctx.createGain();
+      musicGain.gain.value = this.muted ? 0 : MUSIC_VOLUME;
+      musicGain.connect(masterGain);
+
       this.ctx = ctx;
       this.masterOut = masterGain;
+      this.musicGain = musicGain;
       this.noiseBuffer = this.createNoiseBuffer(ctx);
     } catch {
       this.ctx = null;
       this.masterOut = null;
+      this.musicGain = null;
     }
     return this.ctx;
   }
@@ -317,6 +824,28 @@ export class SoundManager {
     startTime: number
   ): void {
     if (!this.masterOut) return;
+    this.playToneTo(
+      ctx,
+      this.masterOut,
+      type,
+      startFreq,
+      endFreq,
+      duration,
+      volume,
+      startTime
+    );
+  }
+
+  private playToneTo(
+    ctx: AudioContext,
+    destination: AudioNode,
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    duration: number,
+    volume: number,
+    startTime: number
+  ): void {
     try {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -334,7 +863,7 @@ export class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
 
       osc.connect(gain);
-      gain.connect(this.masterOut);
+      gain.connect(destination);
 
       osc.start(startTime);
       osc.stop(startTime + duration + 0.01);
@@ -351,7 +880,28 @@ export class SoundManager {
     filterType: BiquadFilterType,
     startTime: number
   ): void {
-    if (!this.noiseBuffer || !this.masterOut) return;
+    if (!this.masterOut) return;
+    this.playNoiseTo(
+      ctx,
+      this.masterOut,
+      duration,
+      volume,
+      filterFreq,
+      filterType,
+      startTime
+    );
+  }
+
+  private playNoiseTo(
+    ctx: AudioContext,
+    destination: AudioNode,
+    duration: number,
+    volume: number,
+    filterFreq: number,
+    filterType: BiquadFilterType,
+    startTime: number
+  ): void {
+    if (!this.noiseBuffer) return;
     try {
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
@@ -366,7 +916,7 @@ export class SoundManager {
 
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(this.masterOut);
+      gain.connect(destination);
 
       src.start(startTime);
       src.stop(startTime + duration + 0.01);

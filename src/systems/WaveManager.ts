@@ -3,8 +3,11 @@ import type { Enemy } from '../entities/Enemy';
 
 export type WaveEnemyKind = 'SHIELD_TROOPER' | 'SPIDER_DRONE' | 'MECH_WALKER';
 
+export type ShieldTrooperVariant = 'standard' | 'thermal';
+
 export interface WaveEnemySpawn {
   readonly kind: WaveEnemyKind;
+  readonly variant?: ShieldTrooperVariant;
   /** X offset relative to the zone's lockScrollX */
   readonly offsetX: number;
   readonly y: number;
@@ -19,6 +22,7 @@ export interface WaveZoneDef {
   readonly lockScrollX: number;
   readonly waves: ReadonlyArray<ReadonlyArray<WaveEnemySpawn>>;
   readonly isBossArena?: boolean;
+  readonly safeRespawn?: { readonly x: number; readonly y: number };
 }
 
 export interface WaveManagerCallbacks {
@@ -64,6 +68,33 @@ export class WaveManager {
 
   public getActiveZoneId(): string | null {
     return this.activeZone ? this.activeZone.id : null;
+  }
+
+  public getActiveSafeRespawn(): { readonly x: number; readonly y: number } | null {
+    return this.activeZone?.safeRespawn ?? null;
+  }
+
+  /**
+   * Used by debug shortcut (F3) to jump straight to the current stage's boss arena
+   * without leaving earlier wave zones queued or active.
+   */
+  public skipToBossArena(): WaveZoneDef | null {
+    const bossIdx = this.zones.findIndex((z) => z.isBossArena);
+    if (bossIdx < 0) return null;
+
+    for (const timer of this.spawnTimers) {
+      timer.remove(false);
+    }
+    this.spawnTimers.length = 0;
+    this.activeEnemies.clear();
+    this.pendingSpawns = 0;
+
+    const bossZone = this.zones[bossIdx];
+    this.nextZoneIndex = bossIdx + 1;
+    this.activeZone = bossZone;
+    this.currentSubWaveIndex = 0;
+    this.callbacks.onBossArenaEntered(bossZone);
+    return bossZone;
   }
 
   public notifyEnemyKilled(enemy: Enemy): void {

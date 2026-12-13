@@ -3,6 +3,8 @@ import { GAME_CONFIG } from './config/constants';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { HudScene } from './scenes/HudScene';
+import { TitleScene } from './scenes/TitleScene';
+import { VictoryScene } from './scenes/VictoryScene';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -26,7 +28,7 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene, GameScene, HudScene],
+  scene: [BootScene, TitleScene, GameScene, HudScene, VictoryScene],
 };
 
 new Phaser.Game(config);
