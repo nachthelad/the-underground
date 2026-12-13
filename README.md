@@ -2,6 +2,8 @@
 
 Arcade 2D run-and-gun inspired by *Metal Slug*, built with **Vite + TypeScript + Phaser 3 (Arcade Physics)** at a crisp retro `480x270` (16:9) base resolution scaled with `pixelArt: true` and `Phaser.Scale.FIT`.
 
+**Play live:** https://the-underground.nachthelad.com.ar/
+
 ## Playable Scope (Stage 1-1 — Complete Vertical Slice)
 - **4-directional run-and-gun combat**: Left, Right, Up, and mid-air Down shooting, crouching hitbox reduction, coyote time + jump buffer, one-way catwalk drop-through, and parabolic grenades.
 - **Arsenal**: Infinite Pistol, `[S]` Shotgun (5-pellet spread), `[R]` Rocket Launcher (accelerating smoke-trail splash rockets), and `[L]` Laser Gun (fast piercing beam). Weapons and remaining ammo are preserved across respawns.
