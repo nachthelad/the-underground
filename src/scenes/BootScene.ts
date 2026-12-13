@@ -1,5 +1,14 @@
 import Phaser from 'phaser';
 import {
+  ASSET_KEYS,
+  getAssetLoadSummary,
+  IMAGE_ASSETS,
+  isRealAssetLoaded,
+  markAssetLoadResult,
+  resetAssetLoadStatus,
+  SPRITESHEET_ASSETS,
+} from '../config/assets';
+import {
   CRATE_CONFIG,
   GAME_CONFIG,
   PLAYER_CONFIG,
@@ -10,17 +19,49 @@ import { hasStage2ShortcutFromUrl } from '../config/levels';
 import { registerPixelFont } from '../systems/PixelFont';
 
 /**
- * BootScene generates procedural placeholder textures for Phases 1 & 2.
- * All textures are registered under centralized TEXTURE_KEYS so they can later
- * be replaced by loaded sprite sheets and JSON atlases without changing gameplay code.
+ * BootScene attempts to load real PNG images and sprite sheets declared in
+ * src/config/assets.ts. Any asset that is missing or fails to load falls back
+ * transparently to its procedural placeholder under the exact same texture key,
+ * and sprite animations are only registered when a real sheet with sufficient
+ * frames was loaded.
  */
 export class BootScene extends Phaser.Scene {
+  private readonly failedAssetKeys = new Set<string>();
+
   constructor() {
     super(SCENE_KEYS.BOOT);
   }
 
+  public preload(): void {
+    this.failedAssetKeys.clear();
+    resetAssetLoadStatus();
+
+    const onLoadError = (file: Phaser.Loader.File): void => {
+      this.failedAssetKeys.add(file.key);
+    };
+
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, onLoadError);
+    });
+
+    for (const img of IMAGE_ASSETS) {
+      this.load.image(img.key, img.path);
+    }
+
+    for (const sheet of SPRITESHEET_ASSETS) {
+      this.load.spritesheet(sheet.key, sheet.path, {
+        frameWidth: sheet.frameWidth,
+        frameHeight: sheet.frameHeight,
+      });
+    }
+  }
+
   public create(): void {
     registerPixelFont(this);
+    this.auditManifestAssets();
+
+    this.generateUiTextures();
     this.generatePlayerTextures();
     this.generateEnemyTextures();
     this.generateAllyAndPickupTextures();
@@ -28,12 +69,232 @@ export class BootScene extends Phaser.Scene {
     this.generateFxTextures();
     this.generateLevelTextures();
     this.generateParallaxTextures();
+    this.ensureSpritesheetFallbacks();
+
+    this.registerSpritesheetAnimations();
+
+    const summary = getAssetLoadSummary();
+    if (summary.loaded.length > 0) {
+      console.info(
+        `[Assets] Real assets loaded (${summary.loaded.length}): ${summary.loaded.join(', ')}. Procedural fallbacks active: ${summary.fallback.length}.`
+      );
+    } else {
+      console.info(
+        `[Assets] Running with procedural fallbacks (${summary.fallback.length} manifest slots ready in public/assets/).`
+      );
+    }
 
     if (hasStage2ShortcutFromUrl()) {
       this.scene.start(SCENE_KEYS.GAME, { stageId: 2 });
     } else {
       this.scene.start(SCENE_KEYS.TITLE);
     }
+  }
+
+  private auditManifestAssets(): void {
+    const allKeys: string[] = [
+      ...IMAGE_ASSETS.map((a) => a.key),
+      ...SPRITESHEET_ASSETS.map((a) => a.key),
+    ];
+
+    for (const key of allKeys) {
+      const valid = this.isLoadedTextureValid(key);
+      if (!valid && this.textures.exists(key)) {
+        this.textures.remove(key);
+      }
+      markAssetLoadResult(key, valid);
+    }
+  }
+
+  private isLoadedTextureValid(key: string): boolean {
+    if (this.failedAssetKeys.has(key)) {
+      return false;
+    }
+    if (!this.textures.exists(key)) {
+      return false;
+    }
+    const tex = this.textures.get(key);
+    if (!tex || tex.key === '__MISSING') {
+      return false;
+    }
+    const source = tex.source[0];
+    if (!source || source.width <= 0 || source.height <= 0) {
+      return false;
+    }
+    return true;
+  }
+
+  private ensureSpritesheetFallbacks(): void {
+    this.copyFallbackTexture(ASSET_KEYS.PLAYER_SHEET, TEXTURE_KEYS.PLAYER_STAND);
+    this.copyFallbackTexture(
+      ASSET_KEYS.TROOPER_SHEET,
+      TEXTURE_KEYS.ENEMY_SHIELD_TROOPER
+    );
+    this.copyFallbackTexture(
+      ASSET_KEYS.DRONE_SHEET,
+      TEXTURE_KEYS.ENEMY_SPIDER_DRONE
+    );
+    this.copyFallbackTexture(
+      ASSET_KEYS.MECH_SHEET,
+      TEXTURE_KEYS.ENEMY_MECH_WALKER
+    );
+    this.copyFallbackTexture(ASSET_KEYS.ALLY_SHEET, TEXTURE_KEYS.ALLY_CAPTIVE);
+    this.copyFallbackTexture(
+      ASSET_KEYS.PICKUP_SHEET,
+      TEXTURE_KEYS.PICKUP_SHOTGUN
+    );
+  }
+
+  private registerSpritesheetAnimations(): void {
+    for (const def of SPRITESHEET_ASSETS) {
+      if (!isRealAssetLoaded(def.key) || def.animations.length === 0) {
+        continue;
+      }
+
+      const tex = this.textures.get(def.key);
+      const frameCount = tex ? tex.getFrameNames(false).length : 0;
+      if (frameCount <= 0) {
+        continue;
+      }
+
+      for (const anim of def.animations) {
+        if (this.anims.exists(anim.key)) {
+          continue;
+        }
+
+        let endFrame = anim.end;
+        if (anim.flexibleEnd) {
+          if (frameCount < 2 || anim.start >= frameCount) {
+            continue;
+          }
+          endFrame = Math.min(anim.end, frameCount - 1);
+        } else if (frameCount <= anim.end) {
+          continue;
+        }
+
+        this.anims.create({
+          key: anim.key,
+          frames: this.anims.generateFrameNumbers(def.key, {
+            start: anim.start,
+            end: endFrame,
+          }),
+          frameRate: anim.frameRate,
+          repeat: anim.repeat,
+        });
+      }
+    }
+  }
+
+  private generateUiTextures(): void {
+    // 1P HUD portrait fallback (48x48)
+    this.makeTexture(ASSET_KEYS.UI_PORTRAIT, 48, 48, (g) => {
+      g.fillStyle(0x0f172a, 1);
+      g.fillRect(0, 0, 48, 48);
+      g.fillStyle(0x1e293b, 1);
+      g.fillRect(2, 2, 44, 44);
+      // Shoulders / rebel tactical vest
+      g.fillStyle(0x4b7f52, 1);
+      g.fillRect(8, 34, 32, 12);
+      g.fillStyle(0x365e3b, 1);
+      g.fillRect(10, 38, 28, 8);
+      // Neck & head
+      g.fillStyle(0xd4a36a, 1);
+      g.fillRect(20, 29, 8, 6);
+      g.fillStyle(0xf1c27d, 1);
+      g.fillRect(14, 12, 20, 19);
+      // Hair & signature red arcade headband
+      g.fillStyle(0x27272a, 1);
+      g.fillRect(13, 8, 22, 6);
+      g.fillStyle(0xd9383a, 1);
+      g.fillRect(12, 13, 24, 5);
+      g.fillStyle(0xb91c1c, 1);
+      g.fillRect(7, 15, 5, 3);
+      // Determined eyes
+      g.fillStyle(0x141820, 1);
+      g.fillRect(18, 20, 3, 3);
+      g.fillRect(27, 20, 3, 3);
+      g.fillStyle(0x9a5b25, 1);
+      g.fillRect(20, 26, 8, 2);
+      // Crisp metallic border
+      g.lineStyle(2, 0x64748b, 1);
+      g.strokeRect(1, 1, 46, 46);
+    });
+
+    // Title screen fallback (480x270) — TitleScene uses live parallax unless real bg_title is loaded
+    const w = GAME_CONFIG.WIDTH;
+    const h = GAME_CONFIG.HEIGHT;
+    this.makeTexture(ASSET_KEYS.BG_TITLE, w, h, (g) => {
+      g.fillStyle(0x0b0f17, 1);
+      g.fillRect(0, 0, w, h);
+      g.fillStyle(0x171c29, 1);
+      g.fillRect(0, 40, w, 190);
+      g.fillStyle(0x263244, 0.7);
+      g.fillRect(0, 196, w, 6);
+    });
+
+    // Victory screen industrial sunset fallback (480x270)
+    this.makeTexture(ASSET_KEYS.BG_VICTORY, w, h, (g) => {
+      const bands = [
+        { y: 0, h: 36, color: 0x160f24 },
+        { y: 36, h: 34, color: 0x2b1433 },
+        { y: 70, h: 34, color: 0x5c1a2e },
+        { y: 104, h: 32, color: 0x9a2c24 },
+        { y: 136, h: 30, color: 0xc2410c },
+        { y: 166, h: 28, color: 0xea580c },
+        { y: 194, h: 24, color: 0xf59e0b },
+        { y: 218, h: 52, color: 0x1c1210 },
+      ];
+      for (const b of bands) {
+        g.fillStyle(b.color, 1);
+        g.fillRect(0, b.y, w, b.h);
+      }
+
+      const sunX = 112;
+      const sunY = 188;
+      g.fillStyle(0xfef08a, 0.92);
+      g.fillCircle(sunX, sunY, 44);
+      g.fillStyle(0xfacc15, 0.55);
+      g.fillCircle(sunX, sunY, 54);
+      g.fillStyle(0xea580c, 0.7);
+      g.fillRect(sunX - 48, sunY + 6, 96, 3);
+      g.fillRect(sunX - 48, sunY + 14, 96, 4);
+      g.fillRect(sunX - 48, sunY + 23, 96, 5);
+
+      g.fillStyle(0x1f1116, 1);
+      g.fillRect(0, 198, w, 32);
+      g.fillRect(22, 146, 12, 54);
+      g.fillRect(42, 162, 10, 38);
+      g.fillRect(58, 172, 46, 28);
+      g.fillRect(156, 154, 14, 46);
+      g.fillRect(178, 168, 52, 32);
+      g.fillRect(242, 140, 12, 60);
+      g.fillRect(262, 152, 10, 48);
+      g.fillRect(284, 166, 68, 34);
+      g.fillRect(366, 148, 16, 52);
+      g.fillRect(392, 162, 88, 38);
+
+      g.lineStyle(3, 0x1f1116, 1);
+      g.lineBetween(414, 162, 434, 118);
+      g.lineBetween(434, 118, 372, 128);
+      g.lineBetween(372, 128, 372, 150);
+
+      g.fillStyle(0x0b0a0e, 1);
+      g.fillRect(0, 224, w, 46);
+      g.fillRect(0, 204, 108, 22);
+      g.fillTriangle(108, 204, 134, 226, 108, 226);
+      g.fillStyle(0xf97316, 0.75);
+      g.fillRect(0, 204, 108, 2);
+    });
+
+    // Epilogue screen fallback (480x270)
+    this.makeTexture(ASSET_KEYS.BG_EPILOGUE, w, h, (g) => {
+      g.fillStyle(0x090b10, 1);
+      g.fillRect(0, 0, w, h);
+      g.fillStyle(0x1f1116, 0.65);
+      g.fillRect(0, 180, w, 90);
+      g.fillStyle(0x7c2d12, 0.35);
+      g.fillRect(0, 176, w, 4);
+    });
   }
 
   private generatePlayerTextures(): void {
@@ -1148,9 +1409,34 @@ export class BootScene extends Phaser.Scene {
     height: number,
     draw: (g: Phaser.GameObjects.Graphics) => void
   ): void {
+    // Never overwrite a real asset that was already loaded in preload()
+    if (this.textures.exists(key)) {
+      return;
+    }
     const graphics = this.add.graphics();
     draw(graphics);
     graphics.generateTexture(key, width, height);
     graphics.destroy();
+  }
+
+  private copyFallbackTexture(targetKey: string, sourceKey: string): void {
+    if (this.textures.exists(targetKey) || !this.textures.exists(sourceKey)) {
+      return;
+    }
+    const sourceTex = this.textures.get(sourceKey);
+    const srcImg = sourceTex.getSourceImage() as CanvasImageSource | undefined;
+    const frame = sourceTex.get('__BASE');
+    if (!srcImg || !frame || frame.width <= 0 || frame.height <= 0) {
+      return;
+    }
+    const canvasTex = this.textures.createCanvas(
+      targetKey,
+      frame.width,
+      frame.height
+    );
+    if (canvasTex) {
+      canvasTex.context.drawImage(srcImg, 0, 0);
+      canvasTex.refresh();
+    }
   }
 }

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   GAME_CONFIG,
   SCENE_KEYS,
@@ -22,7 +23,7 @@ export class VictoryScene extends Phaser.Scene {
   private isNewHighScore = false;
 
   private phase: VictoryPhase = 'tally';
-  private tallyStep = 0;
+  private tallyStep = 0; // 0: stageScore, 1: rescueBonus, 2: livesBonus, 3: totalScore
   private shownStageScore = 0;
   private shownRescueBonus = 0;
   private shownLivesBonus = 0;
@@ -166,74 +167,37 @@ export class VictoryScene extends Phaser.Scene {
   private drawIndustrialSunsetBackdrop(): void {
     const w = GAME_CONFIG.WIDTH;
     const h = GAME_CONFIG.HEIGHT;
-    const g = this.add.graphics();
 
-    const bands = [
-      { y: 0, h: 36, color: 0x160f24 },
-      { y: 36, h: 34, color: 0x2b1433 },
-      { y: 70, h: 34, color: 0x5c1a2e },
-      { y: 104, h: 32, color: 0x9a2c24 },
-      { y: 136, h: 30, color: 0xc2410c },
-      { y: 166, h: 28, color: 0xea580c },
-      { y: 194, h: 24, color: 0xf59e0b },
-      { y: 218, h: 52, color: 0x1c1210 },
-    ];
-    for (const b of bands) {
-      g.fillStyle(b.color, 1);
-      g.fillRect(0, b.y, w, b.h);
+    // Displays real assets/ui/victory_bg.png if loaded, or BootScene's procedural sunset fallback
+    this.add
+      .image(0, 0, ASSET_KEYS.BG_VICTORY)
+      .setOrigin(0, 0)
+      .setDisplaySize(w, h);
+
+    // Hero silhouette standing over the liberated underground (fallback mode)
+    if (!isRealAssetLoaded(ASSET_KEYS.BG_VICTORY)) {
+      const heroKey = isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET)
+        ? ASSET_KEYS.PLAYER_SHEET
+        : TEXTURE_KEYS.PLAYER_STAND;
+      const heroScale = isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET) ? 0.85 : 1.45;
+
+      const hero = this.add
+        .image(60, 204, heroKey)
+        .setOrigin(0.5, 1)
+        .setScale(heroScale)
+        .setTintFill(0x110c12);
+
+      const rim = this.add
+        .image(61, 204, heroKey)
+        .setOrigin(0.5, 1)
+        .setScale(heroScale)
+        .setTintFill(0xfb923c)
+        .setAlpha(0.35);
+      rim.setDepth(1);
+      hero.setDepth(2);
     }
 
-    const sunX = 112;
-    const sunY = 188;
-    g.fillStyle(0xfef08a, 0.92);
-    g.fillCircle(sunX, sunY, 44);
-    g.fillStyle(0xfacc15, 0.55);
-    g.fillCircle(sunX, sunY, 54);
-    g.fillStyle(0xea580c, 0.7);
-    g.fillRect(sunX - 48, sunY + 6, 96, 3);
-    g.fillRect(sunX - 48, sunY + 14, 96, 4);
-    g.fillRect(sunX - 48, sunY + 23, 96, 5);
-
-    g.fillStyle(0x1f1116, 1);
-    g.fillRect(0, 198, w, 32);
-    g.fillRect(22, 146, 12, 54);
-    g.fillRect(42, 162, 10, 38);
-    g.fillRect(58, 172, 46, 28);
-    g.fillRect(156, 154, 14, 46);
-    g.fillRect(178, 168, 52, 32);
-    g.fillRect(242, 140, 12, 60);
-    g.fillRect(262, 152, 10, 48);
-    g.fillRect(284, 166, 68, 34);
-    g.fillRect(366, 148, 16, 52);
-    g.fillRect(392, 162, 88, 38);
-
-    g.lineStyle(3, 0x1f1116, 1);
-    g.lineBetween(414, 162, 434, 118);
-    g.lineBetween(434, 118, 372, 128);
-    g.lineBetween(372, 128, 372, 150);
-
-    g.fillStyle(0x0b0a0e, 1);
-    g.fillRect(0, 224, w, 46);
-    g.fillRect(0, 204, 108, 22);
-    g.fillTriangle(108, 204, 134, 226, 108, 226);
-    g.fillStyle(0xf97316, 0.75);
-    g.fillRect(0, 204, 108, 2);
-
-    const hero = this.add
-      .image(60, 204, TEXTURE_KEYS.PLAYER_STAND)
-      .setOrigin(0.5, 1)
-      .setScale(1.45)
-      .setTintFill(0x110c12);
-
-    const rim = this.add
-      .image(61, 204, TEXTURE_KEYS.PLAYER_STAND)
-      .setOrigin(0.5, 1)
-      .setScale(1.45)
-      .setTintFill(0xfb923c)
-      .setAlpha(0.35);
-    rim.setDepth(1);
-    hero.setDepth(2);
-
+    // Floating sunset ash / warm embers
     this.add
       .particles(0, h, TEXTURE_KEYS.PARTICLE_SPARK, {
         x: { min: 0, max: w },
@@ -421,13 +385,25 @@ export class VictoryScene extends Phaser.Scene {
     const cx = w / 2;
     const cy = h / 2;
 
+    const hasRealEpilogueBg = isRealAssetLoaded(ASSET_KEYS.BG_EPILOGUE);
+    const items: Phaser.GameObjects.GameObject[] = [];
+
+    if (hasRealEpilogueBg) {
+      const epilogueBg = this.add
+        .image(0, 0, ASSET_KEYS.BG_EPILOGUE)
+        .setOrigin(0, 0)
+        .setDisplaySize(w, h);
+      items.push(epilogueBg);
+    }
+
     const shade = this.add.graphics();
-    shade.fillStyle(0x090b10, 0.74);
+    shade.fillStyle(0x090b10, hasRealEpilogueBg ? 0.42 : 0.74);
     shade.fillRect(0, 0, w, h);
     shade.lineStyle(2, 0xf97316, 0.95);
     shade.strokeRect(cx - 182, cy - 68, 364, 136);
-    shade.fillStyle(0x0f172a, 0.9);
+    shade.fillStyle(0x0f172a, hasRealEpilogueBg ? 0.76 : 0.9);
     shade.fillRect(cx - 180, cy - 66, 360, 132);
+    items.push(shade);
 
     const headline = createPixelText(
       this,
@@ -473,8 +449,10 @@ export class VictoryScene extends Phaser.Scene {
       repeat: -1,
     });
 
+    items.push(headline, endLabel, sub, this.epiloguePrompt);
+
     this.epilogueContainer = this.add
-      .container(0, 0, [shade, headline, endLabel, sub, this.epiloguePrompt])
+      .container(0, 0, items)
       .setDepth(25)
       .setVisible(false)
       .setAlpha(0);

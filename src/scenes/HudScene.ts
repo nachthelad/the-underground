@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ASSET_KEYS } from '../config/assets';
 import {
   ENEMY_CONFIG,
   GAME_CONFIG,
@@ -61,11 +62,13 @@ export class HudScene extends Phaser.Scene {
   private scScoreText!: Phaser.GameObjects.BitmapText;
   private scNextText!: Phaser.GameObjects.BitmapText;
 
+  // Pause overlay
   private pauseContainer!: Phaser.GameObjects.Container;
   private pauseOptionTexts: Phaser.GameObjects.BitmapText[] = [];
   private pauseSelectedIndex = 0;
   private isPaused = false;
 
+  // Continue overlay
   private continueContainer!: Phaser.GameObjects.Container;
   private continueNumberText!: Phaser.GameObjects.BitmapText;
   private continueCreditsText!: Phaser.GameObjects.BitmapText;
@@ -73,6 +76,7 @@ export class HudScene extends Phaser.Scene {
   private continueRemaining = 9;
   private isContinueActive = false;
 
+  // Game Over overlay
   private gameOverContainer!: Phaser.GameObjects.Container;
   private finalScoreText!: Phaser.GameObjects.BitmapText;
   private highScoreText!: Phaser.GameObjects.BitmapText;
@@ -104,22 +108,30 @@ export class HudScene extends Phaser.Scene {
     this.bossWarningTween = null;
     this.continueCountdownTimer = null;
 
+    // Crisp dark arcade top HUD bar (28px tall)
     const bar = this.add.graphics();
     bar.fillStyle(0x090b10, 0.86);
     bar.fillRect(0, 0, GAME_CONFIG.WIDTH, 28);
     bar.fillStyle(0x334155, 0.95);
     bar.fillRect(0, 28, GAME_CONFIG.WIDTH, 1);
 
+    // 1P Portrait slot (48x48 real PNG or procedural fallback, scaled cleanly to 24x24)
+    this.add
+      .image(2, 2, ASSET_KEYS.UI_PORTRAIT)
+      .setOrigin(0, 0)
+      .setDisplaySize(24, 24);
+
+    // Row 1 (y = 4): 1P x3 | SCORE | TIME | CREDIT | STAGE
     this.livesText = createPixelText(
       this,
-      6,
+      30,
       4,
       `1P x${PLAYER_CONFIG.INITIAL_LIVES}`,
       8,
       0xfbbf24
     );
 
-    this.scoreText = createPixelText(this, 54, 4, 'SCORE: 000000', 8, 0xf8fafc);
+    this.scoreText = createPixelText(this, 76, 4, 'SCORE: 000000', 8, 0xf8fafc);
 
     this.timeText = createPixelText(
       this,
@@ -148,9 +160,10 @@ export class HudScene extends Phaser.Scene {
       0xfbbf24
     ).setOrigin(1, 0);
 
+    // Row 2 (y = 16): WEAPON | AMMO | BOMB | SFX mute indicator
     this.weaponText = createPixelText(
       this,
-      6,
+      30,
       16,
       'WEAPON: PISTOL',
       8,
@@ -268,6 +281,7 @@ export class HudScene extends Phaser.Scene {
 
     if (this.isTransitioning) return;
 
+    // 1. Continue countdown screen input
     if (this.isContinueActive) {
       if (code === 'Enter' || code === 'Space') {
         event.preventDefault();
@@ -279,11 +293,13 @@ export class HudScene extends Phaser.Scene {
       return;
     }
 
+    // 2. Game Over menu navigation
     if (this.isGameOver) {
       this.handleGameOverKeyDown(code, event);
       return;
     }
 
+    // 3. Pause menu toggle & navigation
     const isPauseToggle = code === 'KeyP' || code === 'Escape';
 
     if (this.isPaused) {
@@ -305,6 +321,10 @@ export class HudScene extends Phaser.Scene {
       }
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // Pause Overlay
+  // ---------------------------------------------------------------------------
 
   private createPauseOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
@@ -423,16 +443,16 @@ export class HudScene extends Phaser.Scene {
     event.preventDefault();
 
     switch (this.pauseSelectedIndex) {
-      case 0:
+      case 0: // RESUME
         this.resumeFromPause();
         break;
-      case 1:
+      case 1: // SOUND: ON / OFF
         this.toggleSoundFromPause();
         break;
-      case 2:
+      case 2: // RESTART STAGE
         this.triggerFadeRestart(HUD_EVENTS.RESTART_STAGE);
         break;
-      case 3:
+      case 3: // EXIT TO TITLE
         this.triggerExitToTitle();
         break;
     }
@@ -448,6 +468,10 @@ export class HudScene extends Phaser.Scene {
     }
     this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, muted);
   }
+
+  // ---------------------------------------------------------------------------
+  // Continue? Overlay (9 -> 0 countdown)
+  // ---------------------------------------------------------------------------
 
   private createContinueOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
@@ -598,6 +622,10 @@ export class HudScene extends Phaser.Scene {
     this.continueContainer.setVisible(false);
     this.game.events.emit(HUD_EVENTS.CONTINUE_EXPIRED);
   }
+
+  // ---------------------------------------------------------------------------
+  // Game Over Overlay
+  // ---------------------------------------------------------------------------
 
   private createGameOverOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
@@ -785,6 +813,10 @@ export class HudScene extends Phaser.Scene {
       }
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // Gameplay HUD Widgets (GO!, Boss Warning, Boss HP, Stage Clear)
+  // ---------------------------------------------------------------------------
 
   private createGoIndicator(): void {
     const label = createPixelText(this, -22, 0, 'GO', 16, 0xfacc15).setOrigin(

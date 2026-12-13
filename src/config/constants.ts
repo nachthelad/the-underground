@@ -1,3 +1,5 @@
+import { ASSET_KEYS } from './assets';
+
 export const GAME_CONFIG = {
   WIDTH: 480,
   HEIGHT: 270,
@@ -149,10 +151,27 @@ export const SCENE_KEYS = {
  * sprite sheets / texture atlases using these exact keys.
  */
 export const TEXTURE_KEYS = {
+  // Manifest UI & Screens
+  UI_PORTRAIT: ASSET_KEYS.UI_PORTRAIT,
+  BG_TITLE: ASSET_KEYS.BG_TITLE,
+  BG_VICTORY: ASSET_KEYS.BG_VICTORY,
+  BG_EPILOGUE: ASSET_KEYS.BG_EPILOGUE,
+
+  // Manifest Sprite Sheets
+  PLAYER_SHEET: ASSET_KEYS.PLAYER_SHEET,
+  TROOPER_SHEET: ASSET_KEYS.TROOPER_SHEET,
+  DRONE_SHEET: ASSET_KEYS.DRONE_SHEET,
+  MECH_SHEET: ASSET_KEYS.MECH_SHEET,
+  ALLY_SHEET: ASSET_KEYS.ALLY_SHEET,
+  PICKUP_SHEET: ASSET_KEYS.PICKUP_SHEET,
+
+  // Procedural Player Pose Fallbacks
   PLAYER_STAND: 'player_stand',
   PLAYER_CROUCH: 'player_crouch',
   PLAYER_AIM_UP: 'player_aim_up',
   PLAYER_AIM_DOWN: 'player_aim_down',
+
+  // Projectiles
   BULLET_PISTOL: 'bullet_pistol',
   BULLET_SHOTGUN: 'bullet_shotgun',
   BULLET_ROCKET: 'bullet_rocket',
@@ -161,27 +180,35 @@ export const TEXTURE_KEYS = {
   ENEMY_HEAVY_BULLET: 'enemy_heavy_bullet',
   ENEMY_ORB: 'enemy_orb',
   GRENADE: 'grenade',
+
+  // Procedural Enemy Fallbacks
   ENEMY_SHIELD_TROOPER: 'enemy_shield_trooper',
   ENEMY_SHIELD_TROOPER_THERMAL: 'enemy_shield_trooper_thermal',
   ENEMY_SPIDER_DRONE: 'enemy_spider_drone',
   ENEMY_SPIDER_DRONE_TELEGRAPH: 'enemy_spider_drone_telegraph',
   ENEMY_MECH_WALKER: 'enemy_mech_walker',
   ENEMY_MECH_WALKER_TELEGRAPH: 'enemy_mech_walker_telegraph',
-  BOSS_HULL: 'boss_hull',
+
+  // Bosses (manifest keys + damaged procedural fallbacks)
+  BOSS_HULL: ASSET_KEYS.BOSS1_BODY,
   BOSS_HULL_DAMAGED: 'boss_hull_damaged',
   BOSS_MORTAR: 'boss_mortar',
-  VULCAN_HULL: 'vulcan_hull',
+  VULCAN_HULL: ASSET_KEYS.BOSS2_BODY,
   VULCAN_HULL_DAMAGED: 'vulcan_hull_damaged',
   VULCAN_FIREBALL: 'vulcan_fireball',
   VULCAN_MISSILE: 'vulcan_missile',
   MAGMA_ORB: 'magma_orb',
   SUPPLY_CAGE: 'supply_cage',
+
+  // Procedural Ally & Pickup Fallbacks
   ALLY_CAPTIVE: 'ally_captive',
   ALLY_RUNNING: 'ally_running',
   PICKUP_SHOTGUN: 'pickup_shotgun',
   PICKUP_ROCKET: 'pickup_rocket',
   PICKUP_LASER: 'pickup_laser',
   PICKUP_BOMB: 'pickup_bomb',
+
+  // FX & Environment
   MUZZLE_FLASH: 'muzzle_flash',
   SHELL_CASING: 'shell_casing',
   CRATE: 'crate',
@@ -190,16 +217,18 @@ export const TEXTURE_KEYS = {
   PARTICLE_SPARK: 'particle_spark',
   PARTICLE_SHIELD_SPARK: 'particle_shield_spark',
   PARTICLE_SMOKE: 'particle_smoke',
-  EXPLOSION_FLASH: 'explosion_flash',
+  EXPLOSION_FLASH: ASSET_KEYS.FX_EXPLOSION,
   GROUND_TILE: 'ground_tile',
   GROUND_TILE_VOLCANIC: 'ground_tile_volcanic',
   PLATFORM_TILE: 'platform_tile',
   PLATFORM_TILE_VOLCANIC: 'platform_tile_volcanic',
   LAVA_TILE: 'lava_tile',
-  BG_FAR: 'bg_far',
-  BG_MID: 'bg_mid',
-  BG_FAR_VOLCANIC: 'bg_far_volcanic',
-  BG_MID_VOLCANIC: 'bg_mid_volcanic',
+
+  // Parallax Backgrounds (manifest keys)
+  BG_FAR: ASSET_KEYS.S1_BG_FAR,
+  BG_MID: ASSET_KEYS.S1_BG_MID,
+  BG_FAR_VOLCANIC: ASSET_KEYS.S2_BG_FAR,
+  BG_MID_VOLCANIC: ASSET_KEYS.S2_BG_MID,
 } as const;
 
 export const HUD_EVENTS = {

@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
+import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   ALLY_CONFIG,
   DEPTHS,
   GAME_CONFIG,
   TEXTURE_KEYS,
 } from '../config/constants';
+import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 import type { PickupKind } from './Pickup';
 
 export interface AllyCallbacks {
@@ -16,6 +18,7 @@ export class AllyNpc extends Phaser.Physics.Arcade.Sprite {
   public readonly scoreValue: number = ALLY_CONFIG.RESCUE_SCORE;
 
   private readonly callbacks: AllyCallbacks;
+  private readonly usesRealSheet: boolean;
   private rescued = false;
   private runDirection: 1 | -1 = -1;
 
@@ -26,7 +29,14 @@ export class AllyNpc extends Phaser.Physics.Arcade.Sprite {
     dropKind: PickupKind,
     callbacks: AllyCallbacks
   ) {
-    super(scene, x, y, TEXTURE_KEYS.ALLY_CAPTIVE);
+    const usesRealSheet = isRealAssetLoaded(ASSET_KEYS.ALLY_SHEET);
+    super(
+      scene,
+      x,
+      y,
+      usesRealSheet ? ASSET_KEYS.ALLY_SHEET : TEXTURE_KEYS.ALLY_CAPTIVE
+    );
+    this.usesRealSheet = usesRealSheet;
     this.dropKind = dropKind;
     this.callbacks = callbacks;
 
@@ -36,10 +46,18 @@ export class AllyNpc extends Phaser.Physics.Arcade.Sprite {
     this.setOrigin(0.5, 1);
     this.setDepth(DEPTHS.ALLIES);
 
+    applyAnchoredHitbox(
+      this,
+      this.usesRealSheet ? 18 : 14,
+      this.usesRealSheet ? 34 : 26,
+      'bottom'
+    );
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(14, 26, false);
-    body.setOffset(4, 4);
     body.setCollideWorldBounds(true);
+
+    if (this.usesRealSheet) {
+      safePlay(this, ANIM_KEYS.ALLY_CAPTIVE);
+    }
   }
 
   public isRescued(): boolean {
@@ -50,7 +68,13 @@ export class AllyNpc extends Phaser.Physics.Arcade.Sprite {
     if (this.rescued || !this.active) return false;
     this.rescued = true;
 
-    this.setTexture(TEXTURE_KEYS.ALLY_RUNNING);
+    if (this.usesRealSheet) {
+      if (!safePlay(this, ANIM_KEYS.ALLY_RUN)) {
+        safePlay(this, ANIM_KEYS.ALLY_CAPTIVE);
+      }
+    } else {
+      this.setTexture(TEXTURE_KEYS.ALLY_RUNNING);
+    }
     // Run toward left edge (classic Metal Slug POW escape)
     this.runDirection = rescuerX !== undefined && rescuerX < this.x - 40 ? 1 : -1;
     this.setFlipX(this.runDirection === -1);

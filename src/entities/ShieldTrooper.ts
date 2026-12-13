@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
+import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import { ENEMY_CONFIG, TEXTURE_KEYS } from '../config/constants';
 import type { ShieldTrooperVariant } from '../systems/WaveManager';
+import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 import {
   Enemy,
   type DamageSource,
@@ -17,10 +19,12 @@ export interface ShieldTrooperOptions {
 export class ShieldTrooper extends Enemy {
   private readonly patrolMinX: number | null;
   private readonly patrolMaxX: number | null;
+  private readonly usesRealSheet: boolean;
   public readonly variant: ShieldTrooperVariant;
 
   private burstRemaining = 0;
   private nextActionAt = 0;
+  private shootAnimUntil = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -31,13 +35,17 @@ export class ShieldTrooper extends Enemy {
   ) {
     const variant: ShieldTrooperVariant = options?.variant ?? 'standard';
     const isThermal = variant === 'thermal';
+    const usesRealSheet = isRealAssetLoaded(ASSET_KEYS.TROOPER_SHEET);
+    const textureKey = usesRealSheet
+      ? ASSET_KEYS.TROOPER_SHEET
+      : isThermal
+        ? TEXTURE_KEYS.ENEMY_SHIELD_TROOPER_THERMAL
+        : TEXTURE_KEYS.ENEMY_SHIELD_TROOPER;
     super(
       scene,
       x,
       y,
-      isThermal
-        ? TEXTURE_KEYS.ENEMY_SHIELD_TROOPER_THERMAL
-        : TEXTURE_KEYS.ENEMY_SHIELD_TROOPER,
+      textureKey,
       isThermal
         ? ENEMY_CONFIG.SHIELD_TROOPER.THERMAL_HP
         : ENEMY_CONFIG.SHIELD_TROOPER.HP,
@@ -47,19 +55,33 @@ export class ShieldTrooper extends Enemy {
       callbacks
     );
 
+    this.usesRealSheet = usesRealSheet;
     this.variant = variant;
     this.patrolMinX = options?.patrolMinX ?? null;
     this.patrolMaxX = options?.patrolMaxX ?? null;
 
+    if (usesRealSheet && isThermal) {
+      this.baseTint = 0xffa87a;
+      this.setTint(this.baseTint);
+    }
+
     this.setOrigin(0.5, 1);
+    applyAnchoredHitbox(
+      this,
+      this.usesRealSheet ? 24 : 20,
+      this.usesRealSheet ? 44 : 28,
+      'bottom'
+    );
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(20, 28, false);
-    body.setOffset(5, 4);
     body.setCollideWorldBounds(true);
 
     // Face left by default toward advancing player
     this.facing = -1;
     this.setFlipX(true);
+
+    if (this.usesRealSheet) {
+      safePlay(this, ANIM_KEYS.TROOPER_IDLE);
+    }
   }
 
   protected override onActivated(time: number): void {
@@ -100,6 +122,9 @@ export class ShieldTrooper extends Enemy {
 
     if (player.getIsDead()) {
       body.setVelocityX(0);
+      if (this.usesRealSheet) {
+        safePlay(this, ANIM_KEYS.TROOPER_IDLE);
+      }
       return;
     }
 
@@ -139,8 +164,8 @@ export class ShieldTrooper extends Enemy {
         this.burstRemaining = cfg.FIRE_BURST_COUNT;
       }
 
-      const muzzleX = this.x + this.facing * 14;
-      const muzzleY = this.y - 16;
+      const muzzleX = this.x + this.facing * (this.usesRealSheet ? 22 : 14);
+      const muzzleY = this.y - (this.usesRealSheet ? 33 : 16);
       const angleRad = this.facing === 1 ? 0 : Math.PI;
 
       this.callbacks.onFire({
@@ -151,11 +176,26 @@ export class ShieldTrooper extends Enemy {
         textureKey: TEXTURE_KEYS.ENEMY_BULLET,
       });
 
+      this.shootAnimUntil = time + 180;
+      if (this.usesRealSheet) {
+        safePlay(this, ANIM_KEYS.TROOPER_SHOOT, false);
+      }
+
       this.burstRemaining -= 1;
       if (this.burstRemaining > 0) {
         this.nextActionAt = time + cfg.BURST_INTERVAL_MS;
       } else {
         this.nextActionAt = time + cfg.BURST_COOLDOWN_MS;
+      }
+    }
+
+    if (this.usesRealSheet && time >= this.shootAnimUntil) {
+      if (Math.abs(vx) > 1) {
+        if (!safePlay(this, ANIM_KEYS.TROOPER_WALK)) {
+          safePlay(this, ANIM_KEYS.TROOPER_IDLE);
+        }
+      } else {
+        safePlay(this, ANIM_KEYS.TROOPER_IDLE);
       }
     }
   }

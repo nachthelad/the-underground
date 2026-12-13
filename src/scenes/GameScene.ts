@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ANIM_KEYS, ASSET_KEYS, PARALLAX_CONFIG } from '../config/assets';
 import {
   CAMERA_CONFIG,
   CRATE_CONFIG,
@@ -62,6 +63,7 @@ import {
   WaveManager,
   type WaveEnemySpawn,
 } from '../systems/WaveManager';
+import { getEntityCenterY, safePlay } from '../utils/spriteHelpers';
 
 interface CrateObject extends Phaser.Physics.Arcade.Sprite {
   hp: number;
@@ -1008,7 +1010,7 @@ export class GameScene extends Phaser.Scene {
         mx,
         my,
         this.player.x,
-        this.player.y - 14
+        this.player.getTorsoY()
       );
       if (dist <= blastRadius + 10) {
         this.player.takeHit(this.time.now, mx);
@@ -1754,8 +1756,8 @@ export class GameScene extends Phaser.Scene {
 
   private updateParallax(): void {
     const scrollX = this.cameras.main.scrollX;
-    this.bgFar.tilePositionX = scrollX * 0.22;
-    this.bgMid.tilePositionX = scrollX * 0.55;
+    this.bgFar.tilePositionX = scrollX * PARALLAX_CONFIG.FAR_FACTOR;
+    this.bgMid.tilePositionX = scrollX * PARALLAX_CONFIG.MID_FACTOR;
   }
 
   private updateIdleGoPrompt(delta: number, scrollX: number): void {
@@ -1831,11 +1833,8 @@ export class GameScene extends Phaser.Scene {
 
     this.spawnMuzzleFlash(x, y, angleRad);
     if (weapon.behavior === 'bullet' || weapon.behavior === 'pellet') {
-      this.spawnShellCasing(
-        this.player.x + facing * 2,
-        this.player.y - (this.player.getIsCrouching() ? 10 : 18),
-        facing
-      );
+      const shellPos = this.player.getShellEjectPosition(facing);
+      this.spawnShellCasing(shellPos.x, shellPos.y, facing);
     }
   }
 
@@ -1872,7 +1871,7 @@ export class GameScene extends Phaser.Scene {
     this.waveManager.notifyEnemyKilled(enemy);
 
     const ex = enemy.x;
-    const ey = enemy.y - enemy.displayHeight * 0.45;
+    const ey = getEntityCenterY(enemy);
 
     if (enemy instanceof TerraDreadnought || enemy instanceof VulcanBoss) {
       this.handleBossDefeated(enemy, ex, ey, enemy.scoreValue);
@@ -2075,7 +2074,11 @@ export class GameScene extends Phaser.Scene {
 
   private handlePlayerDamaged(): void {
     soundManager.playPlayerHurt();
-    this.sparkEmitter.emitParticleAt(this.player.x, this.player.y - 14, 10);
+    this.sparkEmitter.emitParticleAt(
+      this.player.x,
+      this.player.getTorsoY(),
+      10
+    );
     this.cameras.main.shake(
       CAMERA_CONFIG.HURT_SHAKE_DURATION_MS,
       CAMERA_CONFIG.HURT_SHAKE_INTENSITY
@@ -2086,7 +2089,7 @@ export class GameScene extends Phaser.Scene {
   private handleGameOver(): void {
     this.clearActiveEnemyHazards();
     soundManager.playExplosion(true);
-    this.spawnExplosionFx(this.player.x, this.player.y - 14, 38);
+    this.spawnExplosionFx(this.player.x, this.player.getTorsoY(), 38);
     this.cameras.main.shake(
       CAMERA_CONFIG.HURT_SHAKE_DURATION_MS,
       CAMERA_CONFIG.HURT_SHAKE_INTENSITY
@@ -2286,19 +2289,30 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnExplosionFx(x: number, y: number, radius: number): void {
-    const flash = this.add
-      .image(x, y, TEXTURE_KEYS.EXPLOSION_FLASH)
-      .setDepth(DEPTHS.FX)
-      .setScale(0.4);
+    if (this.anims.exists(ANIM_KEYS.FX_EXPLOSION)) {
+      const fx = this.add
+        .sprite(x, y, ASSET_KEYS.FX_EXPLOSION)
+        .setDepth(DEPTHS.FX)
+        .setScale(Math.max(0.75, radius / 32));
+      fx.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+        if (fx.active) fx.destroy();
+      });
+      safePlay(fx, ANIM_KEYS.FX_EXPLOSION, false);
+    } else {
+      const flash = this.add
+        .image(x, y, TEXTURE_KEYS.EXPLOSION_FLASH)
+        .setDepth(DEPTHS.FX)
+        .setScale(0.4);
 
-    this.tweens.add({
-      targets: flash,
-      scale: Math.max(1.1, radius / 22),
-      alpha: 0,
-      duration: 220,
-      ease: 'Cubic.easeOut',
-      onComplete: () => flash.destroy(),
-    });
+      this.tweens.add({
+        targets: flash,
+        scale: Math.max(1.1, radius / 22),
+        alpha: 0,
+        duration: 220,
+        ease: 'Cubic.easeOut',
+        onComplete: () => flash.destroy(),
+      });
+    }
 
     this.sparkEmitter.emitParticleAt(x, y, 16);
     this.smokeEmitter.emitParticleAt(x, y, 10);
@@ -2339,7 +2353,7 @@ export class GameScene extends Phaser.Scene {
     const enemyChildren = this.enemies.getChildren() as Enemy[];
     for (const enemy of [...enemyChildren]) {
       if (!enemy.active || enemy.getIsDead()) continue;
-      const enemyCenterY = enemy.y - enemy.displayHeight * 0.45;
+      const enemyCenterY = getEntityCenterY(enemy);
       const isBoss =
         enemy instanceof TerraDreadnought || enemy instanceof VulcanBoss;
       const extraRadius = isBoss ? 58 : 20;

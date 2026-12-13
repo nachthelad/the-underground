@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   DEPTHS,
   PLAYER_CONFIG,
@@ -10,6 +11,7 @@ import {
   type WeaponConfig,
   type WeaponId,
 } from '../config/weapons';
+import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 
 export interface PlayerFireEvent {
   x: number;
@@ -60,10 +62,12 @@ interface InputKeys {
 export class Player extends Phaser.Physics.Arcade.Sprite {
   private readonly keys: InputKeys;
   private readonly callbacks: PlayerCallbacks;
+  private readonly usesRealSheet: boolean;
 
   private facing: 1 | -1 = 1;
   private isCrouching = false;
   private currentAim: AimDirection = 'right';
+  private shootAnimUntil = 0;
 
   private coyoteTimerMs = 0;
   private jumpBufferTimerMs = 0;
@@ -90,7 +94,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     callbacks: PlayerCallbacks,
     initialState?: PlayerInitialState
   ) {
-    super(scene, x, y, TEXTURE_KEYS.PLAYER_STAND);
+    const usesRealSheet = isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET);
+    super(
+      scene,
+      x,
+      y,
+      usesRealSheet ? ASSET_KEYS.PLAYER_SHEET : TEXTURE_KEYS.PLAYER_STAND
+    );
+    this.usesRealSheet = usesRealSheet;
     this.callbacks = callbacks;
 
     if (initialState) {
@@ -114,6 +125,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setOrigin(0.5, 1);
     this.setDepth(DEPTHS.PLAYER);
     this.applyStandingHitbox();
+    if (this.usesRealSheet) {
+      safePlay(this, ANIM_KEYS.PLAYER_IDLE);
+    }
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setCollideWorldBounds(true);
@@ -172,6 +186,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.pointerShootHeld = false;
     this.setAlpha(1);
     this.clearTint();
+    if (this.usesRealSheet) {
+      safePlay(this, ANIM_KEYS.PLAYER_IDLE);
+    }
     const body = this.body as Phaser.Physics.Arcade.Body | null;
     if (body) {
       body.setVelocity(0, 0);
@@ -323,6 +340,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.nextFireAt > 0) this.nextFireAt += pausedDurationMs;
     if (this.nextGrenadeAt > 0) this.nextGrenadeAt += pausedDurationMs;
     if (this.dropThroughUntil > 0) this.dropThroughUntil += pausedDurationMs;
+    if (this.shootAnimUntil > 0) this.shootAnimUntil += pausedDurationMs;
   }
 
   public equipWeapon(weaponId: WeaponId, ammoOverride?: number): void {
@@ -364,6 +382,26 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   public getIsCrouching(): boolean {
     return this.isCrouching;
+  }
+
+  public getTorsoY(): number {
+    if (this.usesRealSheet) {
+      return this.y - (this.isCrouching ? 15 : 28);
+    }
+    return this.y - (this.isCrouching ? 10 : 16);
+  }
+
+  public getShellEjectPosition(facing: 1 | -1): { x: number; y: number } {
+    if (this.usesRealSheet) {
+      return {
+        x: this.x + facing * 4,
+        y: this.y - (this.isCrouching ? 21 : 31),
+      };
+    }
+    return {
+      x: this.x + facing * 2,
+      y: this.y - (this.isCrouching ? 10 : 18),
+    };
   }
 
   public updatePlayer(
@@ -478,8 +516,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.currentAim = this.facing === 1 ? 'right' : 'left';
     }
 
-    // 6. Visual placeholder state update
-    this.updateVisualPose();
+    // 6. Visual state update (animated sprite sheet or procedural fallback)
+    this.updateVisualPose(time, grounded, moveAxis !== 0);
 
     // 7. Firing weapons
     if (shootHeld && time >= this.nextFireAt) {
@@ -505,6 +543,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   private applyStandingHitbox(): void {
+    if (this.usesRealSheet) {
+      this.setAnchoredHitbox(20, 44);
+      return;
+    }
     this.setAnchoredHitbox(
       PLAYER_CONFIG.STAND_BODY_W,
       PLAYER_CONFIG.STAND_BODY_H
@@ -512,6 +554,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   private applyCrouchingHitbox(): void {
+    if (this.usesRealSheet) {
+      this.setAnchoredHitbox(22, 26);
+      return;
+    }
     this.setAnchoredHitbox(
       PLAYER_CONFIG.CROUCH_BODY_W,
       PLAYER_CONFIG.CROUCH_BODY_H
@@ -519,15 +565,33 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   private setAnchoredHitbox(width: number, height: number): void {
-    const body = this.body as Phaser.Physics.Arcade.Body;
-    const offsetX = (PLAYER_CONFIG.SPRITE_WIDTH - width) / 2;
-    const offsetY = PLAYER_CONFIG.SPRITE_HEIGHT - height;
-    body.setSize(width, height, false);
-    body.setOffset(offsetX, offsetY);
+    applyAnchoredHitbox(this, width, height, 'bottom');
   }
 
-  private updateVisualPose(): void {
+  private updateVisualPose(
+    time: number,
+    grounded: boolean,
+    isMoving: boolean
+  ): void {
     this.setFlipX(this.facing === -1);
+
+    if (this.usesRealSheet) {
+      let targetAnim: string = ANIM_KEYS.PLAYER_IDLE;
+      if (this.isCrouching) {
+        targetAnim = ANIM_KEYS.PLAYER_CROUCH;
+      } else if (!grounded) {
+        targetAnim = ANIM_KEYS.PLAYER_JUMP;
+      } else if (time < this.shootAnimUntil) {
+        targetAnim = ANIM_KEYS.PLAYER_SHOOT;
+      } else if (isMoving) {
+        targetAnim = ANIM_KEYS.PLAYER_RUN;
+      }
+
+      if (!safePlay(this, targetAnim)) {
+        safePlay(this, ANIM_KEYS.PLAYER_IDLE);
+      }
+      return;
+    }
 
     let targetTexture: string = TEXTURE_KEYS.PLAYER_STAND;
     if (this.currentAim === 'up') {
@@ -544,6 +608,42 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   private getMuzzlePosition(): { x: number; y: number; angleRad: number } {
+    if (this.usesRealSheet) {
+      const body = this.body as Phaser.Physics.Arcade.Body | null;
+      const isRunning = Boolean(body && Math.abs(body.velocity.x) > 10);
+      const standY = isRunning ? 29 : 33;
+      const crouchY = 21;
+      const horizX = this.isCrouching ? 17 : 21;
+
+      switch (this.currentAim) {
+        case 'up':
+          return {
+            x: this.x + this.facing * 2,
+            y: this.y - 52,
+            angleRad: -Math.PI / 2,
+          };
+        case 'down':
+          return {
+            x: this.x + this.facing * 2,
+            y: this.y - 4,
+            angleRad: Math.PI / 2,
+          };
+        case 'left':
+          return {
+            x: this.x - horizX,
+            y: this.y - (this.isCrouching ? crouchY : standY),
+            angleRad: Math.PI,
+          };
+        case 'right':
+        default:
+          return {
+            x: this.x + horizX,
+            y: this.y - (this.isCrouching ? crouchY : standY),
+            angleRad: 0,
+          };
+      }
+    }
+
     switch (this.currentAim) {
       case 'up':
         return {
@@ -578,6 +678,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const muzzle = this.getMuzzlePosition();
 
     this.nextFireAt = time + weapon.fireRateMs;
+    this.shootAnimUntil = time + 140;
+    if (this.usesRealSheet && !this.isCrouching) {
+      safePlay(this, ANIM_KEYS.PLAYER_SHOOT, false);
+    }
 
     this.callbacks.onFire({
       x: muzzle.x,
@@ -602,8 +706,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.bombs -= 1;
     this.nextGrenadeAt = time + PLAYER_CONFIG.GRENADE_COOLDOWN_MS;
 
-    const originX = this.x + this.facing * 8;
-    const originY = this.y - (this.isCrouching ? 12 : 20);
+    const originX = this.x + this.facing * (this.usesRealSheet ? 10 : 8);
+    const originY =
+      this.y -
+      (this.usesRealSheet
+        ? this.isCrouching
+          ? 24
+          : 38
+        : this.isCrouching
+          ? 12
+          : 20);
 
     this.callbacks.onGrenade({
       x: originX,

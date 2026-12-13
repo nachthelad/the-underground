@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
+import { ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   DEPTHS,
   ENEMY_CONFIG,
   GAME_CONFIG,
   TEXTURE_KEYS,
 } from '../config/constants';
+import { applyAnchoredHitbox } from '../utils/spriteHelpers';
 import {
   Enemy,
   type DamageSource,
@@ -75,8 +77,7 @@ export class TerraDreadnought extends Enemy {
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
     body.setImmovable(true);
-    body.setSize(118, 114, false);
-    body.setOffset(10, 2);
+    applyAnchoredHitbox(this, 118, 114, 'bottom');
 
     this.facing = -1;
     this.fxGraphics = scene.add.graphics().setDepth(DEPTHS.FX + 1);
@@ -107,7 +108,12 @@ export class TerraDreadnought extends Enemy {
     if (result === 'damaged') {
       if (!this.enraged && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
         this.enraged = true;
-        this.setTexture(TEXTURE_KEYS.BOSS_HULL_DAMAGED);
+        if (isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY)) {
+          this.baseTint = 0xffa8a8;
+          this.setTint(this.baseTint);
+        } else {
+          this.setTexture(TEXTURE_KEYS.BOSS_HULL_DAMAGED);
+        }
         this.bossCallbacks.onPhase2Triggered(this.x - 16, this.y - 58);
       }
       this.bossCallbacks.onHpChanged(
@@ -330,7 +336,7 @@ export class TerraDreadnought extends Enemy {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
     const muzzleX = this.x - 56;
     const muzzleY = this.y - (this.shotsRemaining % 2 === 0 ? 74 : 66);
-    const targetY = player.y - (player.getIsCrouching() ? 10 : 18);
+    const targetY = player.getTorsoY();
 
     const rawAngle = Phaser.Math.Angle.Between(
       muzzleX,

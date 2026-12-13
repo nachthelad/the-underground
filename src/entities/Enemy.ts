@@ -44,6 +44,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   protected facing: 1 | -1 = -1;
   protected waveOwned = false;
   protected clampToCamera = true;
+  protected baseTint: number | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -111,11 +112,19 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.setTintFill(0xffffff);
     this.scene.time.delayedCall(70, () => {
       if (this.active && !this.isDead) {
-        this.clearTint();
+        this.restoreBaseTint();
       }
     });
 
     return 'damaged';
+  }
+
+  protected restoreBaseTint(): void {
+    if (this.baseTint !== null) {
+      this.setTint(this.baseTint);
+    } else {
+      this.clearTint();
+    }
   }
 
   public updateEnemy(

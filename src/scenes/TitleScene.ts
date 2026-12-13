@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   GAME_CONFIG,
   SCENE_KEYS,
@@ -7,10 +8,11 @@ import {
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
+import { safePlay } from '../utils/spriteHelpers';
 
 export class TitleScene extends Phaser.Scene {
-  private bgFar!: Phaser.GameObjects.TileSprite;
-  private bgMid!: Phaser.GameObjects.TileSprite;
+  private bgFar: Phaser.GameObjects.TileSprite | null = null;
+  private bgMid: Phaser.GameObjects.TileSprite | null = null;
   private startPrompt!: Phaser.GameObjects.BitmapText;
   private muteText!: Phaser.GameObjects.BitmapText;
   private startBlinkTween: Phaser.Tweens.Tween | null = null;
@@ -33,19 +35,31 @@ export class TitleScene extends Phaser.Scene {
     const h = GAME_CONFIG.HEIGHT;
     const cx = w / 2;
 
-    // Animated subterranean industrial parallax backdrop
-    this.bgFar = this.add
-      .tileSprite(0, 0, w, h, TEXTURE_KEYS.BG_FAR)
-      .setOrigin(0, 0);
+    const hasRealTitleBg = isRealAssetLoaded(ASSET_KEYS.BG_TITLE);
+    if (hasRealTitleBg) {
+      this.bgFar = null;
+      this.bgMid = null;
+      this.add
+        .image(0, 0, ASSET_KEYS.BG_TITLE)
+        .setOrigin(0, 0)
+        .setDisplaySize(w, h);
+    } else {
+      // Animated subterranean industrial parallax backdrop (TileSprites)
+      this.bgFar = this.add
+        .tileSprite(0, 0, w, h, ASSET_KEYS.S1_BG_FAR)
+        .setOrigin(0, 0)
+        .setScrollFactor(0);
 
-    this.bgMid = this.add
-      .tileSprite(0, 0, w, h, TEXTURE_KEYS.BG_MID)
-      .setOrigin(0, 0)
-      .setAlpha(0.82);
+      this.bgMid = this.add
+        .tileSprite(0, 0, w, h, ASSET_KEYS.S1_BG_MID)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setAlpha(0.82);
+    }
 
     // Dark cinematic vignette + top/bottom arcade chrome
     const overlay = this.add.graphics();
-    overlay.fillStyle(0x090b10, 0.62);
+    overlay.fillStyle(0x090b10, hasRealTitleBg ? 0.36 : 0.62);
     overlay.fillRect(0, 0, w, h);
 
     // Top HUD strip
@@ -125,11 +139,21 @@ export class TitleScene extends Phaser.Scene {
       0xfb923c
     ).setOrigin(0.5);
 
-    // Hero sprite flanking the start prompt
-    this.add
-      .image(cx - 182, 174, TEXTURE_KEYS.PLAYER_STAND)
-      .setOrigin(0.5, 1)
-      .setScale(1.25);
+    // Hero sprite flanking the start prompt (real animated sheet or placeholder)
+    if (!hasRealTitleBg) {
+      if (isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET)) {
+        const heroSprite = this.add
+          .sprite(cx - 182, 174, ASSET_KEYS.PLAYER_SHEET)
+          .setOrigin(0.5, 1)
+          .setScale(0.75);
+        safePlay(heroSprite, ANIM_KEYS.PLAYER_IDLE);
+      } else {
+        this.add
+          .image(cx - 182, 174, TEXTURE_KEYS.PLAYER_STAND)
+          .setOrigin(0.5, 1)
+          .setScale(1.25);
+      }
+    }
 
     // Crisp 2x blinking PRESS ENTER / START prompt
     this.startPrompt = createPixelText(
@@ -200,6 +224,7 @@ export class TitleScene extends Phaser.Scene {
       this.updateMuteLabel();
     };
     const onPointerDown = (pointer: Phaser.Input.Pointer): void => {
+      // Allow clicking the top-right mute indicator without starting
       if (pointer.x >= w - 104 && pointer.y <= 22) {
         soundManager.unlock();
         soundManager.toggleMute();
@@ -226,8 +251,12 @@ export class TitleScene extends Phaser.Scene {
 
   public override update(_time: number, delta: number): void {
     const dt = delta / 1000;
-    this.bgFar.tilePositionX += dt * 12;
-    this.bgMid.tilePositionX += dt * 28;
+    if (this.bgFar) {
+      this.bgFar.tilePositionX += dt * 12;
+    }
+    if (this.bgMid) {
+      this.bgMid.tilePositionX += dt * 28;
+    }
   }
 
   private updateMuteLabel(): void {
@@ -240,6 +269,7 @@ export class TitleScene extends Phaser.Scene {
     if (this.isStarting) return;
     this.isStarting = true;
 
+    // Unlock AudioContext on explicit user gesture and play arcade coin/start jingle
     soundManager.unlock();
     soundManager.stopMusic();
     soundManager.playCoinStart();

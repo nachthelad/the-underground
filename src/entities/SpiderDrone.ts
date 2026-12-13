@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
+import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   ENEMY_CONFIG,
   GAME_CONFIG,
   TEXTURE_KEYS,
 } from '../config/constants';
+import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 import { Enemy, type EnemyCallbacks } from './Enemy';
 import type { Player } from './Player';
 
@@ -12,6 +14,7 @@ type DroneState = 'patrol' | 'telegraph';
 export class SpiderDrone extends Enemy {
   private readonly baseY: number;
   private readonly hoverPhase: number;
+  private readonly usesRealSheet: boolean;
 
   private aiState: DroneState = 'patrol';
   private stateEndsAt = 0;
@@ -22,23 +25,34 @@ export class SpiderDrone extends Enemy {
     y: number,
     callbacks: EnemyCallbacks
   ) {
+    const usesRealSheet = isRealAssetLoaded(ASSET_KEYS.DRONE_SHEET);
     super(
       scene,
       x,
       y,
-      TEXTURE_KEYS.ENEMY_SPIDER_DRONE,
+      usesRealSheet ? ASSET_KEYS.DRONE_SHEET : TEXTURE_KEYS.ENEMY_SPIDER_DRONE,
       ENEMY_CONFIG.SPIDER_DRONE.HP,
       ENEMY_CONFIG.SPIDER_DRONE.SCORE,
       callbacks
     );
 
+    this.usesRealSheet = usesRealSheet;
     this.baseY = y;
     this.hoverPhase = Phaser.Math.FloatBetween(0, Math.PI * 2);
 
     this.setOrigin(0.5, 0.5);
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
-    body.setSize(20, 16, true);
+    applyAnchoredHitbox(
+      this,
+      this.usesRealSheet ? 28 : 20,
+      this.usesRealSheet ? 26 : 16,
+      'center'
+    );
+
+    if (this.usesRealSheet) {
+      safePlay(this, ANIM_KEYS.DRONE_HOVER);
+    }
   }
 
   protected override onActivated(time: number): void {
@@ -84,7 +98,11 @@ export class SpiderDrone extends Enemy {
         this.aiState = 'telegraph';
         this.stateEndsAt = time + cfg.TELEGRAPH_MS;
         body.setVelocityX(0);
-        this.setTexture(TEXTURE_KEYS.ENEMY_SPIDER_DRONE_TELEGRAPH);
+        if (this.usesRealSheet) {
+          safePlay(this, ANIM_KEYS.DRONE_TELEGRAPH);
+        } else {
+          this.setTexture(TEXTURE_KEYS.ENEMY_SPIDER_DRONE_TELEGRAPH);
+        }
       }
       return;
     }
@@ -92,14 +110,24 @@ export class SpiderDrone extends Enemy {
     // Telegraphing phase: hold still and blink crimson core before firing aimed orb
     body.setVelocityX(0);
     const pulse = Math.floor(time / 70) % 2 === 0;
-    this.setTexture(
-      pulse
-        ? TEXTURE_KEYS.ENEMY_SPIDER_DRONE_TELEGRAPH
-        : TEXTURE_KEYS.ENEMY_SPIDER_DRONE
-    );
+    if (this.usesRealSheet) {
+      if (!safePlay(this, ANIM_KEYS.DRONE_TELEGRAPH)) {
+        if (pulse) {
+          this.setTint(0xff6b6b);
+        } else {
+          this.restoreBaseTint();
+        }
+      }
+    } else {
+      this.setTexture(
+        pulse
+          ? TEXTURE_KEYS.ENEMY_SPIDER_DRONE_TELEGRAPH
+          : TEXTURE_KEYS.ENEMY_SPIDER_DRONE
+      );
+    }
 
     if (time >= this.stateEndsAt) {
-      const targetAimY = player.y - (player.getIsCrouching() ? 10 : 16);
+      const targetAimY = player.getTorsoY();
       const angleRad = Phaser.Math.Angle.Between(
         this.x,
         this.y,
@@ -109,7 +137,7 @@ export class SpiderDrone extends Enemy {
 
       this.callbacks.onFire({
         x: this.x,
-        y: this.y + 4,
+        y: this.usesRealSheet ? this.y : this.y + 4,
         angleRad,
         speed: cfg.ORB_SPEED,
         textureKey: TEXTURE_KEYS.ENEMY_ORB,
@@ -117,7 +145,12 @@ export class SpiderDrone extends Enemy {
 
       this.aiState = 'patrol';
       this.stateEndsAt = time + cfg.FIRE_COOLDOWN_MS;
-      this.setTexture(TEXTURE_KEYS.ENEMY_SPIDER_DRONE);
+      if (this.usesRealSheet) {
+        this.restoreBaseTint();
+        safePlay(this, ANIM_KEYS.DRONE_HOVER);
+      } else {
+        this.setTexture(TEXTURE_KEYS.ENEMY_SPIDER_DRONE);
+      }
     }
   }
 }

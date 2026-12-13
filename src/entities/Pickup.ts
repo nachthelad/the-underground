@@ -1,6 +1,12 @@
 import Phaser from 'phaser';
+import {
+  ASSET_KEYS,
+  isRealAssetLoaded,
+  PICKUP_SHEET_FRAMES,
+} from '../config/assets';
 import { DEPTHS, TEXTURE_KEYS } from '../config/constants';
 import type { WeaponId } from '../config/weapons';
+import { applyAnchoredHitbox, hasTextureFrame } from '../utils/spriteHelpers';
 
 export type PickupKind = Exclude<WeaponId, 'PISTOL'> | 'BOMB';
 
@@ -31,7 +37,17 @@ export class Pickup extends Phaser.Physics.Arcade.Sprite {
     kind: PickupKind,
     withHop = false
   ) {
-    super(scene, x, y, PICKUP_TEXTURES[kind]);
+    const frameIdx = PICKUP_SHEET_FRAMES[kind];
+    const useRealSheet =
+      isRealAssetLoaded(ASSET_KEYS.PICKUP_SHEET) &&
+      hasTextureFrame(scene, ASSET_KEYS.PICKUP_SHEET, frameIdx);
+    super(
+      scene,
+      x,
+      y,
+      useRealSheet ? ASSET_KEYS.PICKUP_SHEET : PICKUP_TEXTURES[kind],
+      useRealSheet ? frameIdx : undefined
+    );
     this.kind = kind;
     this.popupLabel = PICKUP_LABELS[kind];
 
@@ -41,9 +57,8 @@ export class Pickup extends Phaser.Physics.Arcade.Sprite {
     this.setOrigin(0.5, 1);
     this.setDepth(DEPTHS.PICKUPS);
 
+    applyAnchoredHitbox(this, 14, 14, 'bottom');
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(14, 14, false);
-    body.setOffset(1, 2);
     body.setCollideWorldBounds(true);
     body.setBounceY(0.28);
     body.setDragX(180);

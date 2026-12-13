@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "assets:resize": "python scripts/process_assets.py"
   },
   "dependencies": {
     "phaser": "^3.88.2"

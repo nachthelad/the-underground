@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
+import { ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
   DEPTHS,
   ENEMY_CONFIG,
   TEXTURE_KEYS,
 } from '../config/constants';
+import { applyAnchoredHitbox } from '../utils/spriteHelpers';
 import {
   Enemy,
   type DamageSource,
@@ -85,8 +87,7 @@ export class VulcanBoss extends Enemy {
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
     body.setImmovable(true);
-    body.setSize(112, 118, false);
-    body.setOffset(14, 10);
+    applyAnchoredHitbox(this, 112, 118, 'bottom', 4);
 
     this.facing = -1;
     this.fxGraphics = scene.add.graphics().setDepth(DEPTHS.FX + 1);
@@ -152,7 +153,12 @@ export class VulcanBoss extends Enemy {
 
     if (!this.enraged && this.hp <= this.maxHp * 0.5) {
       this.enraged = true;
-      this.setTexture(TEXTURE_KEYS.VULCAN_HULL_DAMAGED);
+      if (isRealAssetLoaded(ASSET_KEYS.BOSS2_BODY)) {
+        this.baseTint = 0xffb399;
+        this.setTint(this.baseTint);
+      } else {
+        this.setTexture(TEXTURE_KEYS.VULCAN_HULL_DAMAGED);
+      }
       this.bossCallbacks.onPhase2Triggered(coreX, coreY);
     }
 
@@ -162,7 +168,7 @@ export class VulcanBoss extends Enemy {
     this.setTintFill(isCoreHit ? 0xfef08a : 0xffffff);
     this.scene.time.delayedCall(65, () => {
       if (this.active && !this.isDead) {
-        this.clearTint();
+        this.restoreBaseTint();
       }
     });
 
