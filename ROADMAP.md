@@ -1,0 +1,34 @@
+# The Underground — Roadmap de Próximas Mejoras
+
+Ideas y features planificadas para futuras iteraciones (post-implementación de Nacho Cheese, 4 armas con spritesheets propios y animación `jump_up`).
+
+---
+
+## 1. Jugabilidad y combate (alto impacto inmediato)
+
+- [ ] **Ataque cuerpo a cuerpo automático (cuchillo / patada)**: al disparar a muy corta distancia de infantería (`ShieldTrooper`) o cajas, ejecutar un golpe melee rápido que ignore escudos frontales y otorgue bonus de puntos.
+- [ ] **Animaciones de combate faltantes y apuntado**:
+  - `run_shoot` (correr disparando), `crouch_shoot` (agachado disparando), `hurt` / `death`.
+  - Evaluar apuntado diagonal (8 direcciones) para mejorar el combate vertical.
+- [ ] **Vehículo / Slug pilotable (Mining Rig / Drill Tank)**: sección dedicada en Stage 1 o Stage 2 con armadura propia (3 hits), cañón pesado y eyección antes de explotar.
+- [ ] **Combo / Multiplicador de puntaje + Stage Clear Tally**: encadenar bajas o rescatar aliados sin recibir daño suma multiplicador; al completar cada nivel mostrar pantalla resumen tipo Neo Geo (aliados rescatados × bonus, precisión, tiempo restante).
+
+## 2. Contenido (personajes, armas, niveles y enemigos)
+
+- [ ] **2do personaje jugable (`slot_2` en `src/config/characters.ts`)**: aprovechar la arquitectura ya armada (`CharacterSelectScene` + `stats`) para sumar un personaje más ágil (mayor velocidad/salto o doble salto, menor armadura o distinta arma base).
+- [ ] **Stage 3 (ej. *Orbital Elevator* o *Bio-Reactor Core*) y nuevos enemigos**:
+  - **Sniper / Lanzagranadas en plataformas elevadas** (para explotar `aim_up` y `jump_up`).
+  - **Torreta de techo/pared** y/o **enemigo kamikaze rápido** para variar el ritmo entre `ShieldTrooper` y `SpiderDrone`.
+- [ ] **Nuevas armas**:
+  - **Heavy Machine Gun (HMG)**: ráfaga rápida con ligera dispersión.
+  - **Flamethrower**: corto alcance, daño continuo que atraviesa escudos.
+
+## 3. Modos, controles y pulido arcade
+
+- [ ] **Soporte nativo para Gamepad (Gamepad API)**: compatibilidad con joysticks Xbox / PlayStation / Switch en navegador.
+- [ ] **Selector de dificultad (Easy / Arcade / Insane)** y **Boss Rush Mode** (desbloqueable al terminar la campaña, con tabla propia en `HighScoreManager`).
+- [ ] **Co-op local 2P**: usando los slots de personajes (teclado compartido o gamepad).
+- [ ] **"Juice" y feedback visual**:
+  - Hitstop breve (20–40 ms) en impactos de Rocket/Shotgun y golpes finales de jefes.
+  - Humo persistente en enemigos/jefes muy dañados.
+  - Números flotantes de score y pickups (`+500`, `1UP!`, `HEAVY!`) usando `PixelFont`.
