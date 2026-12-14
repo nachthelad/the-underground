@@ -141,6 +141,7 @@ export const CAMERA_CONFIG = {
 export const SCENE_KEYS = {
   BOOT: 'BootScene',
   TITLE: 'TitleScene',
+  CHARACTER_SELECT: 'CharacterSelectScene',
   GAME: 'GameScene',
   HUD: 'HudScene',
   VICTORY: 'VictoryScene',
@@ -172,11 +173,17 @@ export const TEXTURE_KEYS = {
   PLAYER_AIM_UP: 'player_aim_up',
   PLAYER_AIM_DOWN: 'player_aim_down',
 
-  // Projectiles
-  BULLET_PISTOL: 'bullet_pistol',
-  BULLET_SHOTGUN: 'bullet_shotgun',
-  BULLET_ROCKET: 'bullet_rocket',
-  BULLET_LASER: 'bullet_laser',
+  // Equipped Weapons (manifest keys)
+  WEAPON_PISTOL: ASSET_KEYS.WEAPON_PISTOL,
+  WEAPON_SHOTGUN: ASSET_KEYS.WEAPON_SHOTGUN,
+  WEAPON_ROCKET: ASSET_KEYS.WEAPON_ROCKET,
+  WEAPON_LASER: ASSET_KEYS.WEAPON_LASER,
+
+  // Projectiles (manifest keys with procedural fallback)
+  BULLET_PISTOL: ASSET_KEYS.PROJ_PISTOL,
+  BULLET_SHOTGUN: ASSET_KEYS.PROJ_SHOTGUN,
+  BULLET_ROCKET: ASSET_KEYS.PROJ_ROCKET,
+  BULLET_LASER: ASSET_KEYS.PROJ_LASER,
   ENEMY_BULLET: 'enemy_bullet',
   ENEMY_HEAVY_BULLET: 'enemy_heavy_bullet',
   ENEMY_ORB: 'enemy_orb',
@@ -201,7 +208,7 @@ export const TEXTURE_KEYS = {
   VULCAN_FIREBALL: 'vulcan_fireball',
   VULCAN_MISSILE: 'vulcan_missile',
   MAGMA_ORB: 'magma_orb',
-  SUPPLY_CAGE: 'supply_cage',
+  SUPPLY_CAGE: ASSET_KEYS.SUPPLY_CAGE,
 
   // Procedural Ally & Pickup Fallbacks
   ALLY_CAPTIVE: 'ally_captive',
@@ -214,12 +221,17 @@ export const TEXTURE_KEYS = {
 
   // FX & Environment
   MUZZLE_FLASH: 'muzzle_flash',
+  MUZZLE_PISTOL: ASSET_KEYS.MUZZLE_PISTOL,
+  MUZZLE_SHOTGUN: ASSET_KEYS.MUZZLE_SHOTGUN,
+  MUZZLE_ROCKET: ASSET_KEYS.MUZZLE_ROCKET,
+  MUZZLE_LASER: ASSET_KEYS.MUZZLE_LASER,
   SHELL_CASING: 'shell_casing',
   CRATE: 'crate',
   CRATE_DAMAGED: 'crate_damaged',
   DEBRIS_WOOD: 'debris_wood',
   PARTICLE_SPARK: 'particle_spark',
   PARTICLE_SHIELD_SPARK: 'particle_shield_spark',
+  PARTICLE_LASER_SPARK: 'particle_laser_spark',
   PARTICLE_SMOKE: 'particle_smoke',
   EXPLOSION_FLASH: ASSET_KEYS.FX_EXPLOSION,
   GROUND_TILE: 'ground_tile',

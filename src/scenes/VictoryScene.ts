@@ -194,10 +194,15 @@ export class VictoryScene extends Phaser.Scene {
 
     // Hero silhouette standing over the liberated underground (fallback mode)
     if (!isRealAssetLoaded(ASSET_KEYS.BG_VICTORY)) {
-      const heroKey = isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET)
-        ? ASSET_KEYS.PLAYER_SHEET
-        : TEXTURE_KEYS.PLAYER_STAND;
-      const heroScale = isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET) ? 0.85 : 1.45;
+      const hasRealHero =
+        isRealAssetLoaded(ASSET_KEYS.NACHO_PISTOL) ||
+        isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET);
+      const heroKey = isRealAssetLoaded(ASSET_KEYS.NACHO_PISTOL)
+        ? ASSET_KEYS.NACHO_PISTOL
+        : isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET)
+          ? ASSET_KEYS.PLAYER_SHEET
+          : TEXTURE_KEYS.PLAYER_STAND;
+      const heroScale = hasRealHero ? 0.85 : 1.45;
 
       const hero = this.add
         .image(60, 204, heroKey)

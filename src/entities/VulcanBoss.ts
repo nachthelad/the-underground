@@ -24,6 +24,7 @@ export interface VulcanProjectileRequest {
   rotateToVelocity: boolean;
   blastRadius: number;
   withSmoke?: boolean;
+  passThroughPlatforms?: boolean;
 }
 
 export interface VulcanBossCallbacks extends EnemyCallbacks {
@@ -513,12 +514,12 @@ export class VulcanBoss extends Enemy {
       this.fxGraphics.fillCircle(pod1X, podY, 3);
       this.fxGraphics.fillCircle(pod2X, podY, 3);
 
-      // Draw downward drop reticles along the top edge so player can plan evasion
+      // Draw downward drop reticles all the way to the lava surface (missiles pierce platforms!)
       for (const tx of this.missileTargets) {
         this.fxGraphics.fillStyle(pulse ? 0xfef08a : 0xef4444, 0.9);
         this.fxGraphics.fillTriangle(tx - 5, 34, tx + 5, 34, tx, 42);
-        this.fxGraphics.lineStyle(1, 0xef4444, pulse ? 0.45 : 0.18);
-        this.fxGraphics.lineBetween(tx, 42, tx, 204);
+        this.fxGraphics.lineStyle(1, 0xef4444, pulse ? 0.55 : 0.22);
+        this.fxGraphics.lineBetween(tx, 42, tx, 240);
       }
 
       if (time >= this.nextActionAt) {
@@ -538,6 +539,8 @@ export class VulcanBoss extends Enemy {
       for (const tx of remainingTargets) {
         this.fxGraphics.fillStyle(0xef4444, 0.75);
         this.fxGraphics.fillTriangle(tx - 4, 34, tx + 4, 34, tx, 40);
+        this.fxGraphics.lineStyle(1, 0xef4444, 0.24);
+        this.fxGraphics.lineBetween(tx, 40, tx, 240);
       }
 
       if (time >= this.nextActionAt) {
@@ -676,6 +679,7 @@ export class VulcanBoss extends Enemy {
       rotateToVelocity: true,
       blastRadius: 26,
       withSmoke: true,
+      passThroughPlatforms: true,
     });
   }
 

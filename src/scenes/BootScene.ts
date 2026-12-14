@@ -63,6 +63,7 @@ export class BootScene extends Phaser.Scene {
 
     this.generateUiTextures();
     this.generatePlayerTextures();
+    this.generateWeaponTextures();
     this.generateEnemyTextures();
     this.generateAllyAndPickupTextures();
     this.generateProjectileTextures();
@@ -125,6 +126,10 @@ export class BootScene extends Phaser.Scene {
   }
 
   private ensureSpritesheetFallbacks(): void {
+    this.copyFallbackTexture(ASSET_KEYS.NACHO_PISTOL, TEXTURE_KEYS.PLAYER_STAND);
+    this.copyFallbackTexture(ASSET_KEYS.NACHO_SHOTGUN, TEXTURE_KEYS.PLAYER_STAND);
+    this.copyFallbackTexture(ASSET_KEYS.NACHO_ROCKET, TEXTURE_KEYS.PLAYER_STAND);
+    this.copyFallbackTexture(ASSET_KEYS.NACHO_LASER, TEXTURE_KEYS.PLAYER_STAND);
     this.copyFallbackTexture(ASSET_KEYS.PLAYER_SHEET, TEXTURE_KEYS.PLAYER_STAND);
     this.copyFallbackTexture(
       ASSET_KEYS.TROOPER_SHEET,
@@ -396,6 +401,51 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(13, 18, 3, 12);
       g.fillStyle(0xffd166, 1);
       g.fillRect(13, 29, 3, 2);
+    });
+  }
+
+  private generateWeaponTextures(): void {
+    // Procedural fallbacks for equipped weapon sprites (only used if PNG is missing)
+    this.makeTexture(TEXTURE_KEYS.WEAPON_PISTOL, 16, 10, (g) => {
+      g.fillStyle(0x14161c, 1);
+      g.fillRect(1, 0, 14, 5);
+      g.fillRect(1, 4, 6, 6);
+      g.fillStyle(0x64748b, 1);
+      g.fillRect(2, 1, 12, 3);
+      g.fillStyle(0x334155, 1);
+      g.fillRect(2, 4, 4, 5);
+    });
+
+    this.makeTexture(TEXTURE_KEYS.WEAPON_SHOTGUN, 30, 10, (g) => {
+      g.fillStyle(0x14161c, 1);
+      g.fillRect(0, 1, 29, 6);
+      g.fillStyle(0x92400e, 1);
+      g.fillRect(1, 2, 8, 4);
+      g.fillStyle(0x64748b, 1);
+      g.fillRect(9, 2, 19, 3);
+      g.fillStyle(0xb45309, 1);
+      g.fillRect(16, 4, 8, 2);
+    });
+
+    this.makeTexture(TEXTURE_KEYS.WEAPON_ROCKET, 32, 12, (g) => {
+      g.fillStyle(0x14161c, 1);
+      g.fillRect(0, 2, 31, 7);
+      g.fillStyle(0x4d7c0f, 1);
+      g.fillRect(3, 3, 24, 5);
+      g.fillStyle(0xfacc15, 1);
+      g.fillRect(24, 3, 2, 5);
+      g.fillStyle(0xdc2626, 1);
+      g.fillRect(29, 4, 2, 3);
+    });
+
+    this.makeTexture(TEXTURE_KEYS.WEAPON_LASER, 28, 10, (g) => {
+      g.fillStyle(0x14161c, 1);
+      g.fillRect(0, 1, 27, 7);
+      g.fillStyle(0xe2e8f0, 1);
+      g.fillRect(4, 2, 15, 4);
+      g.fillStyle(0x22d3ee, 1);
+      g.fillRect(7, 3, 9, 2);
+      g.fillRect(23, 3, 3, 2);
     });
   }
 
@@ -1077,6 +1127,38 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(4, 2, 2, 6);
     });
 
+    // Per-weapon muzzle flash fallbacks
+    this.makeTexture(TEXTURE_KEYS.MUZZLE_PISTOL, 10, 10, (g) => {
+      g.fillStyle(0xff9f1c, 1);
+      g.fillRect(1, 3, 8, 4);
+      g.fillRect(3, 1, 4, 8);
+      g.fillStyle(0xfffbeb, 1);
+      g.fillRect(3, 4, 4, 2);
+    });
+
+    this.makeTexture(TEXTURE_KEYS.MUZZLE_SHOTGUN, 18, 16, (g) => {
+      g.fillStyle(0xf97316, 0.95);
+      g.fillTriangle(0, 8, 17, 1, 17, 15);
+      g.fillStyle(0xfef08a, 1);
+      g.fillTriangle(0, 8, 10, 4, 10, 12);
+    });
+
+    this.makeTexture(TEXTURE_KEYS.MUZZLE_ROCKET, 14, 14, (g) => {
+      g.fillStyle(0xef4444, 0.9);
+      g.fillCircle(7, 7, 6);
+      g.fillStyle(0xfacc15, 1);
+      g.fillCircle(7, 7, 4);
+      g.fillStyle(0xfffbeb, 1);
+      g.fillCircle(7, 7, 2);
+    });
+
+    this.makeTexture(TEXTURE_KEYS.MUZZLE_LASER, 12, 12, (g) => {
+      g.fillStyle(0x22d3ee, 0.9);
+      g.fillCircle(6, 6, 5);
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(6, 6, 2);
+    });
+
     this.makeTexture(TEXTURE_KEYS.SHELL_CASING, 3, 2, (g) => {
       g.fillStyle(0xf59e0b, 1);
       g.fillRect(0, 0, 3, 2);
@@ -1104,6 +1186,15 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(0, 0, 4, 4);
       g.fillStyle(0xffffff, 1);
       g.fillRect(1, 1, 2, 2);
+    });
+
+    // Cyan electric spark for piercing Laser impacts
+    this.makeTexture(TEXTURE_KEYS.PARTICLE_LASER_SPARK, 5, 5, (g) => {
+      g.fillStyle(0x06b6d4, 0.95);
+      g.fillRect(2, 0, 1, 5);
+      g.fillRect(0, 2, 5, 1);
+      g.fillStyle(0xecfeff, 1);
+      g.fillRect(1, 1, 3, 3);
     });
 
     this.makeTexture(TEXTURE_KEYS.PARTICLE_SMOKE, 8, 8, (g) => {

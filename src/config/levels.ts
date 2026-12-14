@@ -4,6 +4,7 @@ import {
   GAME_CONFIG,
   TEXTURE_KEYS,
 } from './constants';
+import type { CharacterId } from './characters';
 import type { WeaponId } from './weapons';
 import type { PickupKind } from '../entities/Pickup';
 import type {
@@ -23,10 +24,12 @@ export interface CarryOverState {
   weaponId: WeaponId;
   ammo: number | null;
   bombs: number;
+  characterId?: CharacterId;
 }
 
 export interface GameSceneInitData {
   stageId?: StageId;
+  characterId?: CharacterId;
   carryOverState?: CarryOverState;
 }
 
@@ -317,7 +320,7 @@ export const STAGE_2: StageConfig = {
     { x: 1694, intervalMs: 3500, initialDelayMs: 1000, warnMs: 850, peakHeight: 108 },
     { x: 1824, intervalMs: 3800, initialDelayMs: 2400, warnMs: 850, peakHeight: 94 },
     { x: 2591, intervalMs: 3700, initialDelayMs: 1200, warnMs: 850, peakHeight: 104 },
-    { x: 2862, intervalMs: 4800, initialDelayMs: 2800, warnMs: 950, peakHeight: 92 },
+    { x: 2891, intervalMs: 4800, initialDelayMs: 2800, warnMs: 950, peakHeight: 92 },
   ],
   platforms: [
     // Opening catwalk
@@ -342,10 +345,12 @@ export const STAGE_2: StageConfig = {
     { x: 2478, y: 206, width: 96, solid: true },
     { x: 2608, y: 196, width: 96, solid: true },
     // Vulcan-02 Boss Arena broken metal platforms over Lava Lake (2720..3200)
-    { x: 2736, y: 204, width: 112, solid: true },
-    { x: 2876, y: 204, width: 96, solid: true },
-    { x: 2756, y: 148, width: 112 },
-    { x: 2896, y: 148, width: 88 },
+    // Lower deck covers beneath the upper drop gap so descending never drops into lava
+    { x: 2728, y: 204, width: 148, solid: true },
+    { x: 2906, y: 204, width: 84, solid: true },
+    // Upper deck: wide 56px center gap (2822..2878) for effortless walking drop-down
+    { x: 2734, y: 148, width: 88 },
+    { x: 2878, y: 148, width: 102 },
   ],
   scaffoldPoles: [
     // Support trusses plunging into the lava beneath catwalks
@@ -362,14 +367,14 @@ export const STAGE_2: StageConfig = {
     { x: 1722, y: 186, height: 68 },
     { x: 1794, y: 186, height: 68 },
     // Boss arena broken scaffold trusses
-    { x: 2746, y: 212, height: 42 },
-    { x: 2834, y: 212, height: 42 },
-    { x: 2886, y: 212, height: 42 },
-    { x: 2958, y: 212, height: 42 },
-    { x: 2766, y: 156, height: 48 },
-    { x: 2856, y: 156, height: 48 },
-    { x: 2906, y: 156, height: 48 },
-    { x: 2970, y: 156, height: 48 },
+    { x: 2738, y: 212, height: 42 },
+    { x: 2862, y: 212, height: 42 },
+    { x: 2916, y: 212, height: 42 },
+    { x: 2978, y: 212, height: 42 },
+    { x: 2744, y: 156, height: 48 },
+    { x: 2810, y: 156, height: 48 },
+    { x: 2888, y: 156, height: 48 },
+    { x: 2968, y: 156, height: 48 },
   ],
   crates: [
     { x: 232, y: 186 - CRATE_CONFIG.HEIGHT / 2 },

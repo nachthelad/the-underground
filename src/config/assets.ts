@@ -13,10 +13,30 @@ export const ASSET_KEYS = {
 
   // Animated character & enemy sprite sheets
   PLAYER_SHEET: 'player_sheet',
+  NACHO_PISTOL: 'nacho_pistol',
+  NACHO_SHOTGUN: 'nacho_shotgun',
+  NACHO_ROCKET: 'nacho_rocket',
+  NACHO_LASER: 'nacho_laser',
   TROOPER_SHEET: 'trooper_sheet',
   DRONE_SHEET: 'drone_sheet',
   MECH_SHEET: 'mech_sheet',
   ALLY_SHEET: 'ally_sheet',
+
+  // Equipped weapon sprites (horizontal, facing right)
+  WEAPON_PISTOL: 'weapon_pistol',
+  WEAPON_SHOTGUN: 'weapon_shotgun',
+  WEAPON_ROCKET: 'weapon_rocket',
+  WEAPON_LASER: 'weapon_laser',
+
+  // Per-weapon projectiles & muzzle flashes
+  PROJ_PISTOL: 'proj_pistol',
+  PROJ_SHOTGUN: 'proj_shotgun',
+  PROJ_ROCKET: 'proj_rocket',
+  PROJ_LASER: 'proj_laser',
+  MUZZLE_PISTOL: 'muzzle_pistol',
+  MUZZLE_SHOTGUN: 'muzzle_shotgun',
+  MUZZLE_ROCKET: 'muzzle_rocket',
+  MUZZLE_LASER: 'muzzle_laser',
 
   // FX & Pickups
   FX_EXPLOSION: 'fx_explosion',
@@ -37,17 +57,21 @@ export const ASSET_KEYS = {
   LAVA_TILE: 'lava_tile',
   CRATE: 'crate',
   CRATE_DAMAGED: 'crate_damaged',
+  SUPPLY_CAGE: 'supply_cage',
 } as const;
 
 export type AssetKey = (typeof ASSET_KEYS)[keyof typeof ASSET_KEYS];
 
 export const ANIM_KEYS = {
-  // Player (player_sheet: 64x64)
+  // Player legacy fallback sheet (player_sheet: 64x64)
   PLAYER_IDLE: 'player_idle',
   PLAYER_RUN: 'player_run',
   PLAYER_JUMP: 'player_jump',
   PLAYER_CROUCH: 'player_crouch',
   PLAYER_SHOOT: 'player_shoot',
+
+  // Laser wave beam animation (proj_laser: 48x12 x 4 frames)
+  PROJ_LASER_WAVE: 'proj_laser_wave',
 
   // Shield Trooper (trooper_sheet: 64x64)
   TROOPER_IDLE: 'trooper_idle',
@@ -86,12 +110,29 @@ export interface ImageAssetDef {
   readonly path: string;
   readonly width: number;
   readonly height: number;
-  readonly category: 'ui' | 'background' | 'boss' | 'tile';
+  readonly category: 'ui' | 'background' | 'boss' | 'tile' | 'weapon';
   readonly tileableX?: boolean;
 }
 
+export type PlayerAnimState =
+  | 'idle'
+  | 'aim_up'
+  | 'run'
+  | 'jump'
+  | 'jump_up'
+  | 'jump_down'
+  | 'crouch'
+  | 'shoot';
+
+export function getPlayerAnimKey(
+  sheetKey: string,
+  state: PlayerAnimState
+): string {
+  return `${sheetKey}_${state}`;
+}
+
 export interface SpriteAnimDef {
-  readonly key: AnimKey;
+  readonly key: AnimKey | string;
   readonly start: number;
   readonly end: number;
   readonly frameRate: number;
@@ -271,9 +312,138 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
     height: 24,
     category: 'tile',
   },
+  {
+    key: ASSET_KEYS.SUPPLY_CAGE,
+    path: 'assets/tiles/supply_cage.png',
+    width: 36,
+    height: 42,
+    category: 'tile',
+  },
+
+  // Equipped Weapon Sprites (horizontal, facing right)
+  {
+    key: ASSET_KEYS.WEAPON_PISTOL,
+    path: 'assets/weapons/weapon_pistol.png',
+    width: 11,
+    height: 6,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.WEAPON_SHOTGUN,
+    path: 'assets/weapons/weapon_shotgun.png',
+    width: 21,
+    height: 6,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.WEAPON_ROCKET,
+    path: 'assets/weapons/weapon_rocket.png',
+    width: 24,
+    height: 8,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.WEAPON_LASER,
+    path: 'assets/weapons/weapon_laser.png',
+    width: 22,
+    height: 7,
+    category: 'weapon',
+  },
+
+  // Per-Weapon Projectiles & Muzzle Flashes
+  {
+    key: ASSET_KEYS.PROJ_PISTOL,
+    path: 'assets/weapons/proj_pistol.png',
+    width: 12,
+    height: 4,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.PROJ_SHOTGUN,
+    path: 'assets/weapons/proj_shotgun.png',
+    width: 5,
+    height: 5,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.PROJ_ROCKET,
+    path: 'assets/weapons/proj_rocket.png',
+    width: 18,
+    height: 8,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.MUZZLE_PISTOL,
+    path: 'assets/weapons/muzzle_pistol.png',
+    width: 10,
+    height: 10,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.MUZZLE_SHOTGUN,
+    path: 'assets/weapons/muzzle_shotgun.png',
+    width: 18,
+    height: 16,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.MUZZLE_ROCKET,
+    path: 'assets/weapons/muzzle_rocket.png',
+    width: 14,
+    height: 14,
+    category: 'weapon',
+  },
+  {
+    key: ASSET_KEYS.MUZZLE_LASER,
+    path: 'assets/weapons/muzzle_laser.png',
+    width: 12,
+    height: 12,
+    category: 'weapon',
+  },
 ];
 
+function createCharacterWeaponSheetDef(
+  key: AssetKey,
+  path: string
+): SpritesheetAssetDef {
+  return {
+    key,
+    path,
+    frameWidth: 64,
+    frameHeight: 64,
+    expectedFrames: 18,
+    category: 'sprite',
+    bottomPad: 0,
+    animations: [
+      { key: getPlayerAnimKey(key, 'idle'), start: 0, end: 1, frameRate: 5, repeat: -1 },
+      { key: getPlayerAnimKey(key, 'aim_up'), start: 2, end: 3, frameRate: 6, repeat: -1 },
+      { key: getPlayerAnimKey(key, 'run'), start: 4, end: 7, frameRate: 8, repeat: -1 },
+      { key: getPlayerAnimKey(key, 'jump'), start: 8, end: 9, frameRate: 8, repeat: 0 },
+      { key: getPlayerAnimKey(key, 'jump_up'), start: 16, end: 17, frameRate: 8, repeat: -1 },
+      { key: getPlayerAnimKey(key, 'jump_down'), start: 10, end: 11, frameRate: 8, repeat: -1 },
+      { key: getPlayerAnimKey(key, 'crouch'), start: 12, end: 13, frameRate: 6, repeat: -1 },
+      { key: getPlayerAnimKey(key, 'shoot'), start: 14, end: 15, frameRate: 14, repeat: 0 },
+    ],
+  };
+}
+
 export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
+  createCharacterWeaponSheetDef(
+    ASSET_KEYS.NACHO_PISTOL,
+    'assets/sprites/nacho_pistol.png'
+  ),
+  createCharacterWeaponSheetDef(
+    ASSET_KEYS.NACHO_SHOTGUN,
+    'assets/sprites/nacho_shotgun.png'
+  ),
+  createCharacterWeaponSheetDef(
+    ASSET_KEYS.NACHO_ROCKET,
+    'assets/sprites/nacho_rocket.png'
+  ),
+  createCharacterWeaponSheetDef(
+    ASSET_KEYS.NACHO_LASER,
+    'assets/sprites/nacho_laser.png'
+  ),
   {
     key: ASSET_KEYS.PLAYER_SHEET,
     path: 'assets/sprites/player.png',
@@ -288,6 +458,24 @@ export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
       { key: ANIM_KEYS.PLAYER_JUMP, start: 10, end: 11, frameRate: 8, repeat: 0 },
       { key: ANIM_KEYS.PLAYER_CROUCH, start: 12, end: 13, frameRate: 6, repeat: -1 },
       { key: ANIM_KEYS.PLAYER_SHOOT, start: 14, end: 15, frameRate: 14, repeat: 0 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.PROJ_LASER,
+    path: 'assets/weapons/proj_laser.png',
+    frameWidth: 48,
+    frameHeight: 12,
+    expectedFrames: 4,
+    category: 'fx',
+    animations: [
+      {
+        key: ANIM_KEYS.PROJ_LASER_WAVE,
+        start: 0,
+        end: 3,
+        frameRate: 24,
+        repeat: -1,
+        flexibleEnd: true,
+      },
     ],
   },
   {

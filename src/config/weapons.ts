@@ -1,3 +1,4 @@
+import type { CharacterId } from './characters';
 import { TEXTURE_KEYS } from './constants';
 
 export type WeaponId = 'PISTOL' | 'SHOTGUN' | 'ROCKET' | 'LASER';
@@ -23,6 +24,20 @@ export interface WeaponConfig {
   readonly spreadDeg: number;
   readonly lifespanMs: number;
   readonly textureKey: string;
+  readonly weaponSpriteKey: string;
+  readonly muzzleFlashKey: string;
+  /** Origin (0..1) on the weapon sprite where the player's hands grip it */
+  readonly gripOriginX: number;
+  readonly gripOriginY: number;
+  /** Per-weapon mounting fine-tune relative to the character hand anchor (facing right) */
+  readonly mountOffsetX: number;
+  readonly mountOffsetY: number;
+  /** Distance from grip pivot to barrel muzzle tip along +X */
+  readonly muzzleLengthPx: number;
+  /** Vertical offset from grip pivot to barrel centerline (negative = upward) */
+  readonly muzzleOffsetY: number;
+  /** Visual kickback in pixels on each shot */
+  readonly recoilPx: number;
   readonly behavior: ProjectileBehavior;
   readonly piercing: boolean;
   readonly explosiveRadius: number;
@@ -44,6 +59,15 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     spreadDeg: 0,
     lifespanMs: 1200,
     textureKey: TEXTURE_KEYS.BULLET_PISTOL,
+    weaponSpriteKey: TEXTURE_KEYS.WEAPON_PISTOL,
+    muzzleFlashKey: TEXTURE_KEYS.MUZZLE_PISTOL,
+    gripOriginX: 0.22,
+    gripOriginY: 0.55,
+    mountOffsetX: 2,
+    mountOffsetY: 0,
+    muzzleLengthPx: 9,
+    muzzleOffsetY: -1,
+    recoilPx: 2.5,
     behavior: 'bullet',
     piercing: false,
     explosiveRadius: 0,
@@ -63,6 +87,15 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     spreadDeg: 20,
     lifespanMs: 220,
     textureKey: TEXTURE_KEYS.BULLET_SHOTGUN,
+    weaponSpriteKey: TEXTURE_KEYS.WEAPON_SHOTGUN,
+    muzzleFlashKey: TEXTURE_KEYS.MUZZLE_SHOTGUN,
+    gripOriginX: 0.42,
+    gripOriginY: 0.5,
+    mountOffsetX: 0,
+    mountOffsetY: 0,
+    muzzleLengthPx: 13,
+    muzzleOffsetY: -1,
+    recoilPx: 4,
     behavior: 'pellet',
     piercing: false,
     explosiveRadius: 0,
@@ -82,6 +115,15 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     spreadDeg: 0,
     lifespanMs: 2200,
     textureKey: TEXTURE_KEYS.BULLET_ROCKET,
+    weaponSpriteKey: TEXTURE_KEYS.WEAPON_ROCKET,
+    muzzleFlashKey: TEXTURE_KEYS.MUZZLE_ROCKET,
+    gripOriginX: 0.48,
+    gripOriginY: 0.58,
+    mountOffsetX: -1,
+    mountOffsetY: -2,
+    muzzleLengthPx: 14,
+    muzzleOffsetY: -1,
+    recoilPx: 5,
     behavior: 'rocket',
     piercing: false,
     explosiveRadius: 48,
@@ -101,6 +143,15 @@ export const WEAPONS: Record<WeaponId, WeaponConfig> = {
     spreadDeg: 0,
     lifespanMs: 900,
     textureKey: TEXTURE_KEYS.BULLET_LASER,
+    weaponSpriteKey: TEXTURE_KEYS.WEAPON_LASER,
+    muzzleFlashKey: TEXTURE_KEYS.MUZZLE_LASER,
+    gripOriginX: 0.42,
+    gripOriginY: 0.52,
+    mountOffsetX: 0,
+    mountOffsetY: 0,
+    muzzleLengthPx: 14,
+    muzzleOffsetY: 0,
+    recoilPx: 2.5,
     behavior: 'laser',
     piercing: true,
     explosiveRadius: 0,
@@ -120,6 +171,9 @@ export interface HudSnapshot {
   stage: string;
   isGameOver: boolean;
   muted: boolean;
+  characterId?: CharacterId;
+  characterName?: string;
+  portraitKey?: string;
 }
 
 export interface ContinuePromptPayload {

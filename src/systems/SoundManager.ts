@@ -492,6 +492,15 @@ export class SoundManager {
     this.playTone(ctx, 'square', 1046.5, 1046.5, 0.11, 0.095, now + 0.06);
   }
 
+  public playLockedError(): void {
+    const ctx = this.getThrottledContext('locked_error', 110);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'sawtooth', 190, 150, 0.075, 0.11, now);
+    this.playTone(ctx, 'sawtooth', 145, 105, 0.11, 0.11, now + 0.08);
+  }
+
   public playCountdownTick(urgent = false): void {
     const ctx = this.getThrottledContext('countdown_tick', 150);
     if (!ctx) return;

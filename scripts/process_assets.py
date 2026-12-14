@@ -805,6 +805,170 @@ def build_explosion_sheet() -> None:
     )
 
 
+def build_nacho_weapon_sheets() -> None:
+    """
+    Procesa los 4 sprite sheets 4x4 de Nacho (pistol, shotgun, rocket, laser)
+    desde public/assets/sprites/nacho_<weapon>_raw.png, anexa los 2 frames de
+    jump_up desde public/assets/sprites/nacho_shoot_up.png (grilla 4x2) y
+    exporta las tiras horizontales 1152x64 (18 frames de 64x64) con NEAREST.
+
+    Mapa de frames (idéntico en los 4 sheets):
+      0-1: idle | 2-3: aim_up | 4-7: run | 8-9: jump | 10-11: jump_down
+      12-13: crouch | 14-15: shoot | 16-17: jump_up
+    """
+    specs: list[tuple[str, str, set[int]]] = [
+        ("sprites/nacho_pistol_raw.png", "sprites/nacho_pistol.png", {3}),
+        ("sprites/nacho_shotgun_raw.png", "sprites/nacho_shotgun.png", set()),
+        ("sprites/nacho_rocket_raw.png", "sprites/nacho_rocket.png", set()),
+        ("sprites/nacho_laser_raw.png", "sprites/nacho_laser.png", set()),
+    ]
+    jump_indices = {8, 9, 10, 11, 16, 17}
+    alpha_threshold = 128
+
+    def clean_and_trim(cell: Image.Image) -> Image.Image:
+        rgba = cell.convert("RGBA")
+        r, g, b, a = rgba.split()
+        a_clean = a.point(lambda v: 255 if v >= alpha_threshold else 0)
+        rgba = Image.merge("RGBA", (r, g, b, a_clean))
+        bbox = a_clean.getbbox()
+        return rgba.crop(bbox) if bbox else rgba
+
+    extracted: list[tuple[str, list[Image.Image]]] = []
+    global_max_w = 1
+    global_max_h = 1
+    raw_cell_h = 512.0
+
+    for raw_rel, dst_rel, flip_indices in specs:
+        src = ASSETS_DIR / raw_rel
+        if not src.is_file():
+            print(f"[WARN]    {dst_rel}: falta {raw_rel}")
+            continue
+
+        with Image.open(src) as im:
+            rgba = im.convert("RGBA")
+            w, h = rgba.size
+            cw = w / 4
+            ch = h / 4
+            raw_cell_h = ch
+
+            frames: list[Image.Image] = []
+            for idx in range(16):
+                row, col = divmod(idx, 4)
+                cell = rgba.crop(
+                    (
+                        round(col * cw),
+                        round(row * ch),
+                        round((col + 1) * cw),
+                        round((row + 1) * ch),
+                    )
+                )
+                trimmed = clean_and_trim(cell)
+                if idx in flip_indices:
+                    trimmed = trimmed.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                global_max_w = max(global_max_w, trimmed.width)
+                global_max_h = max(global_max_h, trimmed.height)
+                frames.append(trimmed)
+
+            extracted.append((dst_rel, frames))
+
+    if not extracted:
+        return
+
+    # Cargar los 2 frames de jump_up por arma desde nacho_shoot_up.png (4 cols x 2 rows)
+    shoot_up_src = ASSETS_DIR / "sprites/nacho_shoot_up.png"
+    shoot_up_by_col: list[list[Image.Image]] = []
+    shoot_up_max_w = 1
+    shoot_up_max_h = 1
+    shoot_up_cell_h = raw_cell_h
+
+    if shoot_up_src.is_file():
+        with Image.open(shoot_up_src) as im:
+            rgba = im.convert("RGBA")
+            w, h = rgba.size
+            cw = w / 4
+            ch = h / 2
+            shoot_up_cell_h = ch
+            for col in range(4):
+                col_frames: list[Image.Image] = []
+                for row in range(2):
+                    cell = rgba.crop(
+                        (
+                            round(col * cw),
+                            round(row * ch),
+                            round((col + 1) * cw),
+                            round((row + 1) * ch),
+                        )
+                    )
+                    trimmed = clean_and_trim(cell)
+                    shoot_up_max_w = max(shoot_up_max_w, trimmed.width)
+                    shoot_up_max_h = max(shoot_up_max_h, trimmed.height)
+                    col_frames.append(trimmed)
+                shoot_up_by_col.append(col_frames)
+    else:
+        print("[WARN]    sprites/nacho_shoot_up.png no encontrado; se omiten frames jump_up")
+
+    # Escala proporcional uniforme entre los 4 sheets (deja 2px de margen superior para aim_up)
+    scale = min(62 / global_max_w, 62 / global_max_h)
+    shoot_up_scale = min(
+        scale * (raw_cell_h / shoot_up_cell_h),
+        62 / shoot_up_max_w,
+        62 / shoot_up_max_h,
+    )
+
+    def torso_center_x(sprite: Image.Image, frame_idx: int) -> float:
+        """
+        Estima el centro horizontal del torso/pelvis del frame ya escalado,
+        evitando que el cañón del arma o una pierna extendida desplace el cuerpo
+        lateralmente durante la animación de correr o disparar.
+        """
+        sw, sh = sprite.size
+        px = sprite.load()
+        if frame_idx in (12, 13):  # crouch
+            y0, y1 = max(0, sh - 20), max(1, sh - 10)
+        elif frame_idx in (10, 11):  # jump_down
+            y0, y1 = max(0, sh - 26), max(1, sh - 14)
+        else:
+            y0, y1 = max(0, sh - 28), max(1, sh - 18)
+        xs = [x for y in range(y0, min(sh, y1)) for x in range(sw) if px[x, y][3] >= 128]
+        return (sum(xs) / len(xs)) if xs else (sw / 2)
+
+    target_cx = 30  # centro del torso ligeramente a la izquierda para dar espacio al arma a la derecha
+
+    for weapon_idx, (dst_rel, base_frames) in enumerate(extracted):
+        extra_frames = (
+            shoot_up_by_col[weapon_idx] if weapon_idx < len(shoot_up_by_col) else []
+        )
+        all_frames: list[tuple[Image.Image, float]] = [
+            (f, scale) for f in base_frames
+        ] + [(f, shoot_up_scale) for f in extra_frames]
+
+        cells: list[Image.Image] = []
+        for idx, (frame, frame_scale) in enumerate(all_frames):
+            anchor = "center" if idx in jump_indices else "bottom"
+            nw = max(1, round(frame.width * frame_scale))
+            nh = max(1, round(frame.height * frame_scale))
+            if nw > 64 or nh > 64:
+                clamp = min(64 / nw, 64 / nh)
+                nw = max(1, round(nw * clamp))
+                nh = max(1, round(nh * clamp))
+            resized = frame.resize((nw, nh), Image.Resampling.NEAREST)
+            cx = torso_center_x(resized, idx)
+            default_ox = (64 - nw) // 2
+            desired_ox = round(target_cx - cx)
+            x_bias = desired_ox - default_ox
+            cells.append(
+                place_frame(frame, 64, 64, frame_scale, anchor=anchor, x_bias=x_bias)
+            )
+
+        out = pack_strip(cells, 64, 64)
+        dst = ASSETS_DIR / dst_rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        out.save(dst, format="PNG", optimize=True)
+        print(
+            f"[SHEET]   {dst_rel:<30} {len(cells)} frames -> {out.width}x{out.height} ({dst.stat().st_size / 1024:.1f} KB)"
+        )
+
+
 def verify_all_outputs() -> None:
     expected: dict[str, tuple[int, int]] = {
         "ui/portrait_1p.png": (48, 48),
@@ -828,6 +992,10 @@ def verify_all_outputs() -> None:
         "tiles/crate.png": (24, 24),
         "tiles/crate_damaged.png": (24, 24),
         "sprites/player.png": (1024, 64),
+        "sprites/nacho_pistol.png": (1152, 64),
+        "sprites/nacho_shotgun.png": (1152, 64),
+        "sprites/nacho_rocket.png": (1152, 64),
+        "sprites/nacho_laser.png": (1152, 64),
         "sprites/shield_trooper.png": (512, 64),
         "sprites/spider_drone.png": (288, 48),
         "sprites/mech_walker.png": (960, 96),
@@ -887,6 +1055,7 @@ def main() -> None:
     process_static_assets()
     print("\n=== 2. Procesando y ensamblando sprite sheets y jefes ===")
     build_boss_sprites()
+    build_nacho_weapon_sheets()
     build_player_sheet()
     build_shield_trooper_sheet()
     build_spider_drone_sheet()

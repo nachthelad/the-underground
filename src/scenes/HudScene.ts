@@ -1,6 +1,11 @@
 import Phaser from 'phaser';
 import { ASSET_KEYS } from '../config/assets';
 import {
+  DEFAULT_CHARACTER_ID,
+  getCharacterConfig,
+  type CharacterId,
+} from '../config/characters';
+import {
   ENEMY_CONFIG,
   GAME_CONFIG,
   HUD_EVENTS,
@@ -36,6 +41,10 @@ const PAUSE_OPTIONS = [
 const GAME_OVER_OPTIONS = ['RETRY STAGE 1', 'EXIT TO TITLE'] as const;
 
 export class HudScene extends Phaser.Scene {
+  private characterId: CharacterId = DEFAULT_CHARACTER_ID;
+  private portraitImage!: Phaser.GameObjects.Image;
+  private pausePortraitImage!: Phaser.GameObjects.Image;
+  private pauseCharSubHeader!: Phaser.GameObjects.BitmapText;
   private livesText!: Phaser.GameObjects.BitmapText;
   private scoreText!: Phaser.GameObjects.BitmapText;
   private creditText!: Phaser.GameObjects.BitmapText;
@@ -101,6 +110,10 @@ export class HudScene extends Phaser.Scene {
     super(SCENE_KEYS.HUD);
   }
 
+  public init(data?: { characterId?: CharacterId }): void {
+    this.characterId = data?.characterId ?? DEFAULT_CHARACTER_ID;
+  }
+
   public create(): void {
     this.isPaused = false;
     this.isContinueActive = false;
@@ -127,23 +140,26 @@ export class HudScene extends Phaser.Scene {
     bar.fillStyle(0x334155, 0.95);
     bar.fillRect(0, 28, GAME_CONFIG.WIDTH, 1);
 
+    const charCfg = getCharacterConfig(this.characterId);
+    const initialPortrait = charCfg.portraitKey ?? ASSET_KEYS.UI_PORTRAIT;
+
     // 1P Portrait slot (48x48 real PNG or procedural fallback, scaled cleanly to 24x24)
-    this.add
-      .image(2, 2, ASSET_KEYS.UI_PORTRAIT)
+    this.portraitImage = this.add
+      .image(2, 2, initialPortrait)
       .setOrigin(0, 0)
       .setDisplaySize(24, 24);
 
-    // Row 1 (y = 4): 1P x3 | SCORE | TIME | CREDIT | STAGE
+    // Row 1 (y = 4): NACHO x3 | SCORE | TIME | CREDIT | STAGE
     this.livesText = createPixelText(
       this,
       30,
       4,
-      `1P x${PLAYER_CONFIG.INITIAL_LIVES}`,
+      `${charCfg.shortName} x${PLAYER_CONFIG.INITIAL_LIVES}`,
       8,
       0xfbbf24
     );
 
-    this.scoreText = createPixelText(this, 76, 4, 'SCORE: 000000', 8, 0xf8fafc);
+    this.scoreText = createPixelText(this, 96, 4, 'SCORE: 000000', 8, 0xf8fafc);
 
     this.timeText = createPixelText(
       this,
@@ -488,10 +504,12 @@ export class HudScene extends Phaser.Scene {
     frame.fillRect(left + 5, top + panelH - 22, panelW - 10, 1);
 
     // Hero portrait inside header socket
+    const charCfg = getCharacterConfig(this.characterId);
     const portrait = this.add
-      .image(portX, portY, ASSET_KEYS.UI_PORTRAIT)
+      .image(portX, portY, charCfg.portraitKey ?? ASSET_KEYS.UI_PORTRAIT)
       .setOrigin(0, 0)
       .setDisplaySize(26, 26);
+    this.pausePortraitImage = portrait;
 
     // Layered bold arcade PAUSED title + tactical sub-label
     const headingShadow = createPixelText(
@@ -515,10 +533,11 @@ export class HudScene extends Phaser.Scene {
       this,
       8,
       top + 38,
-      'TACTICAL STANDBY',
+      charCfg.name,
       8,
       0x38bdf8
     ).setOrigin(0.5);
+    this.pauseCharSubHeader = subHeader;
 
     // Blinking amber status LED on right side of header
     const statusLed = this.add
@@ -1536,7 +1555,26 @@ export class HudScene extends Phaser.Scene {
       ? `${snapshot.weaponBadge} ${snapshot.weaponLabel}`
       : snapshot.weaponLabel;
 
-    this.livesText.setText(`1P x${snapshot.lives}`);
+    if (snapshot.characterId && snapshot.characterId !== this.characterId) {
+      this.characterId = snapshot.characterId;
+    }
+    const charCfg = getCharacterConfig(this.characterId);
+    const portraitKey =
+      snapshot.portraitKey ?? charCfg.portraitKey ?? ASSET_KEYS.UI_PORTRAIT;
+    if (this.portraitImage && this.portraitImage.texture.key !== portraitKey) {
+      this.portraitImage.setTexture(portraitKey).setDisplaySize(24, 24);
+    }
+    if (
+      this.pausePortraitImage &&
+      this.pausePortraitImage.texture.key !== portraitKey
+    ) {
+      this.pausePortraitImage.setTexture(portraitKey).setDisplaySize(26, 26);
+    }
+    if (this.pauseCharSubHeader) {
+      this.pauseCharSubHeader.setText(snapshot.characterName ?? charCfg.name);
+    }
+
+    this.livesText.setText(`${charCfg.shortName} x${snapshot.lives}`);
     this.livesText.setTint(snapshot.lives <= 1 ? 0xef4444 : 0xfbbf24);
 
     this.scoreText.setText(`SCORE: ${paddedScore}`);

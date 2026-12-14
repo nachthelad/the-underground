@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
-import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
+import {
+  ANIM_KEYS,
+  ASSET_KEYS,
+  getPlayerAnimKey,
+  isRealAssetLoaded,
+} from '../config/assets';
 import {
   GAME_CONFIG,
   HUD_EVENTS,
@@ -144,7 +149,13 @@ export class TitleScene extends Phaser.Scene {
 
     // Hero sprite flanking the start prompt (real animated sheet or placeholder)
     if (!hasRealTitleBg) {
-      if (isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET)) {
+      if (isRealAssetLoaded(ASSET_KEYS.NACHO_PISTOL)) {
+        const heroSprite = this.add
+          .sprite(cx - 182, 174, ASSET_KEYS.NACHO_PISTOL)
+          .setOrigin(0.5, 1)
+          .setScale(0.75);
+        safePlay(heroSprite, getPlayerAnimKey(ASSET_KEYS.NACHO_PISTOL, 'idle'));
+      } else if (isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET)) {
         const heroSprite = this.add
           .sprite(cx - 182, 174, ASSET_KEYS.PLAYER_SHEET)
           .setOrigin(0.5, 1)
@@ -301,7 +312,7 @@ export class TitleScene extends Phaser.Scene {
     this.cameras.main.once(
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
-        this.scene.start(SCENE_KEYS.GAME, { stageId: 1 });
+        this.scene.start(SCENE_KEYS.CHARACTER_SELECT);
       }
     );
   }

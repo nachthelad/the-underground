@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ANIM_KEYS } from '../config/assets';
 import {
   DEPTHS,
   GAME_CONFIG,
@@ -6,6 +7,7 @@ import {
   TEXTURE_KEYS,
 } from '../config/constants';
 import type { ProjectileBehavior, WeaponConfig } from '../config/weapons';
+import { safePlay } from '../utils/spriteHelpers';
 
 export class Projectile extends Phaser.Physics.Arcade.Sprite {
   public damage = 1;
@@ -16,6 +18,7 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
 
   private expiresAt = 0;
   private nextSmokeAt = 0;
+  private wavePhaseOffset = 0;
   private smokeCallback: ((x: number, y: number) => void) | null = null;
   private readonly hitTargets = new Set<Phaser.GameObjects.GameObject>();
 
@@ -33,20 +36,35 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     onSmoke?: (x: number, y: number) => void
   ): void {
     this.hitTargets.clear();
+    this.anims.stop();
     this.setTexture(weapon.textureKey);
     this.enableBody(true, x, y, true, true);
     this.setRotation(angleRad);
+    this.setScale(1, 1);
+    this.clearTint();
+    this.setBlendMode(
+      weapon.behavior === 'laser'
+        ? Phaser.BlendModes.ADD
+        : Phaser.BlendModes.NORMAL
+    );
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
 
     if (weapon.behavior === 'laser') {
       const isVertical = Math.abs(Math.sin(angleRad)) > 0.7;
-      body.setSize(isVertical ? 6 : 22, isVertical ? 22 : 6, true);
+      body.setSize(isVertical ? 8 : 42, isVertical ? 42 : 8, true);
+      this.wavePhaseOffset = Math.random() * Math.PI * 2;
+      if (this.scene.anims.exists(ANIM_KEYS.PROJ_LASER_WAVE)) {
+        safePlay(this, ANIM_KEYS.PROJ_LASER_WAVE, false);
+      }
     } else if (weapon.behavior === 'rocket') {
-      body.setSize(10, 6, true);
+      const isVertical = Math.abs(Math.sin(angleRad)) > 0.7;
+      body.setSize(isVertical ? 8 : 14, isVertical ? 14 : 8, true);
+    } else if (weapon.behavior === 'pellet') {
+      body.setSize(5, 5, true);
     } else {
-      body.setSize(6, 6, true);
+      body.setSize(8, 4, true);
     }
 
     const cos = Math.cos(angleRad);
@@ -61,7 +79,7 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     this.smokeTrail = weapon.smokeTrail;
     this.smokeCallback = onSmoke ?? null;
     this.expiresAt = now + weapon.lifespanMs;
-    this.nextSmokeAt = now + 30;
+    this.nextSmokeAt = now + 26;
   }
 
   public hasHit(target: Phaser.GameObjects.GameObject): boolean {
@@ -78,6 +96,9 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     if (body) {
       body.setAcceleration(0, 0);
     }
+    this.anims.stop();
+    this.setScale(1, 1);
+    this.setBlendMode(Phaser.BlendModes.NORMAL);
     this.hitTargets.clear();
     this.smokeCallback = null;
     this.disableBody(true, true);
@@ -92,10 +113,16 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
       return;
     }
 
+    if (this.behavior === 'laser') {
+      // Pulsing energy wave vibration along beam thickness
+      const pulse = 1 + 0.18 * Math.sin(time * 0.045 + this.wavePhaseOffset);
+      this.setScale(1.08, pulse);
+    }
+
     if (this.smokeTrail && this.smokeCallback && time >= this.nextSmokeAt) {
-      this.nextSmokeAt = time + 35;
-      const tailX = this.x - Math.cos(this.rotation) * 7;
-      const tailY = this.y - Math.sin(this.rotation) * 7;
+      this.nextSmokeAt = time + 30;
+      const tailX = this.x - Math.cos(this.rotation) * 9;
+      const tailY = this.y - Math.sin(this.rotation) * 9;
       this.smokeCallback(tailX, tailY);
     }
 
@@ -239,6 +266,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
   private nextSmokeAt = 0;
   private smokeCallback: ((x: number, y: number) => void) | null = null;
   public blastRadius = 28;
+  public passThroughPlatforms = false;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y, TEXTURE_KEYS.BOSS_MORTAR);
@@ -255,6 +283,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
       textureKey?: string;
       rotateToVelocity?: boolean;
       blastRadius?: number;
+      passThroughPlatforms?: boolean;
       onSmoke?: (x: number, y: number) => void;
     }
   ): void {
@@ -262,6 +291,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
     this.setTexture(options?.textureKey ?? TEXTURE_KEYS.BOSS_MORTAR);
     this.rotateToVelocity = options?.rotateToVelocity ?? false;
     this.blastRadius = options?.blastRadius ?? 28;
+    this.passThroughPlatforms = options?.passThroughPlatforms ?? false;
     this.smokeCallback = options?.onSmoke ?? null;
     this.nextSmokeAt = 0;
 

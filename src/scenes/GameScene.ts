@@ -1,6 +1,11 @@
 import Phaser from 'phaser';
 import { ANIM_KEYS, ASSET_KEYS, PARALLAX_CONFIG } from '../config/assets';
 import {
+  DEFAULT_CHARACTER_ID,
+  getCharacterConfig,
+  type CharacterId,
+} from '../config/characters';
+import {
   CAMERA_CONFIG,
   CRATE_CONFIG,
   DEPTHS,
@@ -26,6 +31,7 @@ import type {
   HudSnapshot,
   StageClearSnapshot,
   VictorySceneData,
+  WeaponConfig,
 } from '../config/weapons';
 import { AllyNpc } from '../entities/AllyNpc';
 import {
@@ -85,6 +91,7 @@ const MAGMA_GRAVITY = 520;
 
 export class GameScene extends Phaser.Scene {
   private stageConfig!: StageConfig;
+  private characterId: CharacterId = DEFAULT_CHARACTER_ID;
   private carryOverState: CarryOverState | null = null;
   private initialCarryOverState: CarryOverState | null = null;
 
@@ -111,6 +118,7 @@ export class GameScene extends Phaser.Scene {
   private debrisEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private shieldSparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private laserSparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private smokeEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
 
   private waveManager!: WaveManager;
@@ -152,6 +160,10 @@ export class GameScene extends Phaser.Scene {
 
   public init(data?: GameSceneInitData): void {
     this.stageConfig = getStageConfig(data?.stageId ?? 1);
+    this.characterId =
+      data?.characterId ??
+      data?.carryOverState?.characterId ??
+      DEFAULT_CHARACTER_ID;
     this.carryOverState = data?.carryOverState ?? null;
     this.initialCarryOverState = data?.carryOverState
       ? { ...data.carryOverState }
@@ -271,6 +283,7 @@ export class GameScene extends Phaser.Scene {
 
     for (const enemy of [...enemyList]) {
       if (!enemy.active) continue;
+      if (enemy.isRappelling()) continue;
       enemy.updateEnemy(time, delta, this.player, scrollX);
 
       // Anti-softlock: if a non-boss ground enemy falls into a lava pit, eliminate it cleanly
@@ -316,7 +329,11 @@ export class GameScene extends Phaser.Scene {
         !this.isGameOver && !this.isStageEnding
           ? this.captureCarryOverState()
           : undefined;
-      this.scene.restart({ stageId: 2, carryOverState: carryOver });
+      this.scene.restart({
+        stageId: 2,
+        characterId: this.characterId,
+        carryOverState: carryOver,
+      });
     };
 
     const onF3 = (event: KeyboardEvent): void => {
@@ -716,6 +733,18 @@ export class GameScene extends Phaser.Scene {
       })
       .setDepth(DEPTHS.FX);
 
+    this.laserSparkEmitter = this.add
+      .particles(0, 0, TEXTURE_KEYS.PARTICLE_LASER_SPARK, {
+        speed: { min: 80, max: 210 },
+        angle: { min: 0, max: 360 },
+        gravityY: 40,
+        lifespan: { min: 110, max: 230 },
+        scale: { start: 1.4, end: 0 },
+        blendMode: Phaser.BlendModes.ADD,
+        emitting: false,
+      })
+      .setDepth(DEPTHS.FX);
+
     this.smokeEmitter = this.add
       .particles(0, 0, TEXTURE_KEYS.PARTICLE_SMOKE, {
         speed: { min: 18, max: 65 },
@@ -778,8 +807,11 @@ export class GameScene extends Phaser.Scene {
             weaponId: this.carryOverState.weaponId,
             ammo: this.carryOverState.ammo,
             bombs: this.carryOverState.bombs,
+            characterId: this.characterId,
           }
-        : undefined
+        : {
+            characterId: this.characterId,
+          }
     );
   }
 
@@ -1022,16 +1054,16 @@ export class GameScene extends Phaser.Scene {
     this.bossSupplyIndex += 1;
 
     this.supplyCageActive = true;
-    const dropX = 2812;
+    const dropX = 2780;
     const startY = 12;
     const targetPlatformY = 148;
-    const cageTargetY = targetPlatformY - 19;
+    const cageTargetY = targetPlatformY - 21;
 
-    const cable = this.add.graphics().setDepth(DEPTHS.ALLIES - 2);
+    const cable = this.add.graphics().setDepth(DEPTHS.ALLIES - 1);
     const cage = this.add
       .image(dropX, startY, TEXTURE_KEYS.SUPPLY_CAGE)
       .setOrigin(0.5, 0.5)
-      .setDepth(DEPTHS.ALLIES - 1);
+      .setDepth(DEPTHS.ALLIES + 1);
 
     const ally = new AllyNpc(
       this,
@@ -1059,8 +1091,29 @@ export class GameScene extends Phaser.Scene {
     const redrawCable = (): void => {
       if (!cable.scene || !cage.active) return;
       cable.clear();
-      cable.lineStyle(2, 0x94a3b8, 0.9);
-      cable.lineBetween(dropX, 0, dropX, Math.max(0, cage.y - 18));
+      const bottomY = Math.max(0, Math.round(cage.y - 20));
+      if (bottomY <= 0) return;
+
+      // Industrial linked hoist chain (alternating dark-outlined steel links)
+      for (let cy = 0; cy < bottomY; cy += 6) {
+        const segH = Math.min(5, bottomY - cy);
+        const wide = Math.floor(cy / 6) % 2 === 0;
+        if (wide) {
+          cable.fillStyle(0x141218, 1);
+          cable.fillRect(dropX - 3, cy, 6, segH);
+          cable.fillStyle(0x64748b, 1);
+          cable.fillRect(dropX - 2, cy, 4, segH);
+          cable.fillStyle(0xcbd5e1, 1);
+          cable.fillRect(dropX - 2, cy, 1, Math.max(1, segH - 1));
+          cable.fillStyle(0x141218, 1);
+          cable.fillRect(dropX - 1, cy + 1, 2, Math.max(1, segH - 2));
+        } else {
+          cable.fillStyle(0x141218, 1);
+          cable.fillRect(dropX - 2, cy, 4, segH);
+          cable.fillStyle(0x94a3b8, 1);
+          cable.fillRect(dropX - 1, cy, 2, segH);
+        }
+      }
     };
 
     const cleanupHoist = (): void => {
@@ -1098,6 +1151,7 @@ export class GameScene extends Phaser.Scene {
             cleanupHoist();
             return;
           }
+          cage.setDepth(DEPTHS.ALLIES - 1);
           this.tweens.add({
             targets: cage,
             y: -26,
@@ -1128,6 +1182,7 @@ export class GameScene extends Phaser.Scene {
       textureKey: req.textureKey,
       rotateToVelocity: req.rotateToVelocity,
       blastRadius: req.blastRadius,
+      passThroughPlatforms: req.passThroughPlatforms,
       onSmoke: req.withSmoke
         ? (sx, sy) => this.smokeEmitter.emitParticleAt(sx, sy, 1)
         : undefined,
@@ -1195,7 +1250,123 @@ export class GameScene extends Phaser.Scene {
 
     this.enemies.add(enemy);
     enemy.forceActivate(this.time.now, true);
+
+    // Prevent mid-screen pop-in: ground enemies spawning inside the visible camera
+    // rappel down on a rope from the ceiling onto their target platform!
+    const isGroundWaveEnemy =
+      spawn.kind === 'SHIELD_TROOPER' || spawn.kind === 'MECH_WALKER';
+    const isInsideViewport =
+      spawn.offsetX >= 24 && spawn.offsetX <= GAME_CONFIG.WIDTH - 24;
+    if (isGroundWaveEnemy && isInsideViewport) {
+      this.startEnemyRopeRappel(enemy, spawn.y, spawn.kind === 'MECH_WALKER');
+    }
+
     return enemy;
+  }
+
+  private startEnemyRopeRappel(
+    enemy: Enemy,
+    targetY: number,
+    heavyCable: boolean
+  ): void {
+    const startY = -12;
+    enemy.setY(startY);
+    enemy.setRappelling(true);
+
+    const body = enemy.body as Phaser.Physics.Arcade.Body | null;
+    if (body) {
+      body.setAllowGravity(false);
+      body.setVelocity(0, 0);
+      body.reset(enemy.x, startY);
+    }
+
+    const ropeGfx = this.add.graphics().setDepth(DEPTHS.ENEMIES - 1);
+    const drawRope = (rx: number, bottomY: number): void => {
+      if (!ropeGfx.scene) return;
+      ropeGfx.clear();
+      const endY = Math.max(0, Math.round(bottomY));
+      if (endY <= 0) return;
+
+      if (heavyCable) {
+        // Dark steel cable for MechWalker
+        ropeGfx.fillStyle(0x141218, 1);
+        ropeGfx.fillRect(rx - 2, 0, 4, endY);
+        ropeGfx.fillStyle(0x64748b, 1);
+        ropeGfx.fillRect(rx - 1, 0, 2, endY);
+        for (let ry = 4; ry < endY; ry += 8) {
+          ropeGfx.fillStyle(0x94a3b8, 1);
+          ropeGfx.fillRect(rx - 1, ry, 2, 2);
+        }
+      } else {
+        // Braided tactical rappel rope for ShieldTrooper
+        ropeGfx.fillStyle(0x1e1814, 1);
+        ropeGfx.fillRect(rx - 2, 0, 4, endY);
+        ropeGfx.fillStyle(0xa8845a, 1);
+        ropeGfx.fillRect(rx - 1, 0, 2, endY);
+        for (let ry = 2; ry < endY; ry += 5) {
+          ropeGfx.fillStyle(0xd6b88d, 1);
+          ropeGfx.fillRect(rx - 1, ry, 1, 2);
+          ropeGfx.fillStyle(0x6b4f32, 1);
+          ropeGfx.fillRect(rx, ry + 2, 1, 2);
+        }
+      }
+    };
+
+    const anchorOffsetY = heavyCable ? 44 : 28;
+    const ropeX = enemy.x;
+    drawRope(ropeX, Math.max(0, startY - anchorOffsetY));
+
+    const retractRope = (fromY: number): void => {
+      if (!ropeGfx.scene) return;
+      const state = { y: Math.max(0, fromY) };
+      this.tweens.add({
+        targets: state,
+        y: 0,
+        duration: 210,
+        ease: 'Quad.easeIn',
+        onUpdate: () => drawRope(ropeX, state.y),
+        onComplete: () => {
+          if (ropeGfx.scene) ropeGfx.destroy();
+        },
+      });
+    };
+
+    const rappelState = { y: startY };
+    const rappelTween = this.tweens.add({
+      targets: rappelState,
+      y: targetY,
+      duration: heavyCable ? 680 : 540,
+      ease: 'Cubic.easeOut',
+      onUpdate: () => {
+        if (!enemy.active || enemy.getIsDead()) {
+          rappelTween.stop();
+          enemy.setRappelling(false);
+          retractRope(rappelState.y - anchorOffsetY);
+          return;
+        }
+        enemy.setY(rappelState.y);
+        const b = enemy.body as Phaser.Physics.Arcade.Body | null;
+        if (b) {
+          b.setVelocity(0, 0);
+          b.updateFromGameObject();
+        }
+        drawRope(enemy.x, rappelState.y - anchorOffsetY);
+      },
+      onComplete: () => {
+        if (enemy.active && !enemy.getIsDead()) {
+          enemy.setY(targetY);
+          enemy.setRappelling(false);
+          const b = enemy.body as Phaser.Physics.Arcade.Body | null;
+          if (b) {
+            b.setAllowGravity(true);
+            b.setVelocity(0, 0);
+            b.updateFromGameObject();
+          }
+          this.smokeEmitter.emitParticleAt(enemy.x, targetY - 2, 4);
+        }
+        retractRope(targetY - anchorOffsetY);
+      },
+    });
   }
 
   private setupCollisions(): void {
@@ -1313,7 +1484,11 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (result === 'damaged') {
-        this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
+        if (behavior === 'laser') {
+          this.laserSparkEmitter.emitParticleAt(impactX, impactY, 7);
+        } else {
+          this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
+        }
       }
     });
 
@@ -1339,7 +1514,11 @@ export class GameScene extends Phaser.Scene {
       if (explosiveRadius > 0) {
         this.triggerExplosion(impactX, impactY, explosiveRadius, damage);
       } else {
-        this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
+        if (projObj.behavior === 'laser') {
+          this.laserSparkEmitter.emitParticleAt(impactX, impactY, 6);
+        } else {
+          this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
+        }
         this.damageCrate(crate, damage);
       }
     });
@@ -1358,6 +1537,8 @@ export class GameScene extends Phaser.Scene {
       projObj.deactivate();
       if (explosiveRadius > 0) {
         this.triggerExplosion(x, y, explosiveRadius, damage);
+      } else if (projObj.behavior === 'laser') {
+        this.laserSparkEmitter.emitParticleAt(x, y, 5);
       } else {
         this.sparkEmitter.emitParticleAt(x, y, 4);
       }
@@ -1415,7 +1596,12 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(
       this.groundGroup,
       this.bossMortars,
-      detonateMortarFromPair
+      detonateMortarFromPair,
+      (a, b) => {
+        const mortarObj =
+          a instanceof BossMortar ? a : b instanceof BossMortar ? b : null;
+        return Boolean(mortarObj && !mortarObj.passThroughPlatforms);
+      }
     );
     this.physics.add.collider(
       this.bossMortars,
@@ -1424,7 +1610,7 @@ export class GameScene extends Phaser.Scene {
       (a, b) => {
         const mortarObj =
           a instanceof BossMortar ? a : b instanceof BossMortar ? b : null;
-        if (!mortarObj) return false;
+        if (!mortarObj || mortarObj.passThroughPlatforms) return false;
         const mBody = mortarObj.body as Phaser.Physics.Arcade.Body;
         return mBody.velocity.y > 0;
       }
@@ -1543,7 +1729,7 @@ export class GameScene extends Phaser.Scene {
 
   private setupHudAndTimer(): void {
     if (!this.scene.isActive(SCENE_KEYS.HUD)) {
-      this.scene.launch(SCENE_KEYS.HUD);
+      this.scene.launch(SCENE_KEYS.HUD, { characterId: this.characterId });
     }
 
     const onSyncRequest = (): void => {
@@ -1567,7 +1753,7 @@ export class GameScene extends Phaser.Scene {
       this.isPaused = false;
       this.isOrientationPaused = false;
       this.isContinueActive = false;
-      this.scene.restart({ stageId: 1 });
+      this.scene.restart({ stageId: 1, characterId: this.characterId });
     };
 
     const onRestartStage = (): void => {
@@ -1579,6 +1765,7 @@ export class GameScene extends Phaser.Scene {
       this.isContinueActive = false;
       this.scene.restart({
         stageId: this.stageConfig.id,
+        characterId: this.characterId,
         carryOverState: this.initialCarryOverState
           ? { ...this.initialCarryOverState }
           : undefined,
@@ -1989,10 +2176,24 @@ export class GameScene extends Phaser.Scene {
       proj.fire(x, y, angleRad + offset, weapon, this.time.now, onSmoke);
     }
 
-    this.spawnMuzzleFlash(x, y, angleRad);
+    this.spawnMuzzleFlash(x, y, angleRad, weapon);
     if (weapon.behavior === 'bullet' || weapon.behavior === 'pellet') {
       const shellPos = this.player.getShellEjectPosition(facing);
       this.spawnShellCasing(shellPos.x, shellPos.y, facing);
+    }
+    if (weapon.behavior === 'pellet') {
+      // Extra shotgun orange crackling sparks at the muzzle cone
+      this.sparkEmitter.emitParticleAt(x, y, 6);
+    } else if (weapon.behavior === 'rocket') {
+      // Backblast smoke puff on rocket launch
+      this.smokeEmitter.emitParticleAt(
+        x - Math.cos(angleRad) * 14,
+        y - Math.sin(angleRad) * 14,
+        3
+      );
+    } else if (weapon.behavior === 'laser') {
+      // Cyan electric discharge at laser emitter
+      this.laserSparkEmitter.emitParticleAt(x, y, 3);
     }
   }
 
@@ -2143,7 +2344,11 @@ export class GameScene extends Phaser.Scene {
           this.cameras.main.once(
             Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
             () => {
-              this.scene.restart({ stageId: nextStageId, carryOverState });
+              this.scene.restart({
+                stageId: nextStageId,
+                characterId: this.characterId,
+                carryOverState,
+              });
             }
           );
         });
@@ -2183,6 +2388,7 @@ export class GameScene extends Phaser.Scene {
       weaponId: this.player.getWeaponId(),
       ammo: this.player.getAmmo(),
       bombs: this.player.getBombs(),
+      characterId: this.characterId,
     };
   }
 
@@ -2377,14 +2583,34 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private spawnMuzzleFlash(x: number, y: number, angleRad: number): void {
-    const flash = this.add
-      .image(x, y, TEXTURE_KEYS.MUZZLE_FLASH)
-      .setDepth(DEPTHS.FX)
-      .setRotation(angleRad)
-      .setScale(Phaser.Math.FloatBetween(0.9, 1.15));
+  private spawnMuzzleFlash(
+    x: number,
+    y: number,
+    angleRad: number,
+    weapon?: WeaponConfig
+  ): void {
+    const key = weapon?.muzzleFlashKey ?? TEXTURE_KEYS.MUZZLE_FLASH;
+    const isShotgun = weapon?.behavior === 'pellet';
+    const isLaser = weapon?.behavior === 'laser';
+    const isRocket = weapon?.behavior === 'rocket';
 
-    this.time.delayedCall(45, () => {
+    const flash = this.add
+      .image(x, y, key)
+      .setDepth(DEPTHS.FX)
+      .setOrigin(isShotgun ? 0.1 : 0.35, 0.5)
+      .setRotation(angleRad)
+      .setScale(
+        isShotgun
+          ? Phaser.Math.FloatBetween(1.0, 1.2)
+          : Phaser.Math.FloatBetween(0.9, 1.15)
+      );
+
+    if (isLaser) {
+      flash.setBlendMode(Phaser.BlendModes.ADD);
+    }
+
+    const durationMs = isShotgun ? 70 : isRocket ? 80 : 50;
+    this.time.delayedCall(durationMs, () => {
       if (flash.active) flash.destroy();
     });
   }
@@ -2590,6 +2816,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private emitHudState(): void {
+    const charCfg = getCharacterConfig(this.characterId);
     const snapshot: HudSnapshot = {
       score: this.score,
       lives: this.player.getLives(),
@@ -2602,6 +2829,9 @@ export class GameScene extends Phaser.Scene {
       stage: this.stageConfig.name,
       isGameOver: this.isGameOver,
       muted: soundManager.isMuted(),
+      characterId: this.characterId,
+      characterName: charCfg.name,
+      portraitKey: charCfg.portraitKey ?? ASSET_KEYS.UI_PORTRAIT,
     };
     this.game.events.emit(HUD_EVENTS.STATE_UPDATED, snapshot);
   }

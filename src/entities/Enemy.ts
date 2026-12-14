@@ -45,6 +45,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   protected waveOwned = false;
   protected clampToCamera = true;
   protected baseTint: number | null = null;
+  private rappelling = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -72,6 +73,14 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   public getFacing(): 1 | -1 {
     return this.facing;
+  }
+
+  public isRappelling(): boolean {
+    return this.rappelling;
+  }
+
+  public setRappelling(flag: boolean): void {
+    this.rappelling = flag;
   }
 
   public forceActivate(time: number, waveOwned = true): void {
