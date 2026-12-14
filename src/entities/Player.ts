@@ -73,7 +73,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private dropThroughUntil = 0;
   private standingOnOneWay = false;
   private wasDownHeld = false;
-  private lastDownTapAt = 0;
+  private lastDownTapAt = -Infinity;
+  private lastGameTime = 0;
 
   private lives: number = PLAYER_CONFIG.INITIAL_LIVES;
   private invulnerableUntil = 0;
@@ -180,6 +181,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   public takeHit(now: number, knockbackFromX?: number): boolean {
+    this.lastGameTime = now;
     if (this.isInvulnerable(now)) {
       return false;
     }
@@ -231,6 +233,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     safeX: number,
     safeY: number
   ): 'damaged' | 'repositioned' | 'gameover' {
+    this.lastGameTime = now;
     if (this.isDead || this.victoryLocked) {
       return 'repositioned';
     }
@@ -283,6 +286,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   public reviveInPlace(now: number, x: number, y: number): void {
+    this.lastGameTime = now;
     this.isDead = false;
     this.victoryLocked = false;
     this.lives = PLAYER_CONFIG.INITIAL_LIVES;
@@ -305,16 +309,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   public resetInputState(): void {
     this.jumpBufferTimerMs = 0;
     inputManager.reset();
-  }
-
-  public shiftTimersOnPause(pausedDurationMs: number): void {
-    if (pausedDurationMs <= 0) return;
-    if (this.invulnerableUntil > 0) this.invulnerableUntil += pausedDurationMs;
-    if (this.nextFireAt > 0) this.nextFireAt += pausedDurationMs;
-    if (this.nextGrenadeAt > 0) this.nextGrenadeAt += pausedDurationMs;
-    if (this.dropThroughUntil > 0) this.dropThroughUntil += pausedDurationMs;
-    if (this.shootAnimUntil > 0) this.shootAnimUntil += pausedDurationMs;
-    if (this.lastDownTapAt > 0) this.lastDownTapAt += pausedDurationMs;
   }
 
   public equipWeapon(weaponId: WeaponId, ammoOverride?: number): void {
@@ -400,6 +394,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     minCameraX: number,
     maxCameraX: number
   ): void {
+    this.lastGameTime = time;
     const body = this.body as Phaser.Physics.Arcade.Body;
 
     if (this.isDead) {
@@ -592,7 +587,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.setTexture(nextSheetKey);
       }
       const state = this.resolveCurrentAnimState(
-        this.scene.time.now,
+        this.lastGameTime,
         this.isGrounded,
         Math.abs((this.body as Phaser.Physics.Arcade.Body | null)?.velocity.x ?? 0) > 1
       );

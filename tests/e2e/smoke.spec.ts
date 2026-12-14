@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Production preview smoke & security checks', () => {
+  test('loads title screen with zero 404s (including favicon) and enters Stage 1 without pageerror', async ({
+    page,
+  }) => {
+    const pageErrors: Error[] = [];
+    const notFoundUrls: string[] = [];
+
+    page.on('pageerror', (err) => pageErrors.push(err));
+    page.on('response', (res) => {
+      if (res.status() === 404) {
+        notFoundUrls.push(res.url());
+      }
+    });
+
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+
+    // Enter Character Select -> confirm Nacho Cheese -> enter Stage 1
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'CharacterSelectScene'
+    );
+
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'GameScene');
+    await expect(page.locator('html')).toHaveAttribute('data-stage', '1');
+
+    // Let a few frames tick in gameplay
+    await page.waitForTimeout(300);
+
+    expect(notFoundUrls, `Unexpected 404 responses: ${notFoundUrls.join(', ')}`).toEqual(
+      []
+    );
+    expect(pageErrors, `Unexpected page errors: ${pageErrors.map((e) => e.message).join('; ')}`).toEqual(
+      []
+    );
+  });
+
+  test('displays pre-existing localStorage high score on the title screen', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('the_underground_high_score', '12345');
+    });
+
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await expect(page.locator('html')).toHaveAttribute('data-high-score', '012345');
+
+    const stored = await page.evaluate(() =>
+      window.localStorage.getItem('the_underground_high_score')
+    );
+    expect(stored).toBe('12345');
+  });
+
+  test('ignores ?stage=2, F2, and F3 debug shortcuts in production build', async ({
+    page,
+  }) => {
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err));
+
+    // ?stage=2 must NOT bypass TitleScene or jump to Stage 2
+    await page.goto('/?stage=2');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+
+    // Enter Stage 1 normally
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'CharacterSelectScene'
+    );
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'GameScene');
+    await expect(page.locator('html')).toHaveAttribute('data-stage', '1');
+    await expect(page.locator('html')).toHaveAttribute('data-boss-arena', 'false');
+
+    // Pressing F2 (stage 2 skip) and F3 (boss warp) must do nothing in production
+    await page.keyboard.press('F2');
+    await page.waitForTimeout(250);
+    await expect(page.locator('html')).toHaveAttribute('data-stage', '1');
+
+    await page.keyboard.press('F3');
+    await page.waitForTimeout(250);
+    await expect(page.locator('html')).toHaveAttribute('data-stage', '1');
+    await expect(page.locator('html')).toHaveAttribute('data-boss-arena', 'false');
+
+    expect(pageErrors).toEqual([]);
+  });
+});

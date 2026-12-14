@@ -519,6 +519,7 @@ export function getInitialStageFromUrl(): StageId {
 }
 
 export function hasStage2ShortcutFromUrl(): boolean {
+  if (!import.meta.env.DEV) return false;
   if (typeof window === 'undefined') return false;
   try {
     const params = new URLSearchParams(window.location.search);

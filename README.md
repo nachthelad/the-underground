@@ -27,12 +27,19 @@ Arcade 2D run-and-gun inspired by *Metal Slug*, built with **Vite + TypeScript +
 | `Enter` or `R` | Confirm / Restart from `GAME OVER` / `MISSION COMPLETE!` |
 
 ## Development
+Requires **Node.js >= 22.18** (see `.nvmrc`).
+
 ```bash
 npm install
-npm run dev
-npm run build
-npm run assets:resize   # Process & normalize spritesheets/assets via Python (Pillow)
+npm run dev               # Start Vite dev server (enables DEV-only shortcuts: F2 Stage 2, F3 Boss Arena, ?stage=2)
+npm run typecheck         # TypeScript check (tsc --noEmit)
+npm test                  # Deterministic unit tests (pause clock & boss timing)
+npm run build             # Typecheck + production bundle into dist/
+npm run test:e2e          # Build + preview + Playwright E2E smoke & prod-guard suite
+npm run assets:resize     # Process raw sheets from art-src/ & normalize public/assets/ via Python (Pillow)
 ```
+
+Raw high-res Nacho sprite sheets (`nacho_*_raw.png`, `nacho_shoot_up.png`) live in `art-src/` outside `public/` so they are not shipped in production builds. Debug shortcuts (`F2`, `F3`, `/?stage=2`) are active only in `npm run dev` (`import.meta.env.DEV`) and are ignored in production builds.
 
 ## Roadmap
 See [ROADMAP.md](./ROADMAP.md) for planned gameplay, content, and arcade polish additions.

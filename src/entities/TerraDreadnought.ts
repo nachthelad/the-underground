@@ -8,6 +8,13 @@ import {
 } from '../config/constants';
 import { applyAnchoredHitbox } from '../utils/spriteHelpers';
 import {
+  getTerraIdleNextActionAt,
+  isActionDue,
+  selectNextTerraAttack,
+  stepTerraTelegraph,
+  type TerraBossState,
+} from './bossTiming';
+import {
   Enemy,
   type DamageSource,
   type EnemyCallbacks,
@@ -32,21 +39,11 @@ export interface BossCallbacks extends EnemyCallbacks {
   onPhase2Triggered: (x: number, y: number) => void;
 }
 
-type BossState =
-  | 'entering'
-  | 'idle'
-  | 'cannon_charge'
-  | 'cannon'
-  | 'mortar_charge'
-  | 'mortar'
-  | 'beam_charge'
-  | 'beam_fire';
-
 export class TerraDreadnought extends Enemy {
   private readonly bossCallbacks: BossCallbacks;
   private readonly fxGraphics: Phaser.GameObjects.Graphics;
 
-  private aiState: BossState = 'entering';
+  private aiState: TerraBossState = 'entering';
   private enraged = false;
   private nextActionAt = 0;
   private shotsRemaining = 0;
@@ -182,7 +179,7 @@ export class TerraDreadnought extends Enemy {
 
     // 2. Idle pause before picking next attack pattern
     if (this.aiState === 'idle') {
-      if (time >= this.nextActionAt) {
+      if (isActionDue(time, this.nextActionAt)) {
         this.startNextAttack(time);
       }
       return;
@@ -203,9 +200,15 @@ export class TerraDreadnought extends Enemy {
       this.fxGraphics.fillCircle(turretX, turretYTop, 2);
       this.fxGraphics.fillCircle(turretX, turretYBot, 2);
 
-      if (time >= this.nextActionAt) {
-        this.aiState = 'cannon';
-        this.nextActionAt = time;
+      const step = stepTerraTelegraph(
+        'cannon_charge',
+        time,
+        this.nextActionAt,
+        cfg.BEAM_ACTIVE_MS
+      );
+      if (step.transitioned) {
+        this.aiState = step.aiState;
+        this.nextActionAt = step.nextActionAt;
       }
       return;
     }
@@ -238,9 +241,15 @@ export class TerraDreadnought extends Enemy {
       this.fxGraphics.fillCircle(mortarX1, mortarY, 2);
       this.fxGraphics.fillCircle(mortarX2, mortarY, 2);
 
-      if (time >= this.nextActionAt) {
-        this.aiState = 'mortar';
-        this.nextActionAt = time;
+      const step = stepTerraTelegraph(
+        'mortar_charge',
+        time,
+        this.nextActionAt,
+        cfg.BEAM_ACTIVE_MS
+      );
+      if (step.transitioned) {
+        this.aiState = step.aiState;
+        this.nextActionAt = step.nextActionAt;
       }
       return;
     }
@@ -272,9 +281,15 @@ export class TerraDreadnought extends Enemy {
       this.fxGraphics.fillStyle(0xffffff, 1);
       this.fxGraphics.fillCircle(emitterX, beamY, pulse ? 5 : 3);
 
-      if (time >= this.nextActionAt) {
-        this.aiState = 'beam_fire';
-        this.nextActionAt = time + cfg.BEAM_ACTIVE_MS;
+      const step = stepTerraTelegraph(
+        'beam_charge',
+        time,
+        this.nextActionAt,
+        cfg.BEAM_ACTIVE_MS
+      );
+      if (step.transitioned) {
+        this.aiState = step.aiState;
+        this.nextActionAt = step.nextActionAt;
         this.bossCallbacks.onBeamFireStart();
       }
       return;
@@ -317,33 +332,26 @@ export class TerraDreadnought extends Enemy {
 
   private startNextAttack(time: number): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
-    const cycle: Array<'cannon_charge' | 'mortar_charge' | 'beam_charge'> = [
-      'cannon_charge',
-      'mortar_charge',
-      'beam_charge',
-    ];
-    const next = cycle[this.attackCycleIndex % cycle.length];
-    this.attackCycleIndex += 1;
-
-    if (next === 'cannon_charge') {
-      this.aiState = 'cannon_charge';
-      this.shotsRemaining = this.enraged ? 4 : 3;
-      this.nextActionAt = time + (this.enraged ? 240 : 320);
-    } else if (next === 'mortar_charge') {
-      this.aiState = 'mortar_charge';
-      this.shotsRemaining = this.enraged ? 3 : 2;
-      this.nextActionAt = time + (this.enraged ? 260 : 340);
-    } else {
-      this.aiState = 'beam_charge';
-      this.nextActionAt =
-        time + (this.enraged ? cfg.BEAM_CHARGE_MS - 180 : cfg.BEAM_CHARGE_MS);
+    const selection = selectNextTerraAttack(
+      time,
+      this.attackCycleIndex,
+      this.enraged,
+      cfg.BEAM_CHARGE_MS
+    );
+    this.attackCycleIndex = selection.nextAttackCycleIndex;
+    this.aiState = selection.aiState;
+    this.nextActionAt = selection.nextActionAt;
+    if (selection.shotsRemaining > 0) {
+      this.shotsRemaining = selection.shotsRemaining;
+    }
+    if (selection.aiState === 'beam_charge') {
       this.bossCallbacks.onBeamChargeStart();
     }
   }
 
   private enterIdle(time: number): void {
     this.aiState = 'idle';
-    this.nextActionAt = time + (this.enraged ? 780 : 1220);
+    this.nextActionAt = getTerraIdleNextActionAt(time, this.enraged);
   }
 
   private fireCannonSalvo(player: Player): void {

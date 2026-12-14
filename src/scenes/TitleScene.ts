@@ -93,6 +93,12 @@ export class TitleScene extends Phaser.Scene {
     createPixelText(this, 10, 7, creditLabel, 8, 0x38bdf8);
 
     const highScoreStr = String(highScoreManager.getHighScore()).padStart(6, '0');
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.scene = SCENE_KEYS.TITLE;
+      document.documentElement.dataset.highScore = highScoreStr;
+      delete document.documentElement.dataset.stage;
+      delete document.documentElement.dataset.bossArena;
+    }
     createPixelText(this, cx, 7, `HIGH SCORE ${highScoreStr}`, 8, 0xfbbf24).setOrigin(
       0.5,
       0
