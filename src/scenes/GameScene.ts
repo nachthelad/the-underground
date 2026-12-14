@@ -62,6 +62,7 @@ import {
   VulcanBoss,
   type VulcanProjectileRequest,
 } from '../entities/VulcanBoss';
+import { GameClock } from '../systems/GameClock';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
@@ -148,7 +149,7 @@ export class GameScene extends Phaser.Scene {
   private isOrientationPaused = false;
   private isContinueActive = false;
   private isTransitioning = false;
-  private pausedAtMs = 0;
+  private readonly gameClock = new GameClock();
   private hitstopRemainingMs = 0;
 
   private idleAdvanceX = 0;
@@ -186,7 +187,7 @@ export class GameScene extends Phaser.Scene {
     this.isOrientationPaused = false;
     this.isContinueActive = false;
     this.isTransitioning = false;
-    this.pausedAtMs = 0;
+    this.gameClock.reset();
     this.hitstopRemainingMs = 0;
     this.tweens.timeScale = 1;
     this.physics.world.resume();
@@ -231,8 +232,15 @@ export class GameScene extends Phaser.Scene {
     this.createWaveManager();
     this.setupCollisions();
     this.setupCamera();
-    this.setupDebugKeys();
+    if (import.meta.env.DEV) {
+      this.setupDebugKeys();
+    }
     this.setupHudAndTimer();
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.scene = SCENE_KEYS.GAME;
+      document.documentElement.dataset.stage = String(this.stageConfig.id);
+      document.documentElement.dataset.bossArena = 'false';
+    }
     touchControls.setGameplayVisible(true);
 
     if (touchControls.isPortraitLocked()) {
@@ -242,7 +250,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.fadeIn(360, 0, 0, 0);
   }
 
-  public override update(time: number, delta: number): void {
+  public override update(_time: number, delta: number): void {
     if (this.hitstopRemainingMs > 0) {
       this.hitstopRemainingMs -= delta;
       if (this.hitstopRemainingMs <= 0) {
@@ -260,12 +268,14 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
+    const now = this.gameClock.advance(delta);
+
     const locked = this.waveManager.isLocked();
     const maxPlayerX = locked
       ? this.cameraLockX + GAME_CONFIG.WIDTH
       : this.stageConfig.worldWidth;
 
-    this.player.updatePlayer(time, delta, this.cameraLockX, maxPlayerX);
+    this.player.updatePlayer(now, delta, this.cameraLockX, maxPlayerX);
     this.updateLastSafePosition();
     this.waveManager.update(this.player.x);
     this.updateCamera();
@@ -274,8 +284,8 @@ export class GameScene extends Phaser.Scene {
 
     const scrollX = this.cameras.main.scrollX;
 
-    this.updateMagmaHazards(time, delta, scrollX);
-    this.checkLavaFallFailsafe(time);
+    this.updateMagmaHazards(now, delta, scrollX);
+    this.checkLavaFallFailsafe(now);
 
     const enemyList = this.enemies.getChildren() as Enemy[];
     const lavaSurfaceY = this.stageConfig.palette.lavaSurfaceY;
@@ -284,7 +294,7 @@ export class GameScene extends Phaser.Scene {
     for (const enemy of [...enemyList]) {
       if (!enemy.active) continue;
       if (enemy.isRappelling()) continue;
-      enemy.updateEnemy(time, delta, this.player, scrollX);
+      enemy.updateEnemy(now, delta, this.player, scrollX);
 
       // Anti-softlock: if a non-boss ground enemy falls into a lava pit, eliminate it cleanly
       if (
@@ -312,6 +322,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private setupDebugKeys(): void {
+    if (!import.meta.env.DEV) return;
     const kb = this.input.keyboard!;
     // Capture F2 & F3 so browser shortcuts don't hijack debug controls,
     // and bind event-driven listeners so even instantaneous taps always fire.
@@ -876,6 +887,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleBossArenaEntered(): void {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.bossArena = 'true';
+    }
     this.idleTimerMs = 0;
     soundManager.playMusic('boss');
     soundManager.playBossWarning();
@@ -914,7 +928,7 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(cfg.BEAM_ACTIVE_MS, 0.009);
       },
       onBeamHitPlayer: (fromX) => {
-        this.player.takeHit(this.time.now, fromX);
+        this.player.takeHit(this.gameClock.now, fromX);
       },
       onHpChanged: (hp, maxHp, enraged) => {
         this.emitBossHp(hp > 0, hp, maxHp, enraged);
@@ -929,7 +943,7 @@ export class GameScene extends Phaser.Scene {
 
     this.boss = boss;
     this.enemies.add(boss);
-    boss.forceActivate(this.time.now, true);
+    boss.forceActivate(this.gameClock.now, true);
 
     this.cameras.main.shake(380, 0.008);
     this.emitBossHp(true, boss.hp, boss.maxHp, false);
@@ -986,7 +1000,7 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(cfg.BEAM_ACTIVE_MS, 0.01);
       },
       onHazardHitPlayer: (fromX) => {
-        this.player.takeHit(this.time.now, fromX);
+        this.player.takeHit(this.gameClock.now, fromX);
       },
       onCoreCritHit: (cx, cy) => {
         this.sparkEmitter.emitParticleAt(cx, cy, 8);
@@ -1009,7 +1023,7 @@ export class GameScene extends Phaser.Scene {
 
     this.boss = boss;
     this.enemies.add(boss);
-    boss.forceActivate(this.time.now, true);
+    boss.forceActivate(this.gameClock.now, true);
 
     this.cameras.main.shake(520, 0.012);
     this.emitBossHp(true, boss.hp, boss.maxHp, false);
@@ -1200,7 +1214,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnExplosionFx(mx, my, blastRadius);
     this.cameras.main.shake(110, 0.007);
 
-    if (!this.player.isInvulnerable(this.time.now)) {
+    if (!this.player.isInvulnerable(this.gameClock.now)) {
       const dist = Phaser.Math.Distance.Between(
         mx,
         my,
@@ -1208,7 +1222,7 @@ export class GameScene extends Phaser.Scene {
         this.player.getTorsoY()
       );
       if (dist <= blastRadius + 10) {
-        this.player.takeHit(this.time.now, mx);
+        this.player.takeHit(this.gameClock.now, mx);
       }
     }
   }
@@ -1249,7 +1263,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.enemies.add(enemy);
-    enemy.forceActivate(this.time.now, true);
+    enemy.forceActivate(this.gameClock.now, true);
 
     // Prevent mid-screen pop-in: ground enemies spawning inside the visible camera
     // rappel down on a rope from the ceiling onto their target platform!
@@ -1385,7 +1399,7 @@ export class GameScene extends Phaser.Scene {
       },
       (playerObj, platformObj) => {
         const player = playerObj as Player;
-        if (player.isDroppingThrough(this.time.now)) {
+        if (player.isDroppingThrough(this.gameClock.now)) {
           return false;
         }
         const pBody = player.body as Phaser.Physics.Arcade.Body;
@@ -1403,7 +1417,7 @@ export class GameScene extends Phaser.Scene {
 
     // Player <-> Lava Pit hazard zones
     this.physics.add.overlap(this.player, this.lavaZones, () => {
-      this.handlePlayerLavaContact(this.time.now);
+      this.handlePlayerLavaContact(this.gameClock.now);
     });
 
     // Player <-> erupting Magma Fireballs
@@ -1411,8 +1425,8 @@ export class GameScene extends Phaser.Scene {
       this.physics.add.overlap(this.player, hazard.orb, () => {
         if (this.isGameOver || this.isStageEnding) return;
         if (!hazard.orb.active || hazard.state !== 'erupting') return;
-        if (this.player.isInvulnerable(this.time.now)) return;
-        this.player.takeHit(this.time.now, hazard.orb.x);
+        if (this.player.isInvulnerable(this.gameClock.now)) return;
+        this.player.takeHit(this.gameClock.now, hazard.orb.x);
       });
     }
 
@@ -1636,11 +1650,11 @@ export class GameScene extends Phaser.Scene {
             ? b
             : null;
       if (!projObj || !projObj.active) return;
-      if (this.player.isInvulnerable(this.time.now)) return;
+      if (this.player.isInvulnerable(this.gameClock.now)) return;
 
       const hitFromX = projObj.x;
       projObj.deactivate();
-      this.player.takeHit(this.time.now, hitFromX);
+      this.player.takeHit(this.gameClock.now, hitFromX);
     });
     this.physics.add.overlap(
       this.groundGroup,
@@ -1675,8 +1689,8 @@ export class GameScene extends Phaser.Scene {
       if (this.isGameOver || this.isStageEnding) return;
       const enemyObj = a instanceof Enemy ? a : b instanceof Enemy ? b : null;
       if (!enemyObj || enemyObj.getIsDead()) return;
-      if (this.player.isInvulnerable(this.time.now)) return;
-      this.player.takeHit(this.time.now, enemyObj.x);
+      if (this.player.isInvulnerable(this.gameClock.now)) return;
+      this.player.takeHit(this.gameClock.now, enemyObj.x);
     });
 
     // Player <-> captive allies
@@ -1787,7 +1801,6 @@ export class GameScene extends Phaser.Scene {
         req.accepted = true;
       }
       this.isPaused = true;
-      this.pausedAtMs = this.game.loop.time;
       this.hitstopRemainingMs = 0;
       this.tweens.timeScale = 1;
       soundManager.pauseMusic();
@@ -1797,8 +1810,6 @@ export class GameScene extends Phaser.Scene {
     const onPauseResume = (): void => {
       if (!this.isPaused) return;
       this.isPaused = false;
-      const pausedDuration = Math.max(0, this.game.loop.time - this.pausedAtMs);
-      this.player.shiftTimersOnPause(pausedDuration);
       this.player.resetInputState();
       this.scene.resume(SCENE_KEYS.GAME);
       this.physics.world.resume();
@@ -2173,7 +2184,7 @@ export class GameScene extends Phaser.Scene {
         offset = Phaser.Math.FloatBetween(-spreadRad * 0.5, spreadRad * 0.5);
       }
 
-      proj.fire(x, y, angleRad + offset, weapon, this.time.now, onSmoke);
+      proj.fire(x, y, angleRad + offset, weapon, onSmoke);
     }
 
     this.spawnMuzzleFlash(x, y, angleRad, weapon);
@@ -2215,8 +2226,7 @@ export class GameScene extends Phaser.Scene {
       req.y,
       req.angleRad,
       req.speed,
-      req.textureKey,
-      this.time.now
+      req.textureKey
     );
   }
 
@@ -2461,7 +2471,6 @@ export class GameScene extends Phaser.Scene {
 
     if (this.credits > 0) {
       this.isContinueActive = true;
-      this.pausedAtMs = this.game.loop.time;
       this.hitstopRemainingMs = 0;
       this.tweens.timeScale = 1;
       soundManager.pauseMusic();
@@ -2490,7 +2499,7 @@ export class GameScene extends Phaser.Scene {
 
     const revivePos = this.resolveContinueRevivePosition();
     this.clearActiveEnemyHazards();
-    this.player.reviveInPlace(this.game.loop.time, revivePos.x, revivePos.y);
+    this.player.reviveInPlace(this.gameClock.now, revivePos.x, revivePos.y);
 
     if (this.scene.isPaused(SCENE_KEYS.GAME)) {
       this.scene.resume(SCENE_KEYS.GAME);
@@ -2849,7 +2858,6 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       this.isOrientationPaused = true;
-      this.pausedAtMs = this.game.loop.time;
       this.hitstopRemainingMs = 0;
       this.tweens.timeScale = 1;
       this.player?.resetInputState();
@@ -2867,8 +2875,6 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    const pausedDuration = Math.max(0, this.game.loop.time - this.pausedAtMs);
-    this.player?.shiftTimersOnPause(pausedDuration);
     this.player?.resetInputState();
     if (this.scene.isPaused(SCENE_KEYS.GAME)) {
       this.scene.resume(SCENE_KEYS.GAME);

@@ -3,17 +3,23 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/pause-clock.test.ts",
+    "test:e2e": "playwright test",
     "assets:resize": "python scripts/process_assets.py"
   },
   "dependencies": {
     "phaser": "^3.88.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0"
   }

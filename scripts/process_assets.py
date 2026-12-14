@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = ROOT_DIR / "public" / "assets"
+ART_SRC_DIR = ROOT_DIR / "art-src"
 RAW_ARTIFACT_DIR = Path(
     r"C:\Users\nacht\.gemini\antigravity\brain\d26ce984-23f6-4ce3-a7f7-e110a366e700"
 )
@@ -808,8 +809,8 @@ def build_explosion_sheet() -> None:
 def build_nacho_weapon_sheets() -> None:
     """
     Procesa los 4 sprite sheets 4x4 de Nacho (pistol, shotgun, rocket, laser)
-    desde public/assets/sprites/nacho_<weapon>_raw.png, anexa los 2 frames de
-    jump_up desde public/assets/sprites/nacho_shoot_up.png (grilla 4x2) y
+    desde art-src/nacho_<weapon>_raw.png, anexa los 2 frames de
+    jump_up desde art-src/nacho_shoot_up.png (grilla 4x2) y
     exporta las tiras horizontales 1152x64 (18 frames de 64x64) con NEAREST.
 
     Mapa de frames (idéntico en los 4 sheets):
@@ -817,10 +818,10 @@ def build_nacho_weapon_sheets() -> None:
       12-13: crouch | 14-15: shoot | 16-17: jump_up
     """
     specs: list[tuple[str, str, set[int]]] = [
-        ("sprites/nacho_pistol_raw.png", "sprites/nacho_pistol.png", {3}),
-        ("sprites/nacho_shotgun_raw.png", "sprites/nacho_shotgun.png", set()),
-        ("sprites/nacho_rocket_raw.png", "sprites/nacho_rocket.png", set()),
-        ("sprites/nacho_laser_raw.png", "sprites/nacho_laser.png", set()),
+        ("nacho_pistol_raw.png", "sprites/nacho_pistol.png", {3}),
+        ("nacho_shotgun_raw.png", "sprites/nacho_shotgun.png", set()),
+        ("nacho_rocket_raw.png", "sprites/nacho_rocket.png", set()),
+        ("nacho_laser_raw.png", "sprites/nacho_laser.png", set()),
     ]
     jump_indices = {8, 9, 10, 11, 16, 17}
     alpha_threshold = 128
@@ -838,10 +839,10 @@ def build_nacho_weapon_sheets() -> None:
     global_max_h = 1
     raw_cell_h = 512.0
 
-    for raw_rel, dst_rel, flip_indices in specs:
-        src = ASSETS_DIR / raw_rel
+    for raw_name, dst_rel, flip_indices in specs:
+        src = ART_SRC_DIR / raw_name
         if not src.is_file():
-            print(f"[WARN]    {dst_rel}: falta {raw_rel}")
+            print(f"[WARN]    {dst_rel}: falta art-src/{raw_name}")
             continue
 
         with Image.open(src) as im:
@@ -874,8 +875,8 @@ def build_nacho_weapon_sheets() -> None:
     if not extracted:
         return
 
-    # Cargar los 2 frames de jump_up por arma desde nacho_shoot_up.png (4 cols x 2 rows)
-    shoot_up_src = ASSETS_DIR / "sprites/nacho_shoot_up.png"
+    # Cargar los 2 frames de jump_up por arma desde art-src/nacho_shoot_up.png (4 cols x 2 rows)
+    shoot_up_src = ART_SRC_DIR / "nacho_shoot_up.png"
     shoot_up_by_col: list[list[Image.Image]] = []
     shoot_up_max_w = 1
     shoot_up_max_h = 1
@@ -905,7 +906,7 @@ def build_nacho_weapon_sheets() -> None:
                     col_frames.append(trimmed)
                 shoot_up_by_col.append(col_frames)
     else:
-        print("[WARN]    sprites/nacho_shoot_up.png no encontrado; se omiten frames jump_up")
+        print("[WARN]    art-src/nacho_shoot_up.png no encontrado; se omiten frames jump_up")
 
     # Escala proporcional uniforme entre los 4 sheets (deja 2px de margen superior para aim_up)
     scale = min(62 / global_max_w, 62 / global_max_h)

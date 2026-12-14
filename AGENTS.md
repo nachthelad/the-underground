@@ -9,7 +9,9 @@ Guidance for coding agents working on **The Underground** (2D Neo Geo–style ar
   - `npm run dev` — start Vite dev server (`npx vite --port 5173` if you need an explicit port; avoid `npm run dev -- --port 5173` on npm because it passes `5173` as Vite's root dir).
   - `npm run typecheck` — `tsc --noEmit`.
   - `npm run build` — `tsc --noEmit && vite build`.
-  - `npm run assets:resize` — runs `python scripts/process_assets.py` and validates all expected asset dimensions.
+  - `npm test` — runs deterministic Node unit tests (`tests/pause-clock.test.ts`, requires Node `>=22.18` or `--experimental-strip-types`).
+  - `npm run test:e2e` — builds, serves `vite preview`, and runs Playwright smoke + production-guard E2E tests (`tests/e2e/smoke.spec.ts`).
+  - `npm run assets:resize` — runs `python scripts/process_assets.py` (reading raw Nacho sheets from `art-src/`) and validates all expected asset dimensions.
 
 ## Project Structure
 - `src/config/` — centralized manifests & tuning:
@@ -29,8 +31,10 @@ Guidance for coding agents working on **The Underground** (2D Neo Geo–style ar
 - **Nacho Cheese weapon sheets (`1152x64`, 18 frames of `64x64`)**:
   - Frame layout shared by `nacho_pistol.png`, `nacho_shotgun.png`, `nacho_rocket.png`, `nacho_laser.png`:
     - `0-1`: `idle` | `2-3`: `aim_up` | `4-7`: `run` | `8-9`: `jump` | `10-11`: `jump_down` | `12-13`: `crouch` | `14-15`: `shoot` | `16-17`: `jump_up`.
-  - When adding frames from external raw sheets with a different cell resolution (e.g. `nacho_shoot_up.png` at `720x720` vs `nacho_*_raw.png` at `512x512`), scale relative to the source cell ratio so existing frames keep their exact proportions.
+  - When adding frames from external raw sheets in `art-src/` (outside `public/` so they are excluded from `dist/`) with a different cell resolution (e.g. `art-src/nacho_shoot_up.png` at `720x720` vs `art-src/nacho_*_raw.png` at `512x512`), scale relative to the source cell ratio so existing frames keep their exact proportions.
   - Always update `verify_all_outputs()` in `scripts/process_assets.py` and `expectedFrames` / `animations` in `src/config/assets.ts` (`BootScene` registers animations dynamically from `SPRITESHEET_ASSETS`).
+- **Debug shortcuts (DEV-only)**: `F2` (jump to Stage 2), `F3` (warp to boss arena), and `/?stage=2` are strictly gated behind `import.meta.env.DEV` and completely ignored in production builds.
+- **Pausable gameplay clock**: `GameScene` drives gameplay timers (`Player`, enemies, bosses, magma hazards) from a single pausable `GameClock` (`src/systems/GameClock.ts`) rather than wall-clock `time.now` / `game.loop.time`; projectiles use `delta`-based lifespans in `preUpdate`.
 - **Muzzle offsets & hitboxes**:
   - `Player` uses `origin(0.5, 1)` on `64x64` frames (`(32, 64)` in cell coordinates). A barrel tip at `(fx, fy)` facing right maps to offset `(dx = fx - 32, dy = fy - 64)`; `flipX` mirrors `dx` via `this.facing`.
   - Keep `MuzzleAnchorOffset` entries in `src/config/characters.ts` calibrated to the actual sprite pixels.

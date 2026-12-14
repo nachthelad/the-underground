@@ -16,8 +16,9 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
   public behavior: ProjectileBehavior = 'bullet';
   public smokeTrail = false;
 
-  private expiresAt = 0;
-  private nextSmokeAt = 0;
+  private remainingLifeMs = 0;
+  private smokeCooldownMs = 0;
+  private elapsedMs = 0;
   private wavePhaseOffset = 0;
   private smokeCallback: ((x: number, y: number) => void) | null = null;
   private readonly hitTargets = new Set<Phaser.GameObjects.GameObject>();
@@ -32,7 +33,6 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     y: number,
     angleRad: number,
     weapon: WeaponConfig,
-    now: number,
     onSmoke?: (x: number, y: number) => void
   ): void {
     this.hitTargets.clear();
@@ -78,8 +78,9 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     this.behavior = weapon.behavior;
     this.smokeTrail = weapon.smokeTrail;
     this.smokeCallback = onSmoke ?? null;
-    this.expiresAt = now + weapon.lifespanMs;
-    this.nextSmokeAt = now + 26;
+    this.remainingLifeMs = weapon.lifespanMs;
+    this.smokeCooldownMs = 26;
+    this.elapsedMs = 0;
   }
 
   public hasHit(target: Phaser.GameObjects.GameObject): boolean {
@@ -108,22 +109,28 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     super.preUpdate(time, delta);
     if (!this.active) return;
 
-    if (time >= this.expiresAt) {
+    this.remainingLifeMs -= delta;
+    if (this.remainingLifeMs <= 0) {
       this.deactivate();
       return;
     }
 
+    this.elapsedMs += delta;
     if (this.behavior === 'laser') {
       // Pulsing energy wave vibration along beam thickness
-      const pulse = 1 + 0.18 * Math.sin(time * 0.045 + this.wavePhaseOffset);
+      const pulse =
+        1 + 0.18 * Math.sin(this.elapsedMs * 0.045 + this.wavePhaseOffset);
       this.setScale(1.08, pulse);
     }
 
-    if (this.smokeTrail && this.smokeCallback && time >= this.nextSmokeAt) {
-      this.nextSmokeAt = time + 30;
-      const tailX = this.x - Math.cos(this.rotation) * 9;
-      const tailY = this.y - Math.sin(this.rotation) * 9;
-      this.smokeCallback(tailX, tailY);
+    if (this.smokeTrail && this.smokeCallback) {
+      this.smokeCooldownMs -= delta;
+      if (this.smokeCooldownMs <= 0) {
+        this.smokeCooldownMs = 30;
+        const tailX = this.x - Math.cos(this.rotation) * 9;
+        const tailY = this.y - Math.sin(this.rotation) * 9;
+        this.smokeCallback(tailX, tailY);
+      }
     }
 
     const cam = this.scene.cameras.main;
@@ -141,7 +148,7 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
 }
 
 export class EnemyProjectile extends Phaser.Physics.Arcade.Sprite {
-  private expiresAt = 0;
+  private remainingLifeMs = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y, TEXTURE_KEYS.ENEMY_BULLET);
@@ -154,7 +161,6 @@ export class EnemyProjectile extends Phaser.Physics.Arcade.Sprite {
     angleRad: number,
     speed: number,
     textureKey: string,
-    now: number,
     lifespanMs = 2600
   ): void {
     this.setTexture(textureKey);
@@ -166,7 +172,7 @@ export class EnemyProjectile extends Phaser.Physics.Arcade.Sprite {
     body.setSize(6, 6, true);
     body.setVelocity(Math.cos(angleRad) * speed, Math.sin(angleRad) * speed);
 
-    this.expiresAt = now + lifespanMs;
+    this.remainingLifeMs = lifespanMs;
   }
 
   public deactivate(): void {
@@ -178,7 +184,8 @@ export class EnemyProjectile extends Phaser.Physics.Arcade.Sprite {
     super.preUpdate(time, delta);
     if (!this.active) return;
 
-    if (time >= this.expiresAt) {
+    this.remainingLifeMs -= delta;
+    if (this.remainingLifeMs <= 0) {
       this.deactivate();
       return;
     }
@@ -263,7 +270,7 @@ export class Grenade extends Phaser.Physics.Arcade.Sprite {
 export class BossMortar extends Phaser.Physics.Arcade.Sprite {
   private exploded = false;
   private rotateToVelocity = false;
-  private nextSmokeAt = 0;
+  private smokeCooldownMs = 0;
   private smokeCallback: ((x: number, y: number) => void) | null = null;
   public blastRadius = 28;
   public passThroughPlatforms = false;
@@ -293,7 +300,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
     this.blastRadius = options?.blastRadius ?? 28;
     this.passThroughPlatforms = options?.passThroughPlatforms ?? false;
     this.smokeCallback = options?.onSmoke ?? null;
-    this.nextSmokeAt = 0;
+    this.smokeCooldownMs = 0;
 
     this.enableBody(true, x, y, true, true);
     this.setAngle(0);
@@ -325,9 +332,12 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
       this.angle -= 360 * (delta / 1000);
     }
 
-    if (this.smokeCallback && time >= this.nextSmokeAt) {
-      this.nextSmokeAt = time + 45;
-      this.smokeCallback(this.x, this.y);
+    if (this.smokeCallback) {
+      this.smokeCooldownMs -= delta;
+      if (this.smokeCooldownMs <= 0) {
+        this.smokeCooldownMs = 45;
+        this.smokeCallback(this.x, this.y);
+      }
     }
 
     const cam = this.scene.cameras.main;

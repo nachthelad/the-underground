@@ -20,6 +20,10 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Playwright artifacts
+playwright-report/
+test-results/
+
 .vercel
 __pycache__/
 *.pyc
