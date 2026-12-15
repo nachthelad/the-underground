@@ -36,11 +36,11 @@ interface PauseRequestPayload {
 }
 
 const PAUSE_OPTIONS = [
-  'RESUME',
-  'SFX',
-  'MUSIC',
-  'RESTART STAGE',
-  'EXIT TO TITLE',
+  'CONTINUAR',
+  'SONIDO',
+  'MUSICA',
+  'REINICIAR NIVEL',
+  'SALIR',
 ] as const;
 
 const GAME_OVER_OPTIONS = ['RETRY STAGE 1', 'EXIT TO TITLE'] as const;
@@ -188,81 +188,61 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0, 0)
       .setDisplaySize(24, 24);
 
-    // Row 1 (y = 4): NACHO x3 | SCORE | TIME | CREDIT | STAGE
+    // 2-row x 4-column HUD grid.
+    // Row 1 (y = 4): LIVES | TIME | WEAPON: AMMO | STAGE
+    // Row 2 (y = 16): CREDIT | SCORE | BOMB | AUDIO
+    const col1X = 30;
+    const col2X = 150;
+    const col3X = 248;
+    const col4X = GAME_CONFIG.WIDTH - 6;
+    const row1Y = 4;
+    const row2Y = 16;
+
     this.livesText = createPixelText(
       this,
-      30,
-      4,
+      col1X,
+      row1Y,
       `${charCfg.shortName} x${PLAYER_CONFIG.INITIAL_LIVES}`,
       8,
       0xfbbf24
     );
 
-    this.scoreText = createPixelText(this, 96, 4, 'SCORE: 000000', 8, 0xf8fafc);
+    this.timeText = createPixelText(this, col2X, row1Y, 'TIME 000', 8, 0xfbbf24);
 
-    this.timeText = createPixelText(
-      this,
-      GAME_CONFIG.WIDTH / 2,
-      4,
-      'TIME 000',
-      8,
-      0xfbbf24
-    ).setOrigin(0.5, 0);
+    this.weaponText = createPixelText(this, col3X, row1Y, 'PISTOL', 8, 0xe2e8f0);
 
-    this.creditText = createPixelText(
-      this,
-      344,
-      4,
-      `CREDIT ${String(GAME_CONFIG.INITIAL_CREDITS).padStart(2, '0')}`,
-      8,
-      0x38bdf8
-    ).setOrigin(0.5, 0);
+    this.ammoText = createPixelText(this, col3X, row1Y, 'INF', 8, 0xf8fafc);
 
     this.stageText = createPixelText(
       this,
-      GAME_CONFIG.WIDTH - 6,
-      4,
+      col4X,
+      row1Y,
       GAME_CONFIG.STAGE_LABEL,
       8,
       0xfbbf24
     ).setOrigin(1, 0);
 
-    // Row 2 (y = 16): WEAPON | AMMO | BOMB | SFX mute indicator
-    this.weaponText = createPixelText(
+    this.creditText = createPixelText(
       this,
-      30,
-      16,
-      'WEAPON: PISTOL',
+      col1X,
+      row2Y,
+      `CREDIT ${String(GAME_CONFIG.INITIAL_CREDITS).padStart(2, '0')}`,
       8,
-      0xe2e8f0
+      0x38bdf8
     );
 
-    this.ammoText = createPixelText(
-      this,
-      GAME_CONFIG.WIDTH / 2,
-      16,
-      'AMMO: INF',
-      8,
-      0xf8fafc
-    ).setOrigin(0.5, 0);
+    this.scoreText = createPixelText(this, col2X, row2Y, 'SCORE 00000', 8, 0xf8fafc);
 
     this.bombText = createPixelText(
       this,
-      344,
-      16,
-      `BOMB: ${PLAYER_CONFIG.INITIAL_BOMBS}`,
+      col3X,
+      row2Y,
+      `BOMB ${PLAYER_CONFIG.INITIAL_BOMBS}`,
       8,
       0xa3e635
-    ).setOrigin(0.5, 0);
+    );
 
-    this.muteText = createPixelText(
-      this,
-      GAME_CONFIG.WIDTH - 6,
-      16,
-      '[M] SFX',
-      8,
-      0x94a3b8
-    ).setOrigin(1, 0);
+    this.muteText = createPixelText(this, col4X, row2Y, '[M] AUDIO', 8, 0x94a3b8).setOrigin(1, 0);
 
     this.createPracticeBadge();
     this.createGoIndicator();
@@ -567,7 +547,7 @@ export class HudScene extends Phaser.Scene {
       this,
       10,
       top + 25,
-      'PAUSED',
+      'PAUSA',
       16,
       0x9a3412
     ).setOrigin(0.5);
@@ -575,7 +555,7 @@ export class HudScene extends Phaser.Scene {
       this,
       8,
       top + 23,
-      'PAUSED',
+      'PAUSA',
       16,
       0xfacc15
     ).setOrigin(0.5);
@@ -662,7 +642,7 @@ export class HudScene extends Phaser.Scene {
       this,
       0,
       top + panelH - 13,
-      'TAP / ENTER: OK   ESC: RESUME',
+      'TAP / ENTER: OK   ESC: CONTINUAR',
       8,
       0x94a3b8
     ).setOrigin(0.5);
@@ -722,8 +702,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   private refreshPauseMenuLabels(): void {
-    const sfxLabel = soundManager.isSfxMuted() ? 'SFX: OFF' : 'SFX: ON';
-    const musicLabel = soundManager.isMusicMuted() ? 'MUSIC: OFF' : 'MUSIC: ON';
+    const sfxLabel = soundManager.isSfxMuted() ? 'SIN SONIDO' : 'SONIDO: ON';
+    const musicLabel = soundManager.isMusicMuted() ? 'MUSICA: OFF' : 'MUSICA: ON';
     const panelH = 200;
     const top = -panelH / 2;
 
@@ -1943,7 +1923,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private applySnapshot(snapshot: HudSnapshot): void {
-    const paddedScore = String(snapshot.score).padStart(6, '0');
+    const paddedScore = String(snapshot.score).padStart(5, '0');
     const ammoStr = snapshot.ammo === null ? 'INF' : String(snapshot.ammo);
     const safeElapsed = Number.isFinite(snapshot.elapsedSeconds)
       ? snapshot.elapsedSeconds
@@ -1982,14 +1962,15 @@ export class HudScene extends Phaser.Scene {
     this.livesText.setText(`${charCfg.shortName} x${snapshot.lives}`);
     this.livesText.setTint(snapshot.lives <= 1 ? 0xef4444 : 0xfbbf24);
 
-    this.scoreText.setText(`SCORE: ${paddedScore}`);
+    this.scoreText.setText(`SCORE ${paddedScore}`);
     this.creditText.setText(`CREDIT ${paddedCredits}`);
     this.creditText.setTint(snapshot.credits === 0 ? 0x64748b : 0x38bdf8);
 
-    this.weaponText.setText(`WEAPON: ${weaponDisplay}`);
+    this.weaponText.setText(weaponDisplay);
     this.weaponText.setTint(this.getWeaponTint(snapshot.weaponBadge));
-    this.ammoText.setText(`AMMO: ${ammoStr}`);
-    this.bombText.setText(`BOMB: ${snapshot.bombs}`);
+    this.ammoText.setText(ammoStr);
+    this.ammoText.setX(this.weaponText.x + this.weaponText.width + 8);
+    this.bombText.setText(`BOMB ${snapshot.bombs}`);
     this.timeText.setText(`TIME ${paddedTime}`);
     this.timeText.setTint(0xfbbf24);
     this.stageText.setText(snapshot.stage);
