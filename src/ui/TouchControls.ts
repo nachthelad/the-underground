@@ -766,10 +766,14 @@ const TOUCH_STYLES = `
   line-height: 1.35;
 }
 
-.tc-orient-sub {
+.tc-orient-hint {
   font-size: 11px;
-  color: #94a3b8;
-  letter-spacing: 0.1em;
+  font-weight: 700;
+  color: #e2e8f0;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  text-align: center;
+  max-width: 260px;
 }
 `;
 
@@ -1226,8 +1230,8 @@ export class TouchControls {
           <path d="M12 22c-3 6-3 14 0 20" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
           <path d="M52 22c3 6 3 14 0 20" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
         </svg>
-        <div class="tc-orient-title">GIRA EL TELEFONO PARA JUGAR</div>
-        <div class="tc-orient-sub">THE UNDERGROUND // 16:9 HORIZONTAL</div>
+        <div class="tc-orient-title">GIRA EL CELULAR</div>
+        <div class="tc-orient-hint">SI NO GIRA, ACTIVA LA ROTACION AUTOMATICA</div>
         <div class="tc-orient-stripe"></div>
       </div>
     `;
