@@ -11,7 +11,7 @@ Arcade 2D run-and-gun inspired by *Metal Slug*, built with **Vite + TypeScript +
 - **2-Stage Arcade Campaign**:
   - **Stage 1-1 (Subterranean Sector)**: Wave combat arenas, `ShieldTrooper`, `SpiderDrone`, `MechWalker` mini-boss, rescuable `AllyNpc` operatives, 1UP crates, and the armored **TERRA-DREADNOUGHT MK-IV** boss.
   - **Stage 2 (Molten Core)**: Volcanic platforms, lava hazards, thermal troopers, and the **MAGMA-CRUSHER "VULCAN-02"** final boss with hydraulic pincer claw, leading into the Victory / Epilogue sequence and persistent High Score leaderboard.
-- **Desktop & Mobile Ready**: Full keyboard/mouse support plus responsive multi-touch mobile controls (dedicated Jump, Shoot, Bomb, and Fullscreen buttons), pause menu, and Web Audio API procedural 16-bit SFX + BGM with split mute controls.
+- **Desktop & Mobile Ready (PWA)**: Full keyboard/mouse support plus responsive multi-touch mobile controls (floating left thumbstick, right-half tap/hold to shoot and swipe up to jump, dedicated Bomb and Fullscreen buttons), installable offline-capable PWA, pause menu, and Web Audio API procedural 16-bit SFX + BGM with split mute controls.
 
 ## Controls
 | Key | Action |
@@ -25,6 +25,13 @@ Arcade 2D run-and-gun inspired by *Metal Slug*, built with **Vite + TypeScript +
 | `P` or `Esc` | Pause |
 | `M` | Mute / Unmute Audio |
 | `Enter` or `R` | Confirm / Restart from `GAME OVER` / `MISSION COMPLETE!` |
+
+## Mobile & PWA
+- **Touch Controls**: On touch devices, touch and drag anywhere on the left half of the screen during gameplay to summon the floating 8-direction thumbstick (hidden while idle; up aims up). On the right half, tap or hold anywhere to shoot, swipe up to jump (keep holding for a higher jump), and use the top-right `BOMB` button to throw grenades—all multi-touch safe.
+- **Install as an App**:
+  - **Android (Chrome)**: Open the game, tap the browser menu (`⋮`), and select **Install app** (or accept the install banner).
+  - **iOS (Safari)**: Open the game, tap the **Share** button, and select **Add to Home Screen**.
+- **Offline Play**: After the first load, the service worker precaches the app bundle and all game assets so you can launch and play offline. Local high scores persist in `localStorage`.
 
 ## Development
 Requires **Node.js >= 22.18** (see `.nvmrc`).
