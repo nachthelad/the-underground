@@ -31,6 +31,7 @@ export interface GameSceneInitData {
   stageId?: StageId;
   characterId?: CharacterId;
   carryOverState?: CarryOverState;
+  practice?: boolean;
 }
 
 export interface GroundSegmentDef {

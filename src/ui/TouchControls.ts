@@ -1,7 +1,12 @@
 import type Phaser from 'phaser';
 import { HUD_EVENTS } from '../config/constants';
+import { controlScheme } from '../systems/ControlScheme';
 import { inputManager } from '../systems/InputManager';
 import { soundManager } from '../systems/SoundManager';
+import {
+  getControlSchemeConfig,
+  type ControlSchemeId,
+} from './controlSchemes';
 import {
   JOYSTICK_DEFAULT_RADIUS,
   clampJoystickOrigin,
@@ -9,10 +14,9 @@ import {
   computeJoystickState,
 } from './joystickMath';
 import {
-  createGestureState,
-  updateGesture,
-  type GestureState,
-} from './gestureMath';
+  TouchInputModel,
+  type TouchActionSnapshot,
+} from './touchInputModel';
 
 const STYLE_ELEMENT_ID = 'underground-touch-styles';
 const CONTROLS_ROOT_ID = 'touch-controls';
@@ -306,6 +310,11 @@ const TOUCH_STYLES = `
   touch-action: none;
 }
 
+.tc-gesture-zone[hidden] {
+  display: none;
+  pointer-events: none;
+}
+
 .tc-gesture-fx {
   position: absolute;
   z-index: 3;
@@ -378,6 +387,10 @@ const TOUCH_STYLES = `
   cursor: pointer;
 }
 
+.tc-action-btn[hidden] {
+  display: none;
+}
+
 .tc-action-btn svg {
   width: 34%;
   height: 34%;
@@ -391,17 +404,61 @@ const TOUCH_STYLES = `
   transform: scale(0.92);
 }
 
+.tc-actions-bottom {
+  position: absolute;
+  z-index: 4;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(12px, 2.6vw, 18px);
+  pointer-events: none;
+}
+
+.tc-btn-jump {
+  width: clamp(66px, 18.5vmin, 80px);
+  height: clamp(66px, 18.5vmin, 80px);
+  background: radial-gradient(circle at 35% 30%, #0369a1, #082f49 78%);
+  border: 3px solid #38bdf8;
+  color: #e0f2fe;
+  font-size: clamp(11px, 2.8vmin, 13px);
+}
+
+.tc-btn-jump.is-pressed {
+  background: radial-gradient(circle at 35% 30%, #0ea5e9, #0c4a6e 82%);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.8), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+
+.tc-btn-fire {
+  width: clamp(70px, 19.5vmin, 84px);
+  height: clamp(70px, 19.5vmin, 84px);
+  background: radial-gradient(circle at 35% 30%, #c2410c, #431407 78%);
+  border: 3px solid #facc15;
+  color: #fef08a;
+  font-size: clamp(11px, 3vmin, 14px);
+}
+
+.tc-btn-fire.is-pressed {
+  background: radial-gradient(circle at 35% 30%, #f97316, #7c2d12 82%);
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.8), inset 0 2px 0 rgba(255, 255, 255, 0.42);
+}
+
 .tc-btn-bomb {
   position: absolute;
   z-index: 4;
-  top: max(54px, calc(env(safe-area-inset-top) + 50px));
-  right: max(10px, env(safe-area-inset-right));
+  right: calc(max(14px, env(safe-area-inset-right)) + clamp(88px, 20vmin, 98px));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(30px, 8vmin, 40px));
   width: clamp(48px, 13.5vmin, 58px);
   height: clamp(48px, 13.5vmin, 58px);
   background: radial-gradient(circle at 35% 30%, #4d7c0f, #1a2e05 78%);
   border: 2.5px solid #bef264;
   color: #f7fee7;
   font-size: clamp(9px, 2.3vmin, 11px);
+}
+
+#touch-controls[data-scheme='classic'] .tc-btn-bomb {
+  right: calc(max(14px, env(safe-area-inset-right)) + clamp(70px, 19.5vmin, 84px) + clamp(12px, 2.6vw, 18px) + clamp(28px, 7vmin, 34px));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(66px, 18.5vmin, 80px) + 14px);
 }
 
 .tc-btn-bomb.is-pressed {
@@ -500,28 +557,28 @@ const TOUCH_STYLES = `
 }
 
 .tm-body {
-  padding: 12px 14px 14px;
+  padding: 10px 14px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .tm-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 8px;
 }
 
 .tm-btn {
   width: 100%;
-  min-height: clamp(44px, 12.5vmin, 52px);
-  padding: 8px 12px;
+  min-height: clamp(40px, 11vmin, 48px);
+  padding: 6px 12px;
   border-radius: 6px;
   border: 2px solid #475569;
   background: #1e293b;
   color: #f8fafc;
   font-family: inherit;
-  font-size: clamp(13px, 3.6vmin, 15px);
+  font-size: clamp(12px, 3.3vmin, 14px);
   font-weight: 900;
   letter-spacing: 0.08em;
   display: flex;
@@ -570,11 +627,17 @@ const TOUCH_STYLES = `
   color: #fecaca;
 }
 
+.tm-btn-scheme {
+  background: #132234;
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+
 .tm-badge {
   font-size: 11px;
   padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(9, 11, 16, 0.55);
+  border-radius: 0;
+  background: rgba(9, 11, 16, 0.6);
 }
 
 .tm-continue-meta {
@@ -703,10 +766,14 @@ const TOUCH_STYLES = `
   line-height: 1.35;
 }
 
-.tc-orient-sub {
+.tc-orient-hint {
   font-size: 11px;
-  color: #94a3b8;
-  letter-spacing: 0.1em;
+  font-weight: 700;
+  color: #e2e8f0;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  text-align: center;
+  max-width: 260px;
 }
 `;
 
@@ -760,6 +827,8 @@ export class TouchControls {
     {};
   private gestureZoneEl: HTMLDivElement | null = null;
   private gestureFxEl: HTMLDivElement | null = null;
+  private jumpBtn: HTMLButtonElement | null = null;
+  private fireBtn: HTMLButtonElement | null = null;
   private bombBtn: HTMLButtonElement | null = null;
   private pauseBtn: HTMLButtonElement | null = null;
   private muteBtn: HTMLButtonElement | null = null;
@@ -767,14 +836,11 @@ export class TouchControls {
   private fullscreenBtn: HTMLButtonElement | null = null;
   private fullscreenIconEl: HTMLSpanElement | null = null;
 
-  private stickPointerId: number | null = null;
+  private readonly inputModel = new TouchInputModel(controlScheme.get());
   private stickOriginX = 0;
   private stickOriginY = 0;
   private stickRadius = JOYSTICK_DEFAULT_RADIUS;
   private firstTapHandled = false;
-  private readonly rightGestures = new Map<number, GestureState>();
-  private readonly jumpPointers = new Set<number>();
-  private readonly bombPointers = new Set<number>();
   private resizeRefreshTimer: number | null = null;
 
   public mount(game: Phaser.Game): void {
@@ -791,6 +857,11 @@ export class TouchControls {
     this.bindGlobalGuards();
     this.bindControlEvents();
     this.bindGameEvents(game);
+
+    controlScheme.subscribe((scheme) => {
+      this.applyControlScheme(scheme);
+    });
+    this.applyControlScheme(controlScheme.get());
 
     this.syncMuteState(soundManager.isMuted());
     this.syncFullscreenState();
@@ -842,15 +913,21 @@ export class TouchControls {
   // Large Touch-Friendly Modal Menus (PAUSED / CONTINUE? / GAME OVER)
   // ---------------------------------------------------------------------------
 
-  public showPauseMenu(sfxMuted: boolean, musicMuted: boolean): void {
+  public showPauseMenu(
+    sfxMuted: boolean,
+    musicMuted: boolean,
+    isPractice = false
+  ): void {
     if (!this.touchEnabled || !this.menuRootEl) return;
     this.activeMenuMode = 'pause';
+    const subtitle = isPractice ? 'PRACTICA' : 'TACTICAL STANDBY';
+    const exitLabel = isPractice ? 'SALIR' : 'EXIT TO TITLE';
     this.menuRootEl.innerHTML = `
       <div class="tm-card" role="dialog" aria-modal="true" aria-label="Menú de pausa">
         <div class="tm-stripe"></div>
         <div class="tm-header">
           <div class="tm-title">PAUSED</div>
-          <div class="tm-subtitle">TACTICAL STANDBY</div>
+          <div class="tm-subtitle">${subtitle}</div>
         </div>
         <div class="tm-body">
           <button type="button" class="tm-btn tm-btn-primary" data-tm-action="resume">
@@ -860,20 +937,31 @@ export class TouchControls {
             <button type="button" class="tm-btn" id="tm-btn-sfx" data-tm-action="toggle-sfx"></button>
             <button type="button" class="tm-btn" id="tm-btn-music" data-tm-action="toggle-music"></button>
           </div>
+          <button type="button" class="tm-btn tm-btn-scheme" id="tm-btn-scheme" data-tm-action="cycle-scheme"></button>
           <div class="tm-row">
             <button type="button" class="tm-btn" data-tm-action="restart-stage">
               RESTART STAGE
             </button>
             <button type="button" class="tm-btn tm-btn-danger" data-tm-action="exit-title">
-              EXIT TO TITLE
+              ${exitLabel}
             </button>
           </div>
         </div>
       </div>
     `;
     this.updatePauseAudioState(sfxMuted, musicMuted);
+    this.updatePauseControlSchemeLabel(controlScheme.get());
     this.bindMenuButtons();
     this.updateOverlayVisibility();
+  }
+
+  public updatePauseControlSchemeLabel(schemeId: ControlSchemeId): void {
+    if (this.activeMenuMode !== 'pause' || !this.menuRootEl) return;
+    const schemeBtn =
+      this.menuRootEl.querySelector<HTMLButtonElement>('#tm-btn-scheme');
+    if (!schemeBtn) return;
+    const label = getControlSchemeConfig(schemeId).label;
+    schemeBtn.innerHTML = `CONTROLES: <span class="tm-badge">${label}</span>`;
   }
 
   public updatePauseAudioState(sfxMuted: boolean, musicMuted: boolean): void {
@@ -1003,8 +1091,15 @@ export class TouchControls {
   }
 
   private dispatchMenuAction(action: string | undefined): void {
+    if (!action) return;
+    if (action === 'cycle-scheme') {
+      controlScheme.cycle();
+      soundManager.playMenuConfirm();
+      return;
+    }
+
     const cb = this.menuCallbacks;
-    if (!cb || !action) return;
+    if (!cb) return;
 
     switch (action) {
       case 'resume':
@@ -1097,6 +1192,21 @@ export class TouchControls {
           </svg>
           <span>BOMB</span>
         </button>
+        <div class="tc-actions-bottom">
+          <button type="button" class="tc-action-btn tc-btn-jump" id="tc-btn-jump" aria-label="Saltar">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 4l7.5 8.5H15V20H9v-7.5H4.5L12 4z"/>
+            </svg>
+            <span>JUMP</span>
+          </button>
+          <button type="button" class="tc-action-btn tc-btn-fire" id="tc-btn-fire" aria-label="Disparar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"/>
+              <path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>
+            </svg>
+            <span>FIRE</span>
+          </button>
+        </div>
       </div>
     `;
     document.body.appendChild(root);
@@ -1120,8 +1230,8 @@ export class TouchControls {
           <path d="M12 22c-3 6-3 14 0 20" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
           <path d="M52 22c3 6 3 14 0 20" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
         </svg>
-        <div class="tc-orient-title">GIRÁ EL TELÉFONO PARA JUGAR</div>
-        <div class="tc-orient-sub">THE UNDERGROUND // 16:9 HORIZONTAL</div>
+        <div class="tc-orient-title">GIRA EL CELULAR</div>
+        <div class="tc-orient-hint">SI NO GIRA, ACTIVA LA ROTACION AUTOMATICA</div>
         <div class="tc-orient-stripe"></div>
       </div>
     `;
@@ -1144,6 +1254,8 @@ export class TouchControls {
     };
     this.gestureZoneEl = root.querySelector<HTMLDivElement>('#tc-gesture-zone');
     this.gestureFxEl = root.querySelector<HTMLDivElement>('#tc-gesture-fx');
+    this.jumpBtn = root.querySelector<HTMLButtonElement>('#tc-btn-jump');
+    this.fireBtn = root.querySelector<HTMLButtonElement>('#tc-btn-fire');
     this.bombBtn = root.querySelector<HTMLButtonElement>('#tc-btn-bomb');
     this.pauseBtn = root.querySelector<HTMLButtonElement>('#tc-btn-pause');
     this.muteBtn = root.querySelector<HTMLButtonElement>('#tc-btn-mute');
@@ -1247,9 +1359,56 @@ export class TouchControls {
 
   private bindControlEvents(): void {
     this.bindJoystickEvents();
-    this.bindGestureZoneEvents();
-    this.bindHoldActionButton(this.bombBtn, this.bombPointers, 'bomb');
+    this.bindRightZoneEvents();
+    this.bindHoldActionButton(this.jumpBtn, 'jumpButton');
+    this.bindHoldActionButton(this.fireBtn, 'fireButton');
+    this.bindHoldActionButton(this.bombBtn, 'bombButton');
     this.bindUtilityButtons();
+  }
+
+  public applyControlScheme(schemeId: ControlSchemeId): void {
+    this.releaseAllPointers();
+    this.inputModel.setScheme(schemeId);
+
+    const { flags } = getControlSchemeConfig(schemeId);
+    if (this.jumpBtn) {
+      this.jumpBtn.hidden = !flags.jumpButton;
+    }
+    if (this.fireBtn) {
+      this.fireBtn.hidden = !flags.fireButton;
+    }
+    if (this.gestureZoneEl) {
+      this.gestureZoneEl.hidden = !(flags.rightZoneFire || flags.swipeJump);
+    }
+    if (this.rootEl) {
+      this.rootEl.dataset.scheme = schemeId;
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.controlScheme = schemeId;
+    }
+    this.updatePauseControlSchemeLabel(schemeId);
+  }
+
+  private applyModelSnapshot(
+    snapshot: TouchActionSnapshot,
+    fxX?: number,
+    fxY?: number
+  ): void {
+    this.jumpBtn?.classList.toggle('is-pressed', snapshot.jumpButtonPressed);
+    this.fireBtn?.classList.toggle('is-pressed', snapshot.fireButtonPressed);
+    this.bombBtn?.classList.toggle('is-pressed', snapshot.bombButtonPressed);
+
+    if (snapshot.jumpTriggered) {
+      inputManager.pressTouchJump();
+    } else {
+      inputManager.setTouchAction('jump', snapshot.jump);
+    }
+    inputManager.setTouchAction('shoot', snapshot.shoot);
+    inputManager.setTouchAction('bomb', snapshot.bomb);
+
+    if (snapshot.fx && fxX !== undefined && fxY !== undefined) {
+      this.spawnGestureFx(snapshot.fx, fxX, fxY);
+    }
   }
 
   private readSafeAreaInsets(): {
@@ -1287,14 +1446,22 @@ export class TouchControls {
       ) {
         return;
       }
-      if (this.stickPointerId !== null && this.stickPointerId !== e.pointerId) {
+      const beforeStick = this.inputModel.getSnapshot().stickPointerId;
+      if (beforeStick !== null && beforeStick !== e.pointerId) {
         return;
       }
       e.preventDefault();
       e.stopPropagation();
       soundManager.unlock();
 
-      this.stickPointerId = e.pointerId;
+      const snapshot = this.inputModel.handlePointer({
+        pointerId: e.pointerId,
+        region: 'stick',
+        phase: 'down',
+      });
+      if (snapshot.stickPointerId !== e.pointerId) {
+        return;
+      }
       try {
         zone.setPointerCapture(e.pointerId);
       } catch {}
@@ -1327,16 +1494,21 @@ export class TouchControls {
     };
 
     const handleMove = (e: PointerEvent): void => {
-      if (e.pointerId !== this.stickPointerId) return;
+      if (e.pointerId !== this.inputModel.getSnapshot().stickPointerId) return;
       e.preventDefault();
       e.stopPropagation();
       this.applyJoystickPointer(e.clientX, e.clientY);
     };
 
     const handleRelease = (e: PointerEvent): void => {
-      if (e.pointerId !== this.stickPointerId) return;
+      if (e.pointerId !== this.inputModel.getSnapshot().stickPointerId) return;
       e.preventDefault();
       e.stopPropagation();
+      this.inputModel.handlePointer({
+        pointerId: e.pointerId,
+        region: 'stick',
+        phase: 'up',
+      });
       this.clearJoystick();
     };
 
@@ -1372,7 +1544,6 @@ export class TouchControls {
   }
 
   private clearJoystick(): void {
-    this.stickPointerId = null;
     inputManager.setTouchDpad(false, false, false, false);
     this.joystickEl?.classList.remove('is-active', 'is-engaged');
     this.joystickDirs.left?.classList.remove('is-lit');
@@ -1384,7 +1555,7 @@ export class TouchControls {
     }
   }
 
-  private bindGestureZoneEvents(): void {
+  private bindRightZoneEvents(): void {
     const zone = this.gestureZoneEl;
     if (!zone) return;
 
@@ -1393,13 +1564,8 @@ export class TouchControls {
         !this.touchEnabled ||
         !this.gameplayVisible ||
         this.portraitLocked ||
-        this.modalOverlayOpen
-      ) {
-        return;
-      }
-      if (
-        e.pointerId === this.stickPointerId ||
-        this.bombPointers.has(e.pointerId)
+        this.modalOverlayOpen ||
+        zone.hidden
       ) {
         return;
       }
@@ -1411,50 +1577,43 @@ export class TouchControls {
         zone.setPointerCapture(e.pointerId);
       } catch {}
 
-      this.rightGestures.set(
-        e.pointerId,
-        createGestureState(e.clientX, e.clientY, performance.now())
-      );
-      inputManager.setTouchAction('shoot', true);
-      this.spawnGestureFx('ripple', e.clientX, e.clientY);
+      const snapshot = this.inputModel.handlePointer({
+        pointerId: e.pointerId,
+        region: 'rightZone',
+        phase: 'down',
+        x: e.clientX,
+        y: e.clientY,
+        timeMs: performance.now(),
+      });
+      this.applyModelSnapshot(snapshot, e.clientX, e.clientY);
     };
 
     const handleMove = (e: PointerEvent): void => {
-      const current = this.rightGestures.get(e.pointerId);
-      if (!current) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const { state, triggeredJump } = updateGesture(
-        current,
-        e.clientX,
-        e.clientY,
-        performance.now()
-      );
-      this.rightGestures.set(e.pointerId, state);
-
-      if (triggeredJump) {
-        this.jumpPointers.add(e.pointerId);
-        inputManager.pressTouchJump();
-        this.spawnGestureFx('jump', e.clientX, e.clientY);
+      if (zone.hidden) return;
+      const snapshot = this.inputModel.handlePointer({
+        pointerId: e.pointerId,
+        region: 'rightZone',
+        phase: 'move',
+        x: e.clientX,
+        y: e.clientY,
+        timeMs: performance.now(),
+      });
+      if (snapshot.shoot || snapshot.jump) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      if (snapshot.fx === 'jump' || snapshot.jumpTriggered) {
+        this.applyModelSnapshot(snapshot, e.clientX, e.clientY);
       }
     };
 
     const handleRelease = (e: PointerEvent): void => {
-      if (!this.rightGestures.has(e.pointerId)) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      this.rightGestures.delete(e.pointerId);
-      if (this.rightGestures.size === 0) {
-        inputManager.setTouchAction('shoot', false);
-      }
-      if (
-        this.jumpPointers.delete(e.pointerId) &&
-        this.jumpPointers.size === 0
-      ) {
-        inputManager.setTouchAction('jump', false);
-      }
+      const snapshot = this.inputModel.handlePointer({
+        pointerId: e.pointerId,
+        region: 'rightZone',
+        phase: 'up',
+      });
+      this.applyModelSnapshot(snapshot);
     };
 
     zone.addEventListener('pointerdown', handleDown, { passive: false });
@@ -1491,8 +1650,7 @@ export class TouchControls {
 
   private bindHoldActionButton(
     btn: HTMLButtonElement | null,
-    pointerSet: Set<number>,
-    action: 'bomb'
+    region: 'jumpButton' | 'fireButton' | 'bombButton'
   ): void {
     if (!btn) return;
 
@@ -1501,7 +1659,8 @@ export class TouchControls {
         !this.touchEnabled ||
         !this.gameplayVisible ||
         this.portraitLocked ||
-        this.modalOverlayOpen
+        this.modalOverlayOpen ||
+        btn.hidden
       ) {
         return;
       }
@@ -1509,23 +1668,26 @@ export class TouchControls {
       e.stopPropagation();
       soundManager.unlock();
 
-      pointerSet.add(e.pointerId);
       try {
         btn.setPointerCapture(e.pointerId);
       } catch {}
-      btn.classList.add('is-pressed');
-      inputManager.setTouchAction(action, true);
+      const snapshot = this.inputModel.handlePointer({
+        pointerId: e.pointerId,
+        region,
+        phase: 'down',
+      });
+      this.applyModelSnapshot(snapshot);
     };
 
     const handleRelease = (e: PointerEvent): void => {
-      if (!pointerSet.has(e.pointerId)) return;
       e.preventDefault();
       e.stopPropagation();
-      pointerSet.delete(e.pointerId);
-      if (pointerSet.size === 0) {
-        btn.classList.remove('is-pressed');
-        inputManager.setTouchAction(action, false);
-      }
+      const snapshot = this.inputModel.handlePointer({
+        pointerId: e.pointerId,
+        region,
+        phase: 'up',
+      });
+      this.applyModelSnapshot(snapshot);
     };
 
     btn.addEventListener('pointerdown', handleDown, { passive: false });
@@ -1681,12 +1843,12 @@ export class TouchControls {
 
   private releaseAllPointers(): void {
     this.clearJoystick();
-    this.rightGestures.clear();
-    this.jumpPointers.clear();
-    this.bombPointers.clear();
+    this.inputModel.reset();
     if (this.gestureFxEl) {
       this.gestureFxEl.innerHTML = '';
     }
+    this.jumpBtn?.classList.remove('is-pressed');
+    this.fireBtn?.classList.remove('is-pressed');
     this.bombBtn?.classList.remove('is-pressed');
     this.pauseBtn?.classList.remove('is-pressed');
     this.muteBtn?.classList.remove('is-pressed');

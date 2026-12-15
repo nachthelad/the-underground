@@ -155,6 +155,7 @@ export const CAMERA_CONFIG = {
 export const SCENE_KEYS = {
   BOOT: 'BootScene',
   TITLE: 'TitleScene',
+  CONTROLS: 'ControlsScene',
   CHARACTER_SELECT: 'CharacterSelectScene',
   GAME: 'GameScene',
   HUD: 'HudScene',

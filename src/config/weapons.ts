@@ -175,6 +175,7 @@ export interface HudSnapshot {
   characterId?: CharacterId;
   characterName?: string;
   portraitKey?: string;
+  isPractice?: boolean;
 }
 
 export interface ContinuePromptPayload {
@@ -193,6 +194,7 @@ export interface VictorySceneData {
   rescuedAllies: number;
   livesRemaining: number;
   stageTally?: StageTallyInput;
+  practice?: boolean;
 }
 
 export interface BossWarningPayload {

@@ -52,6 +52,7 @@ export interface PlayerInitialState {
   ammo?: number | null;
   bombs?: number;
   characterId?: CharacterId;
+  canLoseLives?: boolean;
 }
 
 export interface PlayerCallbacks {
@@ -86,6 +87,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private lastGameTime = 0;
 
   private lives: number = PLAYER_CONFIG.INITIAL_LIVES;
+  private readonly canLoseLives: boolean;
   private invulnerableUntil = 0;
   private isDead = false;
   private victoryLocked = false;
@@ -122,6 +124,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.currentSheetKey = usesRealSheet ? resolvedSheetKey : null;
     this.usesRealSheet = usesRealSheet;
     this.callbacks = callbacks;
+    this.canLoseLives = initialState?.canLoseLives ?? true;
 
     if (initialState) {
       if (initialState.lives !== undefined) {
@@ -195,12 +198,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       return false;
     }
 
-    this.lives = Math.max(0, this.lives - 1);
+    if (this.canLoseLives) {
+      this.lives = Math.max(0, this.lives - 1);
+    }
     // Keep currently equipped weapon and remaining ammo when taking damage!
     inputManager.clearMouseShoot();
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    if (this.lives <= 0) {
+    if (this.canLoseLives && this.lives <= 0) {
       this.isDead = true;
       body.setVelocity(0, 0);
       this.setAlpha(0.45);
@@ -256,10 +261,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       return 'repositioned';
     }
 
-    this.lives = Math.max(0, this.lives - 1);
+    if (this.canLoseLives) {
+      this.lives = Math.max(0, this.lives - 1);
+    }
     inputManager.clearMouseShoot();
 
-    if (this.lives <= 0) {
+    if (this.canLoseLives && this.lives <= 0) {
       this.isDead = true;
       body.setVelocity(0, 0);
       this.setAlpha(0.45);

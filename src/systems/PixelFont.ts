@@ -93,6 +93,7 @@ const GLYPHS: Record<string, readonly string[]> = {
 
   // Dedicated compact lowercase 'x' for multipliers like "1P x3" and "(x2)"
   x: ['.....', '.....', '#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
+
 };
 
 /**
