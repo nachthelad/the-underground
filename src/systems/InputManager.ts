@@ -86,6 +86,7 @@ export class InputManager {
     createEmptyControlMap();
   private readonly touchQueuedPress = {
     jump: false,
+    shoot: false,
     bomb: false,
     pause: false,
   };
@@ -94,7 +95,6 @@ export class InputManager {
   private readonly pauseListeners = new Set<PauseListener>();
 
   private readonly handlePointerDown = (pointer: Phaser.Input.Pointer): void => {
-    // Only bind canvas left-click shoot for mouse pointers; touch devices shoot via the FIRE button.
     if (pointer.wasTouch) return;
     if (pointer.leftButtonDown()) {
       this.mouseShootHeld = true;
@@ -160,6 +160,8 @@ export class InputManager {
     if (!wasPressed && pressed) {
       if (action === 'jump') {
         this.touchQueuedPress.jump = true;
+      } else if (action === 'shoot') {
+        this.touchQueuedPress.shoot = true;
       } else if (action === 'bomb') {
         this.touchQueuedPress.bomb = true;
       } else if (action === 'pause') {
@@ -168,12 +170,11 @@ export class InputManager {
     }
   }
 
-  /**
-   * Updates directional touch D-Pad state in a single atomic step:
-   * - Left / Right: horizontal movement
-   * - Up: aim upward only (jumping is handled exclusively by the dedicated JUMP button)
-   * - Down: crouch (or aim down mid-air)
-   */
+  public pressTouchJump(): void {
+    this.touchHeld.jump = true;
+    this.touchQueuedPress.jump = true;
+  }
+
   public setTouchDpad(
     left: boolean,
     right: boolean,
@@ -214,6 +215,7 @@ export class InputManager {
     this.touchHeld.bomb = false;
     this.touchHeld.pause = false;
     this.touchQueuedPress.jump = false;
+    this.touchQueuedPress.shoot = false;
     this.touchQueuedPress.bomb = false;
     this.touchQueuedPress.pause = false;
   }
@@ -253,7 +255,10 @@ export class InputManager {
     const jumpJustPressed = kbJumpJustDown || this.touchQueuedPress.jump;
 
     const shoot =
-      Boolean(k && k.j.isDown) || this.mouseShootHeld || this.touchHeld.shoot;
+      Boolean(k && k.j.isDown) ||
+      this.mouseShootHeld ||
+      this.touchHeld.shoot ||
+      this.touchQueuedPress.shoot;
 
     const bomb = Boolean(k && k.l.isDown) || this.touchHeld.bomb;
     const kbBombJustDown = Boolean(k && Phaser.Input.Keyboard.JustDown(k.l));
@@ -268,8 +273,8 @@ export class InputManager {
     );
     const pauseJustPressed = kbPauseJustDown || this.touchQueuedPress.pause;
 
-    // Consume latched touch rising-edge presses for this frame
     this.touchQueuedPress.jump = false;
+    this.touchQueuedPress.shoot = false;
     this.touchQueuedPress.bomb = false;
     this.touchQueuedPress.pause = false;
 

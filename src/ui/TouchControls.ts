@@ -8,6 +8,11 @@ import {
   computeJoystickRadius,
   computeJoystickState,
 } from './joystickMath';
+import {
+  createGestureState,
+  updateGesture,
+  type GestureState,
+} from './gestureMath';
 
 const STYLE_ELEMENT_ID = 'underground-touch-styles';
 const CONTROLS_ROOT_ID = 'touch-controls';
@@ -72,6 +77,7 @@ const TOUCH_STYLES = `
 }
 
 #${CONTROLS_ROOT_ID}.tc-modal-open .tc-joystick-zone,
+#${CONTROLS_ROOT_ID}.tc-modal-open .tc-gesture-zone,
 #${CONTROLS_ROOT_ID}.tc-modal-open .tc-action-btn {
   pointer-events: none;
 }
@@ -289,30 +295,64 @@ const TOUCH_STYLES = `
     inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
-.tc-actions {
+.tc-gesture-zone {
   position: absolute;
-  z-index: 4;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: clamp(8px, 2vmin, 12px);
-  pointer-events: none;
+  z-index: 2;
+  left: 50%;
+  right: 0;
+  top: max(46px, calc(env(safe-area-inset-top) + 42px));
+  bottom: 0;
+  pointer-events: auto;
+  touch-action: none;
 }
 
-.tc-actions-top {
-  display: flex;
-  justify-content: flex-end;
-  padding-right: 4px;
+.tc-gesture-fx {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
   pointer-events: none;
+  overflow: hidden;
 }
 
-.tc-actions-bottom {
-  display: flex;
-  align-items: flex-end;
-  gap: clamp(12px, 2.6vw, 18px);
+.tc-fx-ripple {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  margin-top: -15px;
+  border-radius: 50%;
+  border: 2px solid rgba(253, 224, 71, 0.78);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
   pointer-events: none;
+  animation: tc-fx-ripple-out 200ms ease-out forwards;
+}
+
+@keyframes tc-fx-ripple-out {
+  0% { transform: scale(0.55); opacity: 0.75; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+.tc-fx-jump {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  color: #7dd3fc;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.75));
+  pointer-events: none;
+  animation: tc-fx-jump-up 240ms ease-out forwards;
+}
+
+.tc-fx-jump svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@keyframes tc-fx-jump-up {
+  0% { transform: translateY(4px) scale(0.85); opacity: 0.9; }
+  100% { transform: translateY(-20px) scale(1.1); opacity: 0; }
 }
 
 .tc-action-btn {
@@ -328,19 +368,19 @@ const TOUCH_STYLES = `
   font-weight: 900;
   letter-spacing: 0.06em;
   line-height: 1;
-  opacity: 0.74;
+  opacity: 0.78;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
   box-shadow:
-    0 4px 0 rgba(0, 0, 0, 0.85),
-    0 0 12px rgba(0, 0, 0, 0.45),
+    0 3px 0 rgba(0, 0, 0, 0.85),
+    0 0 10px rgba(0, 0, 0, 0.45),
     inset 0 2px 0 rgba(255, 255, 255, 0.28);
   transition: opacity 60ms ease, transform 60ms ease, box-shadow 60ms ease;
   cursor: pointer;
 }
 
 .tc-action-btn svg {
-  width: 32%;
-  height: 32%;
+  width: 34%;
+  height: 34%;
   display: block;
   flex-shrink: 0;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.85));
@@ -352,46 +392,21 @@ const TOUCH_STYLES = `
 }
 
 .tc-btn-bomb {
-  width: clamp(54px, 15.5vmin, 68px);
-  height: clamp(54px, 15.5vmin, 68px);
+  position: absolute;
+  z-index: 4;
+  top: max(54px, calc(env(safe-area-inset-top) + 50px));
+  right: max(10px, env(safe-area-inset-right));
+  width: clamp(48px, 13.5vmin, 58px);
+  height: clamp(48px, 13.5vmin, 58px);
   background: radial-gradient(circle at 35% 30%, #4d7c0f, #1a2e05 78%);
-  border: 3px solid #bef264;
+  border: 2.5px solid #bef264;
   color: #f7fee7;
-  font-size: clamp(10px, 2.5vmin, 11px);
+  font-size: clamp(9px, 2.3vmin, 11px);
 }
 
 .tc-btn-bomb.is-pressed {
   background: radial-gradient(circle at 35% 30%, #84cc16, #365314 82%);
   box-shadow: 0 0 18px rgba(163, 230, 53, 0.8), inset 0 2px 0 rgba(255, 255, 255, 0.42);
-}
-
-.tc-btn-jump {
-  width: clamp(68px, 18.5vmin, 82px);
-  height: clamp(68px, 18.5vmin, 82px);
-  margin-bottom: 4px;
-  background: radial-gradient(circle at 35% 30%, #0284c7, #082f49 78%);
-  border: 3px solid #7dd3fc;
-  color: #f0f9ff;
-  font-size: clamp(11px, 2.9vmin, 13px);
-}
-
-.tc-btn-jump.is-pressed {
-  background: radial-gradient(circle at 35% 30%, #38bdf8, #0369a1 82%);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.45);
-}
-
-.tc-btn-fire {
-  width: clamp(76px, 21vmin, 92px);
-  height: clamp(76px, 21vmin, 92px);
-  background: radial-gradient(circle at 35% 30%, #ea580c, #431407 78%);
-  border: 3px solid #fde047;
-  color: #fef9c3;
-  font-size: clamp(12px, 3.2vmin, 14px);
-}
-
-.tc-btn-fire.is-pressed {
-  background: radial-gradient(circle at 35% 30%, #fb923c, #9a3412 82%);
-  box-shadow: 0 0 20px rgba(250, 204, 21, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.48);
 }
 
 /* Large Touch-Friendly Arcade Menu Overlay (PAUSED / CONTINUE? / GAME OVER) */
@@ -743,8 +758,8 @@ export class TouchControls {
   private joystickKnobEl: HTMLDivElement | null = null;
   private joystickDirs: Partial<Record<'up' | 'down' | 'left' | 'right', HTMLElement>> =
     {};
-  private jumpBtn: HTMLButtonElement | null = null;
-  private fireBtn: HTMLButtonElement | null = null;
+  private gestureZoneEl: HTMLDivElement | null = null;
+  private gestureFxEl: HTMLDivElement | null = null;
   private bombBtn: HTMLButtonElement | null = null;
   private pauseBtn: HTMLButtonElement | null = null;
   private muteBtn: HTMLButtonElement | null = null;
@@ -757,8 +772,8 @@ export class TouchControls {
   private stickOriginY = 0;
   private stickRadius = JOYSTICK_DEFAULT_RADIUS;
   private firstTapHandled = false;
+  private readonly rightGestures = new Map<number, GestureState>();
   private readonly jumpPointers = new Set<number>();
-  private readonly firePointers = new Set<number>();
   private readonly bombPointers = new Set<number>();
   private resizeRefreshTimer: number | null = null;
 
@@ -1073,32 +1088,15 @@ export class TouchControls {
             <div class="tc-joystick-knob" id="tc-joystick-knob"></div>
           </div>
         </div>
-        <div class="tc-actions">
-          <div class="tc-actions-top">
-            <button type="button" class="tc-action-btn tc-btn-bomb" id="tc-btn-bomb" aria-label="Lanzar granada">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true">
-                <circle cx="11" cy="14" r="6" fill="currentColor" fill-opacity="0.28"/>
-                <path d="M15 9l3-3M17 4l3 3"/>
-              </svg>
-              <span>BOMB</span>
-            </button>
-          </div>
-          <div class="tc-actions-bottom">
-            <button type="button" class="tc-action-btn tc-btn-jump" id="tc-btn-jump" aria-label="Saltar">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 4l8 9h-5v7H9v-7H4l8-9z"/>
-              </svg>
-              <span>JUMP</span>
-            </button>
-            <button type="button" class="tc-action-btn tc-btn-fire" id="tc-btn-fire" aria-label="Disparar">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true">
-                <circle cx="12" cy="12" r="6"/>
-                <path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>
-              </svg>
-              <span>FIRE</span>
-            </button>
-          </div>
-        </div>
+        <div class="tc-gesture-zone" id="tc-gesture-zone" role="group" aria-label="Disparar y saltar"></div>
+        <div class="tc-gesture-fx" id="tc-gesture-fx" aria-hidden="true"></div>
+        <button type="button" class="tc-action-btn tc-btn-bomb" id="tc-btn-bomb" aria-label="Lanzar granada">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true">
+            <circle cx="11" cy="14" r="6" fill="currentColor" fill-opacity="0.28"/>
+            <path d="M15 9l3-3M17 4l3 3"/>
+          </svg>
+          <span>BOMB</span>
+        </button>
       </div>
     `;
     document.body.appendChild(root);
@@ -1144,8 +1142,8 @@ export class TouchControls {
       right:
         root.querySelector<HTMLElement>('.tc-joystick-dir[data-dir="right"]') ?? undefined,
     };
-    this.jumpBtn = root.querySelector<HTMLButtonElement>('#tc-btn-jump');
-    this.fireBtn = root.querySelector<HTMLButtonElement>('#tc-btn-fire');
+    this.gestureZoneEl = root.querySelector<HTMLDivElement>('#tc-gesture-zone');
+    this.gestureFxEl = root.querySelector<HTMLDivElement>('#tc-gesture-fx');
     this.bombBtn = root.querySelector<HTMLButtonElement>('#tc-btn-bomb');
     this.pauseBtn = root.querySelector<HTMLButtonElement>('#tc-btn-pause');
     this.muteBtn = root.querySelector<HTMLButtonElement>('#tc-btn-mute');
@@ -1249,8 +1247,7 @@ export class TouchControls {
 
   private bindControlEvents(): void {
     this.bindJoystickEvents();
-    this.bindHoldActionButton(this.jumpBtn, this.jumpPointers, 'jump');
-    this.bindHoldActionButton(this.fireBtn, this.firePointers, 'shoot');
+    this.bindGestureZoneEvents();
     this.bindHoldActionButton(this.bombBtn, this.bombPointers, 'bomb');
     this.bindUtilityButtons();
   }
@@ -1387,15 +1384,127 @@ export class TouchControls {
     }
   }
 
+  private bindGestureZoneEvents(): void {
+    const zone = this.gestureZoneEl;
+    if (!zone) return;
+
+    const handleDown = (e: PointerEvent): void => {
+      if (
+        !this.touchEnabled ||
+        !this.gameplayVisible ||
+        this.portraitLocked ||
+        this.modalOverlayOpen
+      ) {
+        return;
+      }
+      if (
+        e.pointerId === this.stickPointerId ||
+        this.bombPointers.has(e.pointerId)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      soundManager.unlock();
+
+      try {
+        zone.setPointerCapture(e.pointerId);
+      } catch {}
+
+      this.rightGestures.set(
+        e.pointerId,
+        createGestureState(e.clientX, e.clientY, performance.now())
+      );
+      inputManager.setTouchAction('shoot', true);
+      this.spawnGestureFx('ripple', e.clientX, e.clientY);
+    };
+
+    const handleMove = (e: PointerEvent): void => {
+      const current = this.rightGestures.get(e.pointerId);
+      if (!current) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const { state, triggeredJump } = updateGesture(
+        current,
+        e.clientX,
+        e.clientY,
+        performance.now()
+      );
+      this.rightGestures.set(e.pointerId, state);
+
+      if (triggeredJump) {
+        this.jumpPointers.add(e.pointerId);
+        inputManager.pressTouchJump();
+        this.spawnGestureFx('jump', e.clientX, e.clientY);
+      }
+    };
+
+    const handleRelease = (e: PointerEvent): void => {
+      if (!this.rightGestures.has(e.pointerId)) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      this.rightGestures.delete(e.pointerId);
+      if (this.rightGestures.size === 0) {
+        inputManager.setTouchAction('shoot', false);
+      }
+      if (
+        this.jumpPointers.delete(e.pointerId) &&
+        this.jumpPointers.size === 0
+      ) {
+        inputManager.setTouchAction('jump', false);
+      }
+    };
+
+    zone.addEventListener('pointerdown', handleDown, { passive: false });
+    zone.addEventListener('pointermove', handleMove, { passive: false });
+    zone.addEventListener('pointerup', handleRelease, { passive: false });
+    zone.addEventListener('pointercancel', handleRelease, { passive: false });
+    zone.addEventListener('lostpointercapture', handleRelease);
+  }
+
+  private spawnGestureFx(kind: 'ripple' | 'jump', x: number, y: number): void {
+    const layer = this.gestureFxEl;
+    if (!layer) return;
+
+    while (layer.childElementCount >= 8) {
+      layer.firstElementChild?.remove();
+    }
+
+    const node = document.createElement('div');
+    node.className = kind === 'jump' ? 'tc-fx-jump' : 'tc-fx-ripple';
+    node.style.left = `${x.toFixed(1)}px`;
+    node.style.top = `${y.toFixed(1)}px`;
+    if (kind === 'jump') {
+      node.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4l8 9h-5v7H9v-7H4l8-9z"/></svg>';
+    }
+
+    const cleanup = (): void => {
+      node.remove();
+    };
+    node.addEventListener('animationend', cleanup, { once: true });
+    window.setTimeout(cleanup, 320);
+    layer.appendChild(node);
+  }
+
   private bindHoldActionButton(
     btn: HTMLButtonElement | null,
     pointerSet: Set<number>,
-    action: 'jump' | 'shoot' | 'bomb'
+    action: 'bomb'
   ): void {
     if (!btn) return;
 
     const handleDown = (e: PointerEvent): void => {
-      if (this.portraitLocked || this.modalOverlayOpen) return;
+      if (
+        !this.touchEnabled ||
+        !this.gameplayVisible ||
+        this.portraitLocked ||
+        this.modalOverlayOpen
+      ) {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       soundManager.unlock();
@@ -1403,9 +1512,7 @@ export class TouchControls {
       pointerSet.add(e.pointerId);
       try {
         btn.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore synthetic PointerEvents without capture
-      }
+      } catch {}
       btn.classList.add('is-pressed');
       inputManager.setTouchAction(action, true);
     };
@@ -1574,11 +1681,12 @@ export class TouchControls {
 
   private releaseAllPointers(): void {
     this.clearJoystick();
+    this.rightGestures.clear();
     this.jumpPointers.clear();
-    this.firePointers.clear();
     this.bombPointers.clear();
-    this.jumpBtn?.classList.remove('is-pressed');
-    this.fireBtn?.classList.remove('is-pressed');
+    if (this.gestureFxEl) {
+      this.gestureFxEl.innerHTML = '';
+    }
     this.bombBtn?.classList.remove('is-pressed');
     this.pauseBtn?.classList.remove('is-pressed');
     this.muteBtn?.classList.remove('is-pressed');

@@ -24,7 +24,7 @@ Guidance for coding agents working on **The Underground** (2D Neo Geo–style ar
 - `src/entities/` — `Player`, `Enemy`, `ShieldTrooper`, `SpiderDrone`, `MechWalker`, `TerraDreadnought`, `VulcanBoss`, `AllyNpc`, `Pickup`, `Projectile`.
 - `src/systems/` — `InputManager` (unified keyboard/mouse/touch), `SoundManager` (procedural Web Audio SFX + BGM), `WaveManager`, `PixelFont`, `HighScoreManager`.
 - `src/utils/spriteHelpers.ts` — `applyAnchoredHitbox`, `safePlay`.
-- `src/ui/TouchControls.ts` & `src/ui/joystickMath.ts` — mobile DOM touch overlay (floating left joystick + right action cluster); PWA service worker (`vite-plugin-pwa` `generateSW` with `autoUpdate`) is registered in production via `src/pwa/registerSw.ts` and reloads once on SW controller update (deferred while in `GameScene` until scene exit or visibility change).
+- `src/ui/TouchControls.ts`, `src/ui/joystickMath.ts` & `src/ui/gestureMath.ts` — mobile DOM touch overlay (floating left joystick + right-half gesture zone: tap/hold to shoot, swipe up to jump + top-right bomb button); PWA service worker (`vite-plugin-pwa` `generateSW` with `autoUpdate`) is registered in production via `src/pwa/registerSw.ts` and reloads once on SW controller update (deferred while in `GameScene` until scene exit or visibility change).
 - `scripts/process_assets.py` — normalizes static assets and builds horizontal PNG sprite sheets with `NEAREST` resampling.
 
 ## Conventions & Invariants
