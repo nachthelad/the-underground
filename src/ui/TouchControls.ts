@@ -920,18 +920,18 @@ export class TouchControls {
   ): void {
     if (!this.touchEnabled || !this.menuRootEl) return;
     this.activeMenuMode = 'pause';
-    const subtitle = isPractice ? 'PRACTICA' : 'TACTICAL STANDBY';
-    const exitLabel = isPractice ? 'SALIR' : 'EXIT TO TITLE';
+    const subtitle = isPractice ? 'PRACTICA' : 'EN PAUSA';
+    const exitLabel = 'SALIR';
     this.menuRootEl.innerHTML = `
       <div class="tm-card" role="dialog" aria-modal="true" aria-label="Menú de pausa">
         <div class="tm-stripe"></div>
         <div class="tm-header">
-          <div class="tm-title">PAUSED</div>
+          <div class="tm-title">PAUSA</div>
           <div class="tm-subtitle">${subtitle}</div>
         </div>
         <div class="tm-body">
           <button type="button" class="tm-btn tm-btn-primary" data-tm-action="resume">
-            RESUME GAME
+            CONTINUAR
           </button>
           <div class="tm-row">
             <button type="button" class="tm-btn" id="tm-btn-sfx" data-tm-action="toggle-sfx"></button>
@@ -940,7 +940,7 @@ export class TouchControls {
           <button type="button" class="tm-btn tm-btn-scheme" id="tm-btn-scheme" data-tm-action="cycle-scheme"></button>
           <div class="tm-row">
             <button type="button" class="tm-btn" data-tm-action="restart-stage">
-              RESTART STAGE
+              REINICIAR NIVEL
             </button>
             <button type="button" class="tm-btn tm-btn-danger" data-tm-action="exit-title">
               ${exitLabel}
@@ -972,12 +972,12 @@ export class TouchControls {
     if (sfxBtn) {
       sfxBtn.classList.toggle('tm-btn-toggle-on', !sfxMuted);
       sfxBtn.classList.toggle('tm-btn-toggle-off', sfxMuted);
-      sfxBtn.innerHTML = `SFX <span class="tm-badge">${sfxMuted ? 'OFF' : 'ON'}</span>`;
+      sfxBtn.innerHTML = `SONIDO <span class="tm-badge">${sfxMuted ? 'OFF' : 'ON'}</span>`;
     }
     if (musicBtn) {
       musicBtn.classList.toggle('tm-btn-toggle-on', !musicMuted);
       musicBtn.classList.toggle('tm-btn-toggle-off', musicMuted);
-      musicBtn.innerHTML = `MUSIC <span class="tm-badge">${musicMuted ? 'OFF' : 'ON'}</span>`;
+      musicBtn.innerHTML = `MUSICA <span class="tm-badge">${musicMuted ? 'OFF' : 'ON'}</span>`;
     }
   }
 

@@ -2826,7 +2826,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnFloatingText(
       revivePos.x,
       revivePos.y - 28,
-      'CONTINUE! 3 LIVES',
+      `CONTINUE! ${PLAYER_CONFIG.INITIAL_LIVES} LIVES`,
       '#facc15'
     );
     this.emitHudState();

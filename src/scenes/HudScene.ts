@@ -36,11 +36,11 @@ interface PauseRequestPayload {
 }
 
 const PAUSE_OPTIONS = [
-  'RESUME',
-  'SFX',
-  'MUSIC',
-  'RESTART STAGE',
-  'EXIT TO TITLE',
+  'CONTINUAR',
+  'SONIDO',
+  'MUSICA',
+  'REINICIAR NIVEL',
+  'SALIR',
 ] as const;
 
 const GAME_OVER_OPTIONS = ['RETRY STAGE 1', 'EXIT TO TITLE'] as const;
@@ -567,7 +567,7 @@ export class HudScene extends Phaser.Scene {
       this,
       10,
       top + 25,
-      'PAUSED',
+      'PAUSA',
       16,
       0x9a3412
     ).setOrigin(0.5);
@@ -575,7 +575,7 @@ export class HudScene extends Phaser.Scene {
       this,
       8,
       top + 23,
-      'PAUSED',
+      'PAUSA',
       16,
       0xfacc15
     ).setOrigin(0.5);
@@ -662,7 +662,7 @@ export class HudScene extends Phaser.Scene {
       this,
       0,
       top + panelH - 13,
-      'TAP / ENTER: OK   ESC: RESUME',
+      'TAP / ENTER: OK   ESC: CONTINUAR',
       8,
       0x94a3b8
     ).setOrigin(0.5);
@@ -722,8 +722,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   private refreshPauseMenuLabels(): void {
-    const sfxLabel = soundManager.isSfxMuted() ? 'SFX: OFF' : 'SFX: ON';
-    const musicLabel = soundManager.isMusicMuted() ? 'MUSIC: OFF' : 'MUSIC: ON';
+    const sfxLabel = soundManager.isSfxMuted() ? 'SIN SONIDO' : 'SONIDO: ON';
+    const musicLabel = soundManager.isMusicMuted() ? 'MUSICA: OFF' : 'MUSICA: ON';
     const panelH = 200;
     const top = -panelH / 2;
 
