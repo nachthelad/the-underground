@@ -1329,7 +1329,7 @@ export class HudScene extends Phaser.Scene {
       this,
       cx,
       y + 7,
-      'PRÁCTICA',
+      'PRACTICA',
       8,
       0x38bdf8
     ).setOrigin(0.5);

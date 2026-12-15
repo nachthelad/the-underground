@@ -446,14 +446,19 @@ const TOUCH_STYLES = `
 .tc-btn-bomb {
   position: absolute;
   z-index: 4;
-  top: max(54px, calc(env(safe-area-inset-top) + 50px));
-  right: max(10px, env(safe-area-inset-right));
+  right: calc(max(14px, env(safe-area-inset-right)) + clamp(88px, 20vmin, 98px));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(30px, 8vmin, 40px));
   width: clamp(48px, 13.5vmin, 58px);
   height: clamp(48px, 13.5vmin, 58px);
   background: radial-gradient(circle at 35% 30%, #4d7c0f, #1a2e05 78%);
   border: 2.5px solid #bef264;
   color: #f7fee7;
   font-size: clamp(9px, 2.3vmin, 11px);
+}
+
+#touch-controls[data-scheme='classic'] .tc-btn-bomb {
+  right: calc(max(14px, env(safe-area-inset-right)) + clamp(70px, 19.5vmin, 84px) + clamp(12px, 2.6vw, 18px) + clamp(28px, 7vmin, 34px));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(66px, 18.5vmin, 80px) + 14px);
 }
 
 .tc-btn-bomb.is-pressed {
@@ -911,7 +916,7 @@ export class TouchControls {
   ): void {
     if (!this.touchEnabled || !this.menuRootEl) return;
     this.activeMenuMode = 'pause';
-    const subtitle = isPractice ? 'PRÁCTICA' : 'TACTICAL STANDBY';
+    const subtitle = isPractice ? 'PRACTICA' : 'TACTICAL STANDBY';
     const exitLabel = isPractice ? 'SALIR' : 'EXIT TO TITLE';
     this.menuRootEl.innerHTML = `
       <div class="tm-card" role="dialog" aria-modal="true" aria-label="Menú de pausa">
@@ -1221,7 +1226,7 @@ export class TouchControls {
           <path d="M12 22c-3 6-3 14 0 20" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
           <path d="M52 22c3 6 3 14 0 20" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
         </svg>
-        <div class="tc-orient-title">GIRÁ EL TELÉFONO PARA JUGAR</div>
+        <div class="tc-orient-title">GIRA EL TELEFONO PARA JUGAR</div>
         <div class="tc-orient-sub">THE UNDERGROUND // 16:9 HORIZONTAL</div>
         <div class="tc-orient-stripe"></div>
       </div>

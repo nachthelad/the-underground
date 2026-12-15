@@ -72,7 +72,10 @@ test.describe('Mobile right-half touch gestures and bomb controls', () => {
 
     expect(layout.gesture.left).toBeGreaterThanOrEqual(layout.joy.right - 1);
     expect(layout.gesture.top).toBeGreaterThanOrEqual(layout.pause.bottom);
-    expect(layout.bomb.top).toBeGreaterThanOrEqual(layout.pause.bottom + 8);
+    // BOMB sits in the lower-right thumb area, left of / above the JUMP button
+    expect(layout.bomb.top).toBeGreaterThan(layout.gesture.top + layout.gesture.height / 2);
+    expect(layout.bomb.bottom).toBeLessThanOrEqual(390);
+    expect(layout.bomb.right).toBeLessThanOrEqual(844);
     expect(layout.bomb.width).toBeGreaterThanOrEqual(44);
     expect(layout.bomb.height).toBeGreaterThanOrEqual(44);
 

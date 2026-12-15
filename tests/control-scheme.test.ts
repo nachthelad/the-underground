@@ -33,7 +33,7 @@ describe('Control scheme config and persistence', () => {
     assert.deepEqual(CONTROL_SCHEME_IDS, ['button-tap', 'gestures', 'classic']);
     assert.equal(DEFAULT_CONTROL_SCHEME, 'button-tap');
 
-    assert.equal(CONTROL_SCHEMES['button-tap'].label, 'BOTÓN + TOQUE');
+    assert.equal(CONTROL_SCHEMES['button-tap'].label, 'BOTON + TOQUE');
     assert.deepEqual(CONTROL_SCHEMES['button-tap'].flags, {
       jumpButton: true,
       fireButton: false,
@@ -49,7 +49,7 @@ describe('Control scheme config and persistence', () => {
       swipeJump: true,
     });
 
-    assert.equal(CONTROL_SCHEMES.classic.label, 'CLÁSICO');
+    assert.equal(CONTROL_SCHEMES.classic.label, 'CLASICO');
     assert.deepEqual(CONTROL_SCHEMES.classic.flags, {
       jumpButton: true,
       fireButton: true,

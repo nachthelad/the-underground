@@ -27,8 +27,8 @@ export const CONTROL_SCHEMES: Readonly<
 > = {
   'button-tap': {
     id: 'button-tap',
-    label: 'BOTÓN + TOQUE',
-    hint: 'BOTÓN SALTAR + TOCAR DERECHA DISPARA',
+    label: 'BOTON + TOQUE',
+    hint: 'BOTON SALTAR + TOCAR DERECHA DISPARA',
     flags: {
       jumpButton: true,
       fireButton: false,
@@ -49,7 +49,7 @@ export const CONTROL_SCHEMES: Readonly<
   },
   classic: {
     id: 'classic',
-    label: 'CLÁSICO',
+    label: 'CLASICO',
     hint: 'BOTONES GRANDES SALTAR Y DISPARAR',
     flags: {
       jumpButton: true,

@@ -96,7 +96,7 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
       'button-tap'
     );
 
-    // Select CLÁSICO (3rd card centered at game coords 240, 171)
+    // Select CLASICO (3rd card centered at game coords 240, 171)
     await tapCanvasGamePoint(page, cdp, 240, 171, 2);
     await expect(page.locator('html')).toHaveAttribute(
       'data-control-scheme',
@@ -146,12 +146,12 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
     await tapElement(page, cdp, '#tc-btn-pause', 5);
     await expect(page.locator('#touch-menu-overlay')).toHaveClass(/is-visible/);
     await expect(page.locator('#tm-btn-scheme')).toContainText('CONTROLES:');
-    await expect(page.locator('#tm-btn-scheme')).toContainText('CLÁSICO');
+    await expect(page.locator('#tm-btn-scheme')).toContainText('CLASICO');
     await expect(page.locator('[data-tm-action="exit-title"]')).toHaveText('SALIR');
 
     // Cycle scheme live: classic -> button-tap
     await tapElement(page, cdp, '#tm-btn-scheme', 6);
-    await expect(page.locator('#tm-btn-scheme')).toContainText('BOTÓN + TOQUE');
+    await expect(page.locator('#tm-btn-scheme')).toContainText('BOTON + TOQUE');
     await expect(page.locator('html')).toHaveAttribute(
       'data-control-scheme',
       'button-tap'
