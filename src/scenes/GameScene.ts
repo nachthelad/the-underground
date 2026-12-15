@@ -880,6 +880,7 @@ export class GameScene extends Phaser.Scene {
             lives: this.carryOverState.lives,
             weaponId: this.carryOverState.weaponId,
             ammo: this.carryOverState.ammo,
+            weaponStash: this.carryOverState.weaponStash,
             bombs: this.carryOverState.bombs,
             characterId: this.characterId,
             canLoseLives: this.runRules.canLoseLives,
@@ -2702,6 +2703,7 @@ export class GameScene extends Phaser.Scene {
       rescuedAllies: this.rescuedAllies,
       weaponId: this.player.getWeaponId(),
       ammo: this.player.getAmmo(),
+      weaponStash: this.player.getWeaponStash(),
       bombs: this.player.getBombs(),
       characterId: this.characterId,
     };

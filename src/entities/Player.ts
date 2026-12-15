@@ -21,6 +21,11 @@ import {
   type WeaponConfig,
   type WeaponId,
 } from '../config/weapons';
+import {
+  pickUpWeapon,
+  depleteActiveWeapon,
+  type WeaponSlot,
+} from '../systems/weaponStash';
 import { inputManager } from '../systems/InputManager';
 import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 
@@ -50,6 +55,7 @@ export interface PlayerInitialState {
   lives?: number;
   weaponId?: WeaponId;
   ammo?: number | null;
+  weaponStash?: WeaponSlot[];
   bombs?: number;
   characterId?: CharacterId;
   canLoseLives?: boolean;
@@ -94,6 +100,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private currentWeapon: WeaponConfig = WEAPONS.PISTOL;
   private currentAmmo: number | null = WEAPONS.PISTOL.defaultAmmo;
+  private weaponStash: WeaponSlot[] = [];
   private bombs: number = PLAYER_CONFIG.INITIAL_BOMBS;
 
   private nextFireAt = 0;
@@ -135,6 +142,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.currentWeapon = w;
         this.currentAmmo =
           initialState.ammo !== undefined ? initialState.ammo : w.defaultAmmo;
+      }
+      if (initialState.weaponStash) {
+        this.weaponStash = initialState.weaponStash
+          .filter((slot) => slot.id !== 'PISTOL')
+          .map((slot) => ({ ...slot }));
       }
       if (initialState.bombs !== undefined) {
         this.bombs = Math.max(0, initialState.bombs);
@@ -330,10 +342,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   public equipWeapon(weaponId: WeaponId, ammoOverride?: number): void {
     const weapon = WEAPONS[weaponId];
-    this.currentWeapon = weapon;
-    this.currentAmmo =
-      ammoOverride !== undefined ? ammoOverride : weapon.defaultAmmo;
-    this.syncWeaponSheet();
+    const next = pickUpWeapon(
+      this.getWeaponInventory(),
+      weaponId,
+      ammoOverride !== undefined ? ammoOverride : weapon.defaultAmmo
+    );
+    this.applyWeaponInventory(next);
     this.callbacks.onInventoryChanged();
   }
 
@@ -355,6 +369,24 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       return true;
     }
     return false;
+  }
+
+  private getWeaponInventory() {
+    return {
+      active: { id: this.currentWeapon.id, ammo: this.currentAmmo },
+      stash: this.weaponStash,
+    };
+  }
+
+  private applyWeaponInventory(inv: ReturnType<Player['getWeaponInventory']>): void {
+    this.currentWeapon = WEAPONS[inv.active.id];
+    this.currentAmmo = inv.active.ammo;
+    this.weaponStash = inv.stash;
+    this.syncWeaponSheet();
+  }
+
+  public getWeaponStash(): WeaponSlot[] {
+    return this.weaponStash.map((slot) => ({ ...slot }));
   }
 
   public getWeaponId(): WeaponId {
@@ -776,9 +808,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.currentAmmo !== null) {
       this.currentAmmo = Math.max(0, this.currentAmmo - 1);
       if (this.currentAmmo === 0) {
-        this.currentWeapon = WEAPONS.PISTOL;
-        this.currentAmmo = WEAPONS.PISTOL.defaultAmmo;
-        this.syncWeaponSheet();
+        this.applyWeaponInventory(
+          depleteActiveWeapon(this.getWeaponInventory(), {
+            id: 'PISTOL',
+            ammo: WEAPONS.PISTOL.defaultAmmo,
+          })
+        );
       }
       this.callbacks.onInventoryChanged();
     }

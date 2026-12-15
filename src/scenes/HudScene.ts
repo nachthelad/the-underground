@@ -231,13 +231,13 @@ export class HudScene extends Phaser.Scene {
       0x38bdf8
     );
 
-    this.scoreText = createPixelText(this, col2X, row2Y, 'SCORE: 000000', 8, 0xf8fafc);
+    this.scoreText = createPixelText(this, col2X, row2Y, 'SCORE 00000', 8, 0xf8fafc);
 
     this.bombText = createPixelText(
       this,
       col3X,
       row2Y,
-      `BOMB: ${PLAYER_CONFIG.INITIAL_BOMBS}`,
+      `BOMB ${PLAYER_CONFIG.INITIAL_BOMBS}`,
       8,
       0xa3e635
     );
@@ -1923,7 +1923,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private applySnapshot(snapshot: HudSnapshot): void {
-    const paddedScore = String(snapshot.score).padStart(6, '0');
+    const paddedScore = String(snapshot.score).padStart(5, '0');
     const ammoStr = snapshot.ammo === null ? 'INF' : String(snapshot.ammo);
     const safeElapsed = Number.isFinite(snapshot.elapsedSeconds)
       ? snapshot.elapsedSeconds
@@ -1962,7 +1962,7 @@ export class HudScene extends Phaser.Scene {
     this.livesText.setText(`${charCfg.shortName} x${snapshot.lives}`);
     this.livesText.setTint(snapshot.lives <= 1 ? 0xef4444 : 0xfbbf24);
 
-    this.scoreText.setText(`SCORE: ${paddedScore}`);
+    this.scoreText.setText(`SCORE ${paddedScore}`);
     this.creditText.setText(`CREDIT ${paddedCredits}`);
     this.creditText.setTint(snapshot.credits === 0 ? 0x64748b : 0x38bdf8);
 
@@ -1970,7 +1970,7 @@ export class HudScene extends Phaser.Scene {
     this.weaponText.setTint(this.getWeaponTint(snapshot.weaponBadge));
     this.ammoText.setText(ammoStr);
     this.ammoText.setX(this.weaponText.x + this.weaponText.width + 8);
-    this.bombText.setText(`BOMB: ${snapshot.bombs}`);
+    this.bombText.setText(`BOMB ${snapshot.bombs}`);
     this.timeText.setText(`TIME ${paddedTime}`);
     this.timeText.setTint(0xfbbf24);
     this.stageText.setText(snapshot.stage);

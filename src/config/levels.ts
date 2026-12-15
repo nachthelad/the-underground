@@ -23,6 +23,7 @@ export interface CarryOverState {
   rescuedAllies: number;
   weaponId: WeaponId;
   ammo: number | null;
+  weaponStash?: { id: WeaponId; ammo: number | null }[];
   bombs: number;
   characterId?: CharacterId;
 }
