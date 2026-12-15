@@ -47,6 +47,8 @@ const GAME_OVER_OPTIONS = ['RETRY STAGE 1', 'EXIT TO TITLE'] as const;
 
 export class HudScene extends Phaser.Scene {
   private characterId: CharacterId = DEFAULT_CHARACTER_ID;
+  private isPractice = false;
+  private practiceBadgeContainer!: Phaser.GameObjects.Container;
   private portraitImage!: Phaser.GameObjects.Image;
   private pausePortraitImage!: Phaser.GameObjects.Image;
   private pauseCharSubHeader!: Phaser.GameObjects.BitmapText;
@@ -135,8 +137,9 @@ export class HudScene extends Phaser.Scene {
     super(SCENE_KEYS.HUD);
   }
 
-  public init(data?: { characterId?: CharacterId }): void {
+  public init(data?: { characterId?: CharacterId; practice?: boolean }): void {
     this.characterId = data?.characterId ?? DEFAULT_CHARACTER_ID;
+    this.isPractice = Boolean(data?.practice);
   }
 
   public create(): void {
@@ -261,6 +264,7 @@ export class HudScene extends Phaser.Scene {
       0x94a3b8
     ).setOrigin(1, 0);
 
+    this.createPracticeBadge();
     this.createGoIndicator();
     this.createBossWarningBanner();
     this.createBossHpBar();
@@ -685,7 +689,8 @@ export class HudScene extends Phaser.Scene {
       this.setZoneGroupEnabled(this.pauseHitZones, false);
       touchControls.showPauseMenu(
         soundManager.isSfxMuted(),
-        soundManager.isMusicMuted()
+        soundManager.isMusicMuted(),
+        this.isPractice
       );
     } else {
       this.pauseContainer.setVisible(true);
@@ -748,7 +753,13 @@ export class HudScene extends Phaser.Scene {
 
     this.pauseOptionTexts.forEach((txt, idx) => {
       const baseLabel =
-        idx === 1 ? sfxLabel : idx === 2 ? musicLabel : PAUSE_OPTIONS[idx];
+        idx === 1
+          ? sfxLabel
+          : idx === 2
+            ? musicLabel
+            : idx === 4 && this.isPractice
+              ? 'SALIR'
+              : PAUSE_OPTIONS[idx];
       const selected = idx === this.pauseSelectedIndex;
       txt.setText(selected ? `> ${baseLabel} <` : baseLabel);
       if (selected) {
@@ -1294,9 +1305,39 @@ export class HudScene extends Phaser.Scene {
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
         this.scene.stop(SCENE_KEYS.GAME);
-        this.scene.start(SCENE_KEYS.TITLE);
+        this.scene.start(
+          this.isPractice ? SCENE_KEYS.CONTROLS : SCENE_KEYS.TITLE
+        );
       }
     );
+  }
+
+  private createPracticeBadge(): void {
+    const cx = GAME_CONFIG.WIDTH / 2;
+    const w = 74;
+    const h = 13;
+    const x = cx - w / 2;
+    const y = 30;
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x090b10, 0.88);
+    bg.fillRect(x, y, w, h);
+    bg.lineStyle(1, 0x38bdf8, 0.95);
+    bg.strokeRect(x, y, w, h);
+
+    const label = createPixelText(
+      this,
+      cx,
+      y + 7,
+      'PRÁCTICA',
+      8,
+      0x38bdf8
+    ).setOrigin(0.5);
+
+    this.practiceBadgeContainer = this.add
+      .container(0, 0, [bg, label])
+      .setDepth(75)
+      .setVisible(this.isPractice);
   }
 
   // ---------------------------------------------------------------------------
@@ -1913,6 +1954,11 @@ export class HudScene extends Phaser.Scene {
     const weaponDisplay = snapshot.weaponBadge
       ? `${snapshot.weaponBadge} ${snapshot.weaponLabel}`
       : snapshot.weaponLabel;
+
+    if (snapshot.isPractice !== undefined) {
+      this.isPractice = snapshot.isPractice;
+      this.practiceBadgeContainer?.setVisible(this.isPractice);
+    }
 
     if (snapshot.characterId && snapshot.characterId !== this.characterId) {
       this.characterId = snapshot.characterId;

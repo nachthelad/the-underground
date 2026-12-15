@@ -20,11 +20,11 @@ Guidance for coding agents working on **The Underground** (2D Neo Geo–style ar
   - `weapons.ts`: weapon definitions (`PISTOL`, `SHOTGUN`, `ROCKET`, `LASER`).
   - `levels.ts`: Stage 1-1 & Stage 2 layouts, wave zones, platforms, lava pits, crates, and bosses.
   - `constants.ts`: physics, depths, player/crate constants, scene & fallback texture keys.
-- `src/scenes/` — `BootScene` (loads real PNGs, generates procedural fallbacks, registers all animations from `SPRITESHEET_ASSETS`), `TitleScene`, `CharacterSelectScene`, `GameScene`, `HudScene`, `VictoryScene`.
+- `src/scenes/` — `BootScene` (loads real PNGs, generates procedural fallbacks, registers all animations from `SPRITESHEET_ASSETS`), `TitleScene`, `ControlsScene`, `CharacterSelectScene`, `GameScene`, `HudScene`, `VictoryScene`.
 - `src/entities/` — `Player`, `Enemy`, `ShieldTrooper`, `SpiderDrone`, `MechWalker`, `TerraDreadnought`, `VulcanBoss`, `AllyNpc`, `Pickup`, `Projectile`.
 - `src/systems/` — `InputManager` (unified keyboard/mouse/touch), `SoundManager` (procedural Web Audio SFX + BGM), `WaveManager`, `PixelFont`, `HighScoreManager`.
 - `src/utils/spriteHelpers.ts` — `applyAnchoredHitbox`, `safePlay`.
-- `src/ui/TouchControls.ts`, `src/ui/joystickMath.ts` & `src/ui/gestureMath.ts` — mobile DOM touch overlay (floating left joystick + right-half gesture zone: tap/hold to shoot, swipe up to jump + top-right bomb button); PWA service worker (`vite-plugin-pwa` `generateSW` with `autoUpdate`) is registered in production via `src/pwa/registerSw.ts` and reloads once on SW controller update (deferred while in `GameScene` until scene exit or visibility change).
+- `src/ui/TouchControls.ts`, `src/ui/controlSchemes.ts`, `src/ui/touchInputModel.ts`, `src/systems/ControlScheme.ts`, `src/ui/joystickMath.ts` & `src/ui/gestureMath.ts` — mobile DOM touch overlay supporting 3 persisted schemes (`button-tap` default, `gestures`, `classic`) via a pure `TouchInputModel` + `ControlScheme` (`localStorage` key `the_underground_control_scheme`) and touch-only `ControlsScene`; PWA service worker (`vite-plugin-pwa` `generateSW` with `autoUpdate`) is registered in production via `src/pwa/registerSw.ts` and reloads once on SW controller update (deferred while in `GameScene` until scene exit or visibility change).
 - `scripts/process_assets.py` — normalizes static assets and builds horizontal PNG sprite sheets with `NEAREST` resampling.
 
 ## Conventions & Invariants
@@ -34,6 +34,7 @@ Guidance for coding agents working on **The Underground** (2D Neo Geo–style ar
     - `0-1`: `idle` | `2-3`: `aim_up` | `4-7`: `run` | `8-9`: `jump` | `10-11`: `jump_down` | `12-13`: `crouch` | `14-15`: `shoot` | `16-17`: `jump_up`.
   - When adding frames from external raw sheets in `art-src/` (outside `public/` so they are excluded from `dist/`) with a different cell resolution (e.g. `art-src/nacho_shoot_up.png` at `720x720` vs `art-src/nacho_*_raw.png` at `512x512`), scale relative to the source cell ratio so existing frames keep their exact proportions.
   - Always update `verify_all_outputs()` in `scripts/process_assets.py` and `expectedFrames` / `animations` in `src/config/assets.ts` (`BootScene` registers animations dynamically from `SPRITESHEET_ASSETS`).
+- **Practice mode (`src/systems/runMode.ts`)**: Entered only via `ControlsScene` (`{ practice: true }`, never URL params); players cannot lose lives, game over, progress past Stage 1, or persist high scores (`submitScoreForMode` guards all `highScoreManager.submitScore` call sites).
 - **Debug shortcuts (DEV-only)**: `F2` (jump to Stage 2), `F3` (warp to boss arena), and `/?stage=2` are strictly gated behind `import.meta.env.DEV` and completely ignored in production builds.
 - **Pausable gameplay clock**: `GameScene` drives gameplay timers (`Player`, enemies, bosses, magma hazards) from a single pausable `GameClock` (`src/systems/GameClock.ts`) rather than wall-clock `time.now` / `game.loop.time`; projectiles use `delta`-based lifespans in `preUpdate`.
 - **Elapsed stage time & time bonus**: HUD `TIME` counts up from `gameClock.now` only (never wall-clock or Phaser timers) and never penalizes the player; stage clear awards `max(0, 150 - elapsedSeconds) * 50` (max `7500`, defined in `src/systems/stageTime.ts`).

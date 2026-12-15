@@ -8,6 +8,11 @@ import {
 } from '../config/constants';
 import type { VictorySceneData } from '../config/weapons';
 import { highScoreManager } from '../systems/HighScoreManager';
+import {
+  resolveRunMode,
+  submitScoreForMode,
+  type RunMode,
+} from '../systems/runMode';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import {
@@ -34,6 +39,7 @@ export class VictoryScene extends Phaser.Scene {
   private isNewHighScore = false;
   private victoryTally!: VictoryTally;
   private timeBonusGuard: TimeBonusGuardState = createTimeBonusGuard(0);
+  private runMode: RunMode = 'arcade';
   private highScoreSubmitted = false;
 
   private phase: VictoryPhase = 'tally';
@@ -77,6 +83,7 @@ export class VictoryScene extends Phaser.Scene {
     this.timeBonusGuard = createTimeBonusGuard(
       this.victoryTally.stageScoreBeforeTimeBonus
     );
+    this.runMode = resolveRunMode(data?.practice);
     this.highScoreSubmitted = false;
     this.applyFinalTimeBonusOnce();
 
@@ -95,7 +102,11 @@ export class VictoryScene extends Phaser.Scene {
   private submitFinalHighScoreOnce(): void {
     if (this.highScoreSubmitted) return;
     this.highScoreSubmitted = true;
-    this.isNewHighScore = highScoreManager.submitScore(this.totalScore);
+    this.isNewHighScore = submitScoreForMode(
+      this.runMode,
+      this.totalScore,
+      highScoreManager
+    );
     this.highScore = highScoreManager.getHighScore();
   }
 
@@ -110,6 +121,7 @@ export class VictoryScene extends Phaser.Scene {
       document.documentElement.dataset.scene = SCENE_KEYS.VICTORY;
       delete document.documentElement.dataset.stage;
       delete document.documentElement.dataset.bossArena;
+      delete document.documentElement.dataset.practice;
     }
 
     touchControls.setGameplayVisible(false);

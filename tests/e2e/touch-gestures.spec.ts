@@ -11,6 +11,9 @@ test.describe('Mobile right-half touch gestures and bomb controls', () => {
       isMobile: true,
     });
     const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.localStorage.setItem('the_underground_control_scheme', 'gestures');
+    });
     const cdp = await context.newCDPSession(page);
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
@@ -18,8 +21,8 @@ test.describe('Mobile right-half touch gestures and bomb controls', () => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
-    await expect(page.locator('#tc-btn-jump')).toHaveCount(0);
-    await expect(page.locator('#tc-btn-fire')).toHaveCount(0);
+    await expect(page.locator('#tc-btn-jump')).toBeHidden();
+    await expect(page.locator('#tc-btn-fire')).toBeHidden();
     await expect(page.locator('#tc-gesture-zone')).toBeHidden();
     await expect(page.locator('#tc-btn-bomb')).toBeHidden();
 
@@ -42,6 +45,8 @@ test.describe('Mobile right-half touch gestures and bomb controls', () => {
 
     await expect(page.locator('#tc-joystick-zone')).toBeVisible();
     await expect(page.locator('#tc-gesture-zone')).toBeVisible();
+    await expect(page.locator('#tc-btn-jump')).toBeHidden();
+    await expect(page.locator('#tc-btn-fire')).toBeHidden();
     await expect(page.locator('#tc-btn-bomb')).toBeVisible();
     await expect(page.locator('#tc-btn-pause')).toBeVisible();
 

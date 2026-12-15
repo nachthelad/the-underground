@@ -11,9 +11,11 @@ import {
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
+import { controlScheme } from '../systems/ControlScheme';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
+import { getControlSchemeConfig } from '../ui/controlSchemes';
 import { touchControls } from '../ui/TouchControls';
 import { safePlay } from '../utils/spriteHelpers';
 
@@ -96,8 +98,10 @@ export class TitleScene extends Phaser.Scene {
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.scene = SCENE_KEYS.TITLE;
       document.documentElement.dataset.highScore = highScoreStr;
+      document.documentElement.dataset.controlScheme = controlScheme.get();
       delete document.documentElement.dataset.stage;
       delete document.documentElement.dataset.bossArena;
+      delete document.documentElement.dataset.practice;
     }
     createPixelText(this, cx, 7, `HIGH SCORE ${highScoreStr}`, 8, 0xfbbf24).setOrigin(
       0.5,
@@ -202,34 +206,79 @@ export class TitleScene extends Phaser.Scene {
       0xcbd5e1
     ).setOrigin(0.5);
 
-    // Compact controls reference box at bottom
-    const ctrlBox = this.add.graphics();
-    ctrlBox.fillStyle(0x090b10, 0.9);
-    ctrlBox.fillRect(14, 196, w - 28, 62);
-    ctrlBox.lineStyle(1, 0x475569, 0.95);
-    ctrlBox.strokeRect(14, 196, w - 28, 62);
-    ctrlBox.fillStyle(0x1e293b, 0.95);
-    ctrlBox.fillRect(15, 197, w - 30, 15);
+    const isTouch = touchControls.isTouchEnabled();
+    const controlsBtnBounds = {
+      x: cx - 88,
+      y: 204,
+      w: 176,
+      h: 36,
+    };
 
-    createPixelText(this, cx, 205, 'CONTROLS', 8, 0xfbbf24).setOrigin(0.5);
+    if (isTouch) {
+      const btnGfx = this.add.graphics();
+      btnGfx.fillStyle(0x0f172a, 0.94);
+      btnGfx.fillRect(
+        controlsBtnBounds.x,
+        controlsBtnBounds.y,
+        controlsBtnBounds.w,
+        controlsBtnBounds.h
+      );
+      btnGfx.fillStyle(0x1e293b, 0.7);
+      btnGfx.fillRect(
+        controlsBtnBounds.x + 2,
+        controlsBtnBounds.y + 2,
+        controlsBtnBounds.w - 4,
+        10
+      );
+      btnGfx.lineStyle(2, 0x38bdf8, 0.95);
+      btnGfx.strokeRect(
+        controlsBtnBounds.x,
+        controlsBtnBounds.y,
+        controlsBtnBounds.w,
+        controlsBtnBounds.h
+      );
 
-    createPixelText(
-      this,
-      cx,
-      225,
-      'WASD/FLECHAS: MOVER | J/CLICK: DISPARAR | K/ESPACIO: SALTAR',
-      8,
-      0xe2e8f0
-    ).setOrigin(0.5);
+      createPixelText(
+        this,
+        cx,
+        controlsBtnBounds.y + controlsBtnBounds.h / 2,
+        'CONTROLES',
+        16,
+        0xf8fafc
+      ).setOrigin(0.5);
 
-    createPixelText(
-      this,
-      cx,
-      243,
-      'L: GRANADA   |   P/ESC: PAUSA   |   M: MUTE',
-      8,
-      0xe2e8f0
-    ).setOrigin(0.5);
+      const schemeLabel = getControlSchemeConfig(controlScheme.get()).label;
+      createPixelText(this, cx, 250, schemeLabel, 8, 0x94a3b8).setOrigin(0.5);
+    } else {
+      // Compact controls reference box at bottom (desktop keyboard layout)
+      const ctrlBox = this.add.graphics();
+      ctrlBox.fillStyle(0x090b10, 0.9);
+      ctrlBox.fillRect(14, 196, w - 28, 62);
+      ctrlBox.lineStyle(1, 0x475569, 0.95);
+      ctrlBox.strokeRect(14, 196, w - 28, 62);
+      ctrlBox.fillStyle(0x1e293b, 0.95);
+      ctrlBox.fillRect(15, 197, w - 30, 15);
+
+      createPixelText(this, cx, 205, 'CONTROLS', 8, 0xfbbf24).setOrigin(0.5);
+
+      createPixelText(
+        this,
+        cx,
+        225,
+        'WASD/FLECHAS: MOVER | J/CLICK: DISPARAR | K/ESPACIO: SALTAR',
+        8,
+        0xe2e8f0
+      ).setOrigin(0.5);
+
+      createPixelText(
+        this,
+        cx,
+        243,
+        'L: GRANADA   |   P/ESC: PAUSA   |   M: MUTE',
+        8,
+        0xe2e8f0
+      ).setOrigin(0.5);
+    }
 
     // Bind keyboard & pointer inputs with strict cleanup on SHUTDOWN
     const kb = this.input.keyboard!;
@@ -252,6 +301,16 @@ export class TitleScene extends Phaser.Scene {
         const muted = soundManager.toggleMute();
         touchControls.syncMuteState(muted);
         this.updateMuteLabel();
+        return;
+      }
+      if (
+        isTouch &&
+        pointer.x >= controlsBtnBounds.x &&
+        pointer.x <= controlsBtnBounds.x + controlsBtnBounds.w &&
+        pointer.y >= controlsBtnBounds.y &&
+        pointer.y <= controlsBtnBounds.y + controlsBtnBounds.h
+      ) {
+        this.openControls();
         return;
       }
       this.triggerStart();
@@ -292,6 +351,22 @@ export class TitleScene extends Phaser.Scene {
     const muted = soundManager.isMuted();
     this.muteText.setText(muted ? '[M] SOUND OFF' : '[M] SOUND ON');
     this.muteText.setTint(muted ? 0xf87171 : 0xcbd5e1);
+  }
+
+  private openControls(): void {
+    if (this.isStarting) return;
+    this.isStarting = true;
+
+    soundManager.unlock();
+    soundManager.playMenuConfirm();
+
+    this.cameras.main.fadeOut(220, 0, 0, 0);
+    this.cameras.main.once(
+      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+      () => {
+        this.scene.start(SCENE_KEYS.CONTROLS);
+      }
+    );
   }
 
   private triggerStart(): void {

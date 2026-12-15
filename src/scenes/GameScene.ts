@@ -72,6 +72,13 @@ import {
 } from '../entities/VulcanBoss';
 import { GameClock } from '../systems/GameClock';
 import { highScoreManager } from '../systems/HighScoreManager';
+import {
+  getRunModeRules,
+  resolveRunMode,
+  submitScoreForMode,
+  type RunMode,
+  type RunModeRules,
+} from '../systems/runMode';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import { computeTimeBonus, getElapsedSeconds } from '../systems/stageTime';
@@ -108,6 +115,8 @@ const MAGMA_GRAVITY = 520;
 
 export class GameScene extends Phaser.Scene {
   private stageConfig!: StageConfig;
+  private runMode: RunMode = 'arcade';
+  private runRules: RunModeRules = getRunModeRules('arcade');
   private characterId: CharacterId = DEFAULT_CHARACTER_ID;
   private carryOverState: CarryOverState | null = null;
   private initialCarryOverState: CarryOverState | null = null;
@@ -183,15 +192,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   public init(data?: GameSceneInitData): void {
-    this.stageConfig = getStageConfig(data?.stageId ?? 1);
-    this.characterId =
-      data?.characterId ??
-      data?.carryOverState?.characterId ??
-      DEFAULT_CHARACTER_ID;
-    this.carryOverState = data?.carryOverState ?? null;
-    this.initialCarryOverState = data?.carryOverState
-      ? { ...data.carryOverState }
+    this.runMode = resolveRunMode(data?.practice);
+    this.runRules = getRunModeRules(this.runMode);
+    this.stageConfig = getStageConfig(
+      this.runRules.isPractice ? 1 : (data?.stageId ?? 1)
+    );
+    this.characterId = this.runRules.isPractice
+      ? DEFAULT_CHARACTER_ID
+      : (data?.characterId ??
+          data?.carryOverState?.characterId ??
+          DEFAULT_CHARACTER_ID);
+    this.carryOverState = this.runRules.canUseCarryOver
+      ? (data?.carryOverState ?? null)
       : null;
+    this.initialCarryOverState =
+      this.runRules.canUseCarryOver && data?.carryOverState
+        ? { ...data.carryOverState }
+        : null;
   }
 
   public create(): void {
@@ -270,6 +287,11 @@ export class GameScene extends Phaser.Scene {
       document.documentElement.dataset.scene = SCENE_KEYS.GAME;
       document.documentElement.dataset.stage = String(this.stageConfig.id);
       document.documentElement.dataset.bossArena = 'false';
+      if (this.runRules.isPractice) {
+        document.documentElement.dataset.practice = 'true';
+      } else {
+        delete document.documentElement.dataset.practice;
+      }
     }
     touchControls.setGameplayVisible(true);
 
@@ -368,7 +390,12 @@ export class GameScene extends Phaser.Scene {
 
     const onF2 = (event: KeyboardEvent): void => {
       event.preventDefault();
-      if (this.isPaused || this.isContinueActive || this.isTransitioning) {
+      if (
+        this.runRules.isPractice ||
+        this.isPaused ||
+        this.isContinueActive ||
+        this.isTransitioning
+      ) {
         return;
       }
       const carryOver: CarryOverState | undefined =
@@ -855,9 +882,11 @@ export class GameScene extends Phaser.Scene {
             ammo: this.carryOverState.ammo,
             bombs: this.carryOverState.bombs,
             characterId: this.characterId,
+            canLoseLives: this.runRules.canLoseLives,
           }
         : {
             characterId: this.characterId,
+            canLoseLives: this.runRules.canLoseLives,
           }
     );
   }
@@ -1802,7 +1831,10 @@ export class GameScene extends Phaser.Scene {
 
   private setupHudAndTimer(): void {
     if (!this.scene.isActive(SCENE_KEYS.HUD)) {
-      this.scene.launch(SCENE_KEYS.HUD, { characterId: this.characterId });
+      this.scene.launch(SCENE_KEYS.HUD, {
+        characterId: this.characterId,
+        practice: this.runRules.isPractice,
+      });
     }
 
     const onSyncRequest = (): void => {
@@ -1826,7 +1858,11 @@ export class GameScene extends Phaser.Scene {
       this.isPaused = false;
       this.isOrientationPaused = false;
       this.isContinueActive = false;
-      this.scene.restart({ stageId: 1, characterId: this.characterId });
+      this.scene.restart({
+        stageId: 1,
+        characterId: this.characterId,
+        practice: this.runRules.isPractice,
+      });
     };
 
     const onRestartStage = (): void => {
@@ -1837,11 +1873,13 @@ export class GameScene extends Phaser.Scene {
       this.isOrientationPaused = false;
       this.isContinueActive = false;
       this.scene.restart({
-        stageId: this.stageConfig.id,
+        stageId: this.runRules.isPractice ? 1 : this.stageConfig.id,
         characterId: this.characterId,
-        carryOverState: this.initialCarryOverState
-          ? { ...this.initialCarryOverState }
-          : undefined,
+        practice: this.runRules.isPractice,
+        carryOverState:
+          this.runRules.canUseCarryOver && this.initialCarryOverState
+            ? { ...this.initialCarryOverState }
+            : undefined,
       });
     };
 
@@ -1930,6 +1968,9 @@ export class GameScene extends Phaser.Scene {
         onStageClearComplete
       );
       touchControls.setGameplayVisible(false);
+      if (typeof document !== 'undefined') {
+        delete document.documentElement.dataset.practice;
+      }
       this.bossSupplyEvent?.remove(false);
       this.bossSpawnTimer?.remove(false);
       this.stageTransitionTimer?.remove(false);
@@ -2507,6 +2548,13 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
+    if (!this.runRules.canProgressStage) {
+      this.stageTransitionTimer = this.time.delayedCall(1700, () => {
+        this.exitPracticeToControls();
+      });
+      return;
+    }
+
     // Either advance to the next stage (Stage 1 -> Stage 2) or fade to VictoryScene
     const nextStageId = this.stageConfig.nextStageId;
     if (nextStageId !== null) {
@@ -2597,6 +2645,25 @@ export class GameScene extends Phaser.Scene {
           characterId: this.characterId,
           carryOverState,
         });
+      }
+    );
+  }
+
+  private exitPracticeToControls(): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    this.stageTransitionTimer?.remove(false);
+    this.stageTransitionTimer = null;
+
+    soundManager.stopMusic();
+    const hudScene = this.scene.get(SCENE_KEYS.HUD);
+    hudScene?.cameras?.main?.fadeOut(450, 0, 0, 0);
+    this.cameras.main.fadeOut(450, 0, 0, 0);
+    this.cameras.main.once(
+      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+      () => {
+        this.scene.stop(SCENE_KEYS.HUD);
+        this.scene.start(SCENE_KEYS.CONTROLS);
       }
     );
   }
@@ -2700,6 +2767,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleGameOver(): void {
+    if (!this.runRules.canGameOver) return;
     this.clearActiveEnemyHazards();
     soundManager.playExplosion(true);
     this.spawnExplosionFx(this.player.x, this.player.getTorsoY(), 38);
@@ -2730,7 +2798,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.isContinueActive) return;
 
     // Preserve any strong pre-continue score on the High Score board before arcade score reset
-    highScoreManager.submitScore(this.score);
+    submitScoreForMode(this.runMode, this.score, highScoreManager);
 
     this.credits = Math.max(0, this.credits - 1);
     this.score = 0;
@@ -2805,7 +2873,11 @@ export class GameScene extends Phaser.Scene {
     soundManager.stopMusic();
     soundManager.playGameOver();
 
-    const isNewHighScore = highScoreManager.submitScore(this.score);
+    const isNewHighScore = submitScoreForMode(
+      this.runMode,
+      this.score,
+      highScoreManager
+    );
     const highScore = highScoreManager.getHighScore();
 
     this.emitBossHp(false, 0, this.stageConfig.boss.maxHp, false);
@@ -3088,6 +3160,7 @@ export class GameScene extends Phaser.Scene {
       characterId: this.characterId,
       characterName: charCfg.name,
       portraitKey: charCfg.portraitKey ?? ASSET_KEYS.UI_PORTRAIT,
+      isPractice: this.runRules.isPractice,
     };
     this.game.events.emit(HUD_EVENTS.STATE_UPDATED, snapshot);
   }

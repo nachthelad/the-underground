@@ -70,6 +70,7 @@ export class CharacterSelectScene extends Phaser.Scene {
     touchControls.setGameplayVisible(false);
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.scene = SCENE_KEYS.CHARACTER_SELECT;
+      delete document.documentElement.dataset.practice;
     }
     soundManager.bindAutoUnlock();
     soundManager.playMusic('title');

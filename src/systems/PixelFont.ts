@@ -9,7 +9,7 @@ const CHARS_PER_ROW = 16;
 
 // Full printable ASCII (32..126) + em-dash so every UI/in-game string renders crisply
 const CHARSET =
-  ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~—';
+  ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~—ÁÉÍÓÚÑáéíóúñ';
 
 /**
  * Hand-tuned 5x7 crisp arcade pixel glyphs (zero serifs, wide open counters,
@@ -93,6 +93,13 @@ const GLYPHS: Record<string, readonly string[]> = {
 
   // Dedicated compact lowercase 'x' for multipliers like "1P x3" and "(x2)"
   x: ['.....', '.....', '#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
+
+  Á: ['..##.', '.....', '.###.', '#...#', '#####', '#...#', '#...#'],
+  É: ['..##.', '.....', '#####', '#....', '####.', '#....', '#####'],
+  Í: ['..##.', '.....', '.###.', '..#..', '..#..', '..#..', '.###.'],
+  Ó: ['..##.', '.....', '.###.', '#...#', '#...#', '#...#', '.###.'],
+  Ú: ['..##.', '.....', '#...#', '#...#', '#...#', '#...#', '.###.'],
+  Ñ: ['.##.#', '.....', '#...#', '##..#', '#.#.#', '#..##', '#...#'],
 };
 
 /**
