@@ -48,11 +48,11 @@ describe('weapon stash', () => {
     assert.deepEqual(inv.active, PISTOL);
   });
 
-  it('refills ammo like before when picking the same type as the active one', () => {
+  it('adds the crate ammo when picking the same type as the active one', () => {
     let inv = createWeaponInventory({ id: 'SHOTGUN', ammo: 4 });
     inv = pickUpWeapon(inv, 'ROCKET', 9);
     inv = pickUpWeapon(inv, 'ROCKET', 15);
-    assert.deepEqual(inv.active, { id: 'ROCKET', ammo: 15 });
+    assert.deepEqual(inv.active, { id: 'ROCKET', ammo: 24 });
     assert.deepEqual(inv.stash, [{ id: 'SHOTGUN', ammo: 4 }]);
   });
 

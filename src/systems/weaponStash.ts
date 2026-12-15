@@ -17,7 +17,7 @@ export function createWeaponInventory(active: WeaponSlot): WeaponInventory {
 
 /**
  * Pick up a weapon crate.
- * - Same type as active: behaves like before (ammo reset to the crate ammo).
+ * - Same type as active: the crate ammo is added to the current ammo (no cap configured).
  * - Type already stashed: it becomes active with its stashed ammo plus the crate ammo.
  * - Different type: the active non-pistol weapon (with ammo left) is stashed, the crate becomes active.
  */
@@ -30,7 +30,9 @@ export function pickUpWeapon(
   const active = { ...inv.active };
 
   if (id === active.id) {
-    return { active: { id, ammo: pickupAmmo }, stash };
+    const added =
+      active.ammo === null || pickupAmmo === null ? null : active.ammo + pickupAmmo;
+    return { active: { id, ammo: added }, stash };
   }
 
   const idx = stash.findIndex((s) => s.id === id);
