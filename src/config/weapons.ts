@@ -1,5 +1,6 @@
 import type { CharacterId } from './characters';
 import { TEXTURE_KEYS } from './constants';
+import type { StageTally, StageTallyInput } from '../systems/stageTally';
 
 export type WeaponId = 'PISTOL' | 'SHOTGUN' | 'ROCKET' | 'LASER';
 
@@ -167,7 +168,7 @@ export interface HudSnapshot {
   weaponBadge: string;
   ammo: number | null;
   bombs: number;
-  timeLeft: number;
+  elapsedSeconds: number;
   stage: string;
   isGameOver: boolean;
   muted: boolean;
@@ -191,6 +192,7 @@ export interface VictorySceneData {
   stageScore: number;
   rescuedAllies: number;
   livesRemaining: number;
+  stageTally?: StageTallyInput;
 }
 
 export interface BossWarningPayload {
@@ -210,6 +212,7 @@ export interface StageClearSnapshot {
   bossName: string;
   nextStageName: string;
   score: number;
+  tally?: StageTally;
 }
 
 export interface MissionCompleteSnapshot {

@@ -24,6 +24,11 @@ import { highScoreManager } from '../systems/HighScoreManager';
 import { inputManager } from '../systems/InputManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
+import type {
+  StageTally,
+  StageTallyLine,
+  StageTallyLineKind,
+} from '../systems/stageTally';
 import { touchControls } from '../ui/TouchControls';
 
 interface PauseRequestPayload {
@@ -69,10 +74,30 @@ export class HudScene extends Phaser.Scene {
   private bossHpFill!: Phaser.GameObjects.Graphics;
 
   private stageClearContainer!: Phaser.GameObjects.Container;
+  private stageClearRowsContainer!: Phaser.GameObjects.Container;
+  private stageClearHitZone!: Phaser.GameObjects.Zone;
   private scTitleText!: Phaser.GameObjects.BitmapText;
   private scSubText!: Phaser.GameObjects.BitmapText;
-  private scScoreText!: Phaser.GameObjects.BitmapText;
+  private scTotalDotsText!: Phaser.GameObjects.BitmapText;
+  private scTotalValText!: Phaser.GameObjects.BitmapText;
   private scNextText!: Phaser.GameObjects.BitmapText;
+  private scPromptText!: Phaser.GameObjects.BitmapText;
+  private stageClearTally: StageTally | null = null;
+  private stageClearRows: Array<{
+    line: StageTallyLine;
+    valueText: Phaser.GameObjects.BitmapText;
+    shown: number;
+    target: number;
+  }> = [];
+  private stageClearTotalTarget = 0;
+  private stageClearShownTotal = 0;
+  private stageClearStep = 0;
+  private stageClearTallyDone = false;
+  private stageClearBonusEmitted = false;
+  private stageClearCompleteEmitted = false;
+  private stageClearNextTickSfxAt = 0;
+  private stageClearHoldTimer: Phaser.Time.TimerEvent | null = null;
+  private stageClearPromptTween: Phaser.Tweens.Tween | null = null;
 
   // Pause overlay
   private pauseContainer!: Phaser.GameObjects.Container;
@@ -132,6 +157,17 @@ export class HudScene extends Phaser.Scene {
     this.bossWarningTimer = null;
     this.bossWarningTween = null;
     this.continueCountdownTimer = null;
+    this.stageClearTally = null;
+    this.stageClearRows = [];
+    this.stageClearTotalTarget = 0;
+    this.stageClearShownTotal = 0;
+    this.stageClearStep = 0;
+    this.stageClearTallyDone = false;
+    this.stageClearBonusEmitted = false;
+    this.stageClearCompleteEmitted = false;
+    this.stageClearNextTickSfxAt = 0;
+    this.stageClearHoldTimer = null;
+    this.stageClearPromptTween = null;
 
     // Crisp dark arcade top HUD bar (28px tall)
     const bar = this.add.graphics();
@@ -165,7 +201,7 @@ export class HudScene extends Phaser.Scene {
       this,
       GAME_CONFIG.WIDTH / 2,
       4,
-      `TIME ${GAME_CONFIG.INITIAL_TIME}`,
+      'TIME 000',
       8,
       0xfbbf24
     ).setOrigin(0.5, 0);
@@ -308,8 +344,10 @@ export class HudScene extends Phaser.Scene {
       this.goHideTimer?.remove(false);
       this.bossWarningTimer?.remove(false);
       this.continueCountdownTimer?.remove(false);
+      this.stageClearHoldTimer?.remove(false);
       this.goBlinkTween?.stop();
       this.bossWarningTween?.stop();
+      this.stageClearPromptTween?.stop();
       this.pauseLedTween?.stop();
       this.pauseLedTween = null;
       this.game.events.off(HUD_EVENTS.STATE_UPDATED, handleStateUpdate);
@@ -359,6 +397,15 @@ export class HudScene extends Phaser.Scene {
     // 2. Game Over menu navigation
     if (this.isGameOver) {
       this.handleGameOverKeyDown(code, event);
+      return;
+    }
+
+    // 2b. Stage Clear tally skip / confirm
+    if (this.isStageClear) {
+      if (code === 'Enter' || code === 'Space') {
+        event.preventDefault();
+        this.handleStageClearConfirm();
+      }
       return;
     }
 
@@ -1417,22 +1464,75 @@ export class HudScene extends Phaser.Scene {
     this.bossHpFill.fillRect(left, top, Math.ceil(barW * ratio), 2);
   }
 
+  public getStageClearTally(): StageTally | null {
+    return this.stageClearTally;
+  }
+
+  public override update(time: number, delta: number): void {
+    if (!this.isStageClear || this.stageClearTallyDone) return;
+
+    const dt = delta / 1000;
+    let ticked = false;
+
+    if (this.stageClearStep < this.stageClearRows.length) {
+      const row = this.stageClearRows[this.stageClearStep];
+      const rate = Math.max(5000, row.target * 2.4);
+      row.shown = Math.min(row.target, Math.ceil(row.shown + rate * dt));
+      row.valueText.setText(
+        this.formatTallyPoints(row.shown, Boolean(row.line.isBonus))
+      );
+      ticked = row.target > 0;
+      if (row.shown >= row.target) {
+        if (row.line.kind === 'time') {
+          this.emitStageClearBonusApplyOnce();
+        }
+        this.stageClearStep += 1;
+      }
+    } else {
+      const rate = Math.max(9000, this.stageClearTotalTarget * 2.4);
+      this.stageClearShownTotal = Math.min(
+        this.stageClearTotalTarget,
+        Math.ceil(this.stageClearShownTotal + rate * dt)
+      );
+      this.scTotalValText.setText(
+        this.formatTallyPoints(this.stageClearShownTotal, false)
+      );
+      ticked = this.stageClearTotalTarget > 0;
+      if (this.stageClearShownTotal >= this.stageClearTotalTarget) {
+        this.finishStageClearTally(false);
+        return;
+      }
+    }
+
+    if (ticked && time >= this.stageClearNextTickSfxAt) {
+      this.stageClearNextTickSfxAt = time + 55;
+      soundManager.playScoreTick();
+    }
+  }
+
   private createStageClearOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
-    const cy = GAME_CONFIG.HEIGHT / 2;
+    const panelW = 356;
+    const panelH = 190;
+    const left = cx - panelW / 2;
+    const top = 38;
+    const labelX = left + 20;
+    const valueX = left + panelW - 20;
 
     const bg = this.add.graphics();
-    bg.fillStyle(0x090b10, 0.9);
-    bg.fillRect(cx - 178, cy - 58, 356, 116);
+    bg.fillStyle(0x090b10, 0.92);
+    bg.fillRect(left, top, panelW, panelH);
     bg.lineStyle(2, 0x38bdf8, 0.95);
-    bg.strokeRect(cx - 178, cy - 58, 356, 116);
+    bg.strokeRect(left, top, panelW, panelH);
     bg.fillStyle(0x0ea5e9, 0.14);
-    bg.fillRect(cx - 176, cy - 56, 352, 32);
+    bg.fillRect(left + 2, top + 2, panelW - 4, 26);
+    bg.fillStyle(0x475569, 0.9);
+    bg.fillRect(left + 18, top + 118, panelW - 36, 1);
 
     this.scTitleText = createPixelText(
       this,
       cx,
-      cy - 39,
+      top + 15,
       'STAGE 1-1 CLEAR',
       16,
       0xfacc15
@@ -1441,37 +1541,88 @@ export class HudScene extends Phaser.Scene {
     this.scSubText = createPixelText(
       this,
       cx,
-      cy - 12,
+      top + 36,
       'TERRA-DREADNOUGHT MK-IV DESTROYED',
       8,
       0x4ade80
     ).setOrigin(0.5);
 
-    this.scScoreText = createPixelText(
+    this.stageClearRowsContainer = this.add.container(0, 0);
+
+    const totalLabel = createPixelText(
       this,
-      cx,
-      cy + 10,
-      'SCORE: 000000',
+      labelX,
+      top + 125,
+      'TOTAL',
       8,
-      0xf8fafc
-    ).setOrigin(0.5);
+      0xfacc15
+    );
+    this.scTotalDotsText = createPixelText(
+      this,
+      labelX + 6 * 7,
+      top + 125,
+      '',
+      8,
+      0x475569
+    );
+    this.scTotalValText = createPixelText(
+      this,
+      valueX,
+      top + 125,
+      '000000',
+      8,
+      0xfacc15
+    ).setOrigin(1, 0);
 
     this.scNextText = createPixelText(
       this,
       cx,
-      cy + 34,
+      top + 148,
       'NEXT: STAGE 2-1 - MOLTEN CORE',
       8,
       0xfb923c
     ).setOrigin(0.5);
 
+    this.scPromptText = createPixelText(
+      this,
+      cx,
+      top + 170,
+      'ENTER / TAP TO SKIP',
+      8,
+      0x94a3b8
+    ).setOrigin(0.5);
+
+    this.stageClearHitZone = this.add
+      .zone(cx, top + panelH / 2, panelW, panelH)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    this.stageClearHitZone.on('pointerdown', () => {
+      if (
+        !this.isStageClear ||
+        this.isTransitioning ||
+        touchControls.isPortraitLocked()
+      ) {
+        return;
+      }
+      soundManager.unlock();
+      this.handleStageClearConfirm();
+    });
+    if (this.stageClearHitZone.input) {
+      this.stageClearHitZone.input.enabled = false;
+    }
+
     this.stageClearContainer = this.add
       .container(0, 0, [
         bg,
+        this.stageClearHitZone,
         this.scTitleText,
         this.scSubText,
-        this.scScoreText,
+        this.stageClearRowsContainer,
+        totalLabel,
+        this.scTotalDotsText,
+        this.scTotalValText,
         this.scNextText,
+        this.scPromptText,
       ])
       .setDepth(102)
       .setVisible(false);
@@ -1479,6 +1630,17 @@ export class HudScene extends Phaser.Scene {
 
   private showStageClear(summary: StageClearSnapshot): void {
     this.isStageClear = true;
+    this.stageClearTallyDone = false;
+    this.stageClearBonusEmitted = false;
+    this.stageClearCompleteEmitted = false;
+    this.stageClearStep = 0;
+    this.stageClearShownTotal = 0;
+    this.stageClearNextTickSfxAt = 0;
+    this.stageClearHoldTimer?.remove(false);
+    this.stageClearHoldTimer = null;
+    this.stageClearPromptTween?.stop();
+    this.stageClearPromptTween = null;
+
     this.goHideTimer?.remove(false);
     this.goBlinkTween?.stop();
     this.goContainer.setVisible(false);
@@ -1487,13 +1649,192 @@ export class HudScene extends Phaser.Scene {
     this.bossWarningContainer.setVisible(false);
     this.bossHpContainer.setVisible(false);
 
-    const pad6 = (v: number): string => String(v).padStart(6, '0');
+    const fallbackTally: StageTally = {
+      lines: [
+        {
+          kind: 'stage_score',
+          label: 'STAGE SCORE',
+          points: Math.max(0, Math.floor(summary.score)),
+        },
+      ],
+      scoreBeforeTimeBonus: Math.max(0, Math.floor(summary.score)),
+      timeBonus: 0,
+      elapsedSeconds: 0,
+      totalScore: Math.max(0, Math.floor(summary.score)),
+    };
+    const tally = summary.tally ?? fallbackTally;
+    this.stageClearTally = tally;
+    this.stageClearTotalTarget = tally.totalScore;
+
     this.scTitleText.setText(`${summary.stageName} CLEAR`);
     this.scSubText.setText(`${summary.bossName} DESTROYED`);
-    this.scScoreText.setText(`SCORE: ${pad6(summary.score)}`);
     this.scNextText.setText(`NEXT: ${summary.nextStageName}`);
+    this.scPromptText.setText('ENTER / TAP TO SKIP');
+    this.scPromptText.setTint(0x94a3b8);
+    this.scPromptText.setAlpha(1);
+
+    // Rebuild dynamic breakdown rows
+    this.stageClearRowsContainer.removeAll(true);
+    this.stageClearRows = [];
+
+    const cx = GAME_CONFIG.WIDTH / 2;
+    const panelW = 356;
+    const left = cx - panelW / 2;
+    const top = 38;
+    const labelX = left + 20;
+    const valueX = left + panelW - 20;
+    const totalCols = Math.floor((valueX - labelX) / 7);
+
+    const rowStep = tally.lines.length <= 4 ? 15 : 14;
+    const startY = tally.lines.length <= 4 ? top + 52 : top + 49;
+
+    tally.lines.forEach((line, idx) => {
+      const rowY = startY + idx * rowStep;
+      const tint = this.getTallyLineTint(line.kind);
+      const targetStr = this.formatTallyPoints(
+        line.points,
+        Boolean(line.isBonus)
+      );
+      const dotsCount = Math.max(
+        2,
+        totalCols - line.label.length - targetStr.length - 2
+      );
+      const dotsX = labelX + (line.label.length + 1) * 7;
+
+      const labelText = createPixelText(this, labelX, rowY, line.label, 8, tint);
+      const dotsText = createPixelText(
+        this,
+        dotsX,
+        rowY,
+        '.'.repeat(dotsCount),
+        8,
+        0x475569
+      );
+      const valueText = createPixelText(
+        this,
+        valueX,
+        rowY,
+        this.formatTallyPoints(0, Boolean(line.isBonus)),
+        8,
+        tint
+      ).setOrigin(1, 0);
+
+      this.stageClearRowsContainer.add([labelText, dotsText, valueText]);
+      this.stageClearRows.push({
+        line,
+        valueText,
+        shown: 0,
+        target: line.points,
+      });
+    });
+
+    const totalTargetStr = this.formatTallyPoints(tally.totalScore, false);
+    const totalDotsCount = Math.max(
+      2,
+      totalCols - 'TOTAL'.length - totalTargetStr.length - 2
+    );
+    this.scTotalDotsText.setText('.'.repeat(totalDotsCount));
+    this.scTotalValText.setText(this.formatTallyPoints(0, false));
+
+    if (this.stageClearHitZone.input) {
+      this.stageClearHitZone.input.enabled = true;
+    }
     this.stageClearContainer.setVisible(true);
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, true);
+  }
+
+  private emitStageClearBonusApplyOnce(): void {
+    if (this.stageClearBonusEmitted) return;
+    this.stageClearBonusEmitted = true;
+    this.game.events.emit(HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY);
+  }
+
+  private emitStageClearCompleteOnce(): void {
+    if (this.stageClearCompleteEmitted) return;
+    this.stageClearCompleteEmitted = true;
+    this.stageClearHoldTimer?.remove(false);
+    this.stageClearHoldTimer = null;
+    if (this.stageClearHitZone.input) {
+      this.stageClearHitZone.input.enabled = false;
+    }
+    this.game.events.emit(HUD_EVENTS.STAGE_CLEAR_COMPLETE);
+  }
+
+  private finishStageClearTally(skipped: boolean): void {
+    if (this.stageClearTallyDone) return;
+    this.stageClearTallyDone = true;
+
+    for (const row of this.stageClearRows) {
+      row.shown = row.target;
+      row.valueText.setText(
+        this.formatTallyPoints(row.target, Boolean(row.line.isBonus))
+      );
+    }
+    this.emitStageClearBonusApplyOnce();
+
+    this.stageClearShownTotal = this.stageClearTotalTarget;
+    this.scTotalValText.setText(
+      this.formatTallyPoints(this.stageClearTotalTarget, false)
+    );
+
+    if (skipped) {
+      soundManager.playMenuConfirm();
+    }
+
+    this.scPromptText.setText('ENTER / TAP TO CONTINUE');
+    this.scPromptText.setTint(0xf8fafc);
+    this.stageClearPromptTween?.stop();
+    this.stageClearPromptTween = this.tweens.add({
+      targets: this.scPromptText,
+      alpha: 0.4,
+      duration: 420,
+      yoyo: true,
+      repeat: -1,
+    });
+
+    this.stageClearHoldTimer?.remove(false);
+    this.stageClearHoldTimer = this.time.delayedCall(
+      skipped ? 1800 : 2600,
+      () => {
+        this.emitStageClearCompleteOnce();
+      }
+    );
+  }
+
+  private handleStageClearConfirm(): void {
+    if (!this.isStageClear || this.isTransitioning) return;
+    if (!this.stageClearTallyDone) {
+      this.finishStageClearTally(true);
+      return;
+    }
+    soundManager.playMenuConfirm();
+    this.emitStageClearCompleteOnce();
+  }
+
+  private formatTallyPoints(val: number, isBonus: boolean): string {
+    const padded = String(Math.max(0, Math.floor(val))).padStart(6, '0');
+    return isBonus ? `+${padded}` : padded;
+  }
+
+  private getTallyLineTint(kind: StageTallyLineKind): number {
+    switch (kind) {
+      case 'start':
+        return 0xcbd5e1;
+      case 'kills':
+        return 0xf8fafc;
+      case 'boss':
+        return 0xfb923c;
+      case 'other':
+        return 0xe2e8f0;
+      case 'time':
+        return 0xfacc15;
+      case 'rescue':
+        return 0x4ade80;
+      case 'lives':
+        return 0x38bdf8;
+      default:
+        return 0xf8fafc;
+    }
   }
 
   private resetAllOverlays(): void {
@@ -1523,6 +1864,20 @@ export class HudScene extends Phaser.Scene {
     this.continueCountdownTimer?.remove(false);
     this.continueCountdownTimer = null;
 
+    this.stageClearHoldTimer?.remove(false);
+    this.stageClearHoldTimer = null;
+    this.stageClearPromptTween?.stop();
+    this.stageClearPromptTween = null;
+    this.stageClearTally = null;
+    this.stageClearRows = [];
+    this.stageClearRowsContainer.removeAll(true);
+    this.stageClearTallyDone = false;
+    this.stageClearBonusEmitted = false;
+    this.stageClearCompleteEmitted = false;
+    if (this.stageClearHitZone.input) {
+      this.stageClearHitZone.input.enabled = false;
+    }
+
     this.bossHpContainer.setVisible(false);
     this.stageClearContainer.setVisible(false);
     this.pauseContainer.setVisible(false);
@@ -1549,7 +1904,11 @@ export class HudScene extends Phaser.Scene {
   private applySnapshot(snapshot: HudSnapshot): void {
     const paddedScore = String(snapshot.score).padStart(6, '0');
     const ammoStr = snapshot.ammo === null ? 'INF' : String(snapshot.ammo);
-    const paddedTime = String(snapshot.timeLeft).padStart(2, '0');
+    const safeElapsed = Number.isFinite(snapshot.elapsedSeconds)
+      ? snapshot.elapsedSeconds
+      : 0;
+    const clampedElapsed = Math.min(999, Math.max(0, Math.floor(safeElapsed)));
+    const paddedTime = String(clampedElapsed).padStart(3, '0');
     const paddedCredits = String(snapshot.credits).padStart(2, '0');
     const weaponDisplay = snapshot.weaponBadge
       ? `${snapshot.weaponBadge} ${snapshot.weaponLabel}`
@@ -1586,7 +1945,7 @@ export class HudScene extends Phaser.Scene {
     this.ammoText.setText(`AMMO: ${ammoStr}`);
     this.bombText.setText(`BOMB: ${snapshot.bombs}`);
     this.timeText.setText(`TIME ${paddedTime}`);
-    this.timeText.setTint(snapshot.timeLeft <= 15 ? 0xef4444 : 0xfbbf24);
+    this.timeText.setTint(0xfbbf24);
     this.stageText.setText(snapshot.stage);
     this.updateMuteLabel(snapshot.muted);
 

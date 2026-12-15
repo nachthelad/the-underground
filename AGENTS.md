@@ -35,6 +35,7 @@ Guidance for coding agents working on **The Underground** (2D Neo Geo–style ar
   - Always update `verify_all_outputs()` in `scripts/process_assets.py` and `expectedFrames` / `animations` in `src/config/assets.ts` (`BootScene` registers animations dynamically from `SPRITESHEET_ASSETS`).
 - **Debug shortcuts (DEV-only)**: `F2` (jump to Stage 2), `F3` (warp to boss arena), and `/?stage=2` are strictly gated behind `import.meta.env.DEV` and completely ignored in production builds.
 - **Pausable gameplay clock**: `GameScene` drives gameplay timers (`Player`, enemies, bosses, magma hazards) from a single pausable `GameClock` (`src/systems/GameClock.ts`) rather than wall-clock `time.now` / `game.loop.time`; projectiles use `delta`-based lifespans in `preUpdate`.
+- **Elapsed stage time & time bonus**: HUD `TIME` counts up from `gameClock.now` only (never wall-clock or Phaser timers) and never penalizes the player; stage clear awards `max(0, 150 - elapsedSeconds) * 50` (max `7500`, defined in `src/systems/stageTime.ts`).
 - **Muzzle offsets & hitboxes**:
   - `Player` uses `origin(0.5, 1)` on `64x64` frames (`(32, 64)` in cell coordinates). A barrel tip at `(fx, fy)` facing right maps to offset `(dx = fx - 32, dy = fy - 64)`; `flipX` mirrors `dx` via `this.facing`.
   - Keep `MuzzleAnchorOffset` entries in `src/config/characters.ts` calibrated to the actual sprite pixels.

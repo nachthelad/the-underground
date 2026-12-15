@@ -10,6 +10,15 @@ import type { VictorySceneData } from '../config/weapons';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
+import {
+  applyTimeBonusOnce,
+  buildVictoryTally,
+  createTimeBonusGuard,
+  type StageTallyLine,
+  type StageTallyLineKind,
+  type TimeBonusGuardState,
+  type VictoryTally,
+} from '../systems/stageTally';
 import { touchControls } from '../ui/TouchControls';
 
 type VictoryPhase = 'tally' | 'tally_done' | 'epilogue' | 'exiting';
@@ -23,20 +32,23 @@ export class VictoryScene extends Phaser.Scene {
   private totalScore = 0;
   private highScore = 0;
   private isNewHighScore = false;
+  private victoryTally!: VictoryTally;
+  private timeBonusGuard: TimeBonusGuardState = createTimeBonusGuard(0);
+  private highScoreSubmitted = false;
 
   private phase: VictoryPhase = 'tally';
-  private tallyStep = 0; // 0: stageScore, 1: rescueBonus, 2: livesBonus, 3: totalScore
-  private shownStageScore = 0;
-  private shownRescueBonus = 0;
-  private shownLivesBonus = 0;
+  private tallyStep = 0;
+  private tallyRows: Array<{
+    line: StageTallyLine;
+    valueText: Phaser.GameObjects.BitmapText;
+    shown: number;
+    target: number;
+  }> = [];
   private shownTotalScore = 0;
   private nextTickSfxAt = 0;
 
   private tallyContainer!: Phaser.GameObjects.Container;
   private epilogueContainer!: Phaser.GameObjects.Container;
-  private stageScoreValText!: Phaser.GameObjects.BitmapText;
-  private rescueBonusValText!: Phaser.GameObjects.BitmapText;
-  private livesBonusValText!: Phaser.GameObjects.BitmapText;
   private totalScoreValText!: Phaser.GameObjects.BitmapText;
   private newHighScoreText!: Phaser.GameObjects.BitmapText;
   private highScoreFooterText!: Phaser.GameObjects.BitmapText;
@@ -49,14 +61,40 @@ export class VictoryScene extends Phaser.Scene {
   }
 
   public init(data?: VictorySceneData): void {
-    this.stageScore = Math.max(0, Math.floor(data?.stageScore ?? 0));
+    const preTimeStageScore = Math.max(0, Math.floor(data?.stageScore ?? 0));
     this.rescuedAllies = Math.max(0, Math.floor(data?.rescuedAllies ?? 0));
     this.livesRemaining = Math.max(0, Math.floor(data?.livesRemaining ?? 0));
 
-    this.rescueBonus = this.rescuedAllies * GAME_CONFIG.RESCUE_BONUS_PER_ALLY;
-    this.livesBonus = this.livesRemaining * GAME_CONFIG.LIVES_BONUS_PER_LIFE;
+    this.victoryTally = buildVictoryTally({
+      stageScore: preTimeStageScore,
+      rescuedAllies: this.rescuedAllies,
+      livesRemaining: this.livesRemaining,
+      rescueBonusPerAlly: GAME_CONFIG.RESCUE_BONUS_PER_ALLY,
+      livesBonusPerLife: GAME_CONFIG.LIVES_BONUS_PER_LIFE,
+      stageTally: data?.stageTally,
+    });
+
+    this.timeBonusGuard = createTimeBonusGuard(
+      this.victoryTally.stageScoreBeforeTimeBonus
+    );
+    this.highScoreSubmitted = false;
+    this.applyFinalTimeBonusOnce();
+
+    this.stageScore = this.timeBonusGuard.score;
+    this.rescueBonus = this.victoryTally.rescueBonus;
+    this.livesBonus = this.victoryTally.livesBonus;
     this.totalScore = this.stageScore + this.rescueBonus + this.livesBonus;
 
+    this.submitFinalHighScoreOnce();
+  }
+
+  private applyFinalTimeBonusOnce(): number {
+    return applyTimeBonusOnce(this.timeBonusGuard, this.victoryTally.timeBonus);
+  }
+
+  private submitFinalHighScoreOnce(): void {
+    if (this.highScoreSubmitted) return;
+    this.highScoreSubmitted = true;
     this.isNewHighScore = highScoreManager.submitScore(this.totalScore);
     this.highScore = highScoreManager.getHighScore();
   }
@@ -64,11 +102,15 @@ export class VictoryScene extends Phaser.Scene {
   public create(): void {
     this.phase = 'tally';
     this.tallyStep = 0;
-    this.shownStageScore = 0;
-    this.shownRescueBonus = 0;
-    this.shownLivesBonus = 0;
+    this.tallyRows = [];
     this.shownTotalScore = 0;
     this.nextTickSfxAt = 0;
+
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.scene = SCENE_KEYS.VICTORY;
+      delete document.documentElement.dataset.stage;
+      delete document.documentElement.dataset.bossArena;
+    }
 
     touchControls.setGameplayVisible(false);
     soundManager.bindAutoUnlock();
@@ -129,47 +171,25 @@ export class VictoryScene extends Phaser.Scene {
     const dt = delta / 1000;
     let ticked = false;
 
-    if (this.tallyStep === 0) {
-      const rate = Math.max(4500, this.stageScore * 1.65);
-      this.shownStageScore = Math.min(
-        this.stageScore,
-        Math.ceil(this.shownStageScore + rate * dt)
+    if (this.tallyStep < this.tallyRows.length) {
+      const row = this.tallyRows[this.tallyStep];
+      const rate = Math.max(5500, row.target * 2.2);
+      row.shown = Math.min(row.target, Math.ceil(row.shown + rate * dt));
+      row.valueText.setText(
+        this.formatPoints(row.shown, Boolean(row.line.isBonus))
       );
-      this.stageScoreValText.setText(this.padScore(this.shownStageScore));
-      ticked = true;
-      if (this.shownStageScore >= this.stageScore) {
-        this.tallyStep = 1;
+      ticked = row.target > 0;
+      if (row.shown >= row.target) {
+        this.tallyStep += 1;
       }
-    } else if (this.tallyStep === 1) {
-      const rate = Math.max(4000, this.rescueBonus * 1.8);
-      this.shownRescueBonus = Math.min(
-        this.rescueBonus,
-        Math.ceil(this.shownRescueBonus + rate * dt)
-      );
-      this.rescueBonusValText.setText(`+${this.padScore(this.shownRescueBonus)}`);
-      ticked = this.rescueBonus > 0;
-      if (this.shownRescueBonus >= this.rescueBonus) {
-        this.tallyStep = 2;
-      }
-    } else if (this.tallyStep === 2) {
-      const rate = Math.max(12000, this.livesBonus * 1.8);
-      this.shownLivesBonus = Math.min(
-        this.livesBonus,
-        Math.ceil(this.shownLivesBonus + rate * dt)
-      );
-      this.livesBonusValText.setText(`+${this.padScore(this.shownLivesBonus)}`);
-      ticked = this.livesBonus > 0;
-      if (this.shownLivesBonus >= this.livesBonus) {
-        this.tallyStep = 3;
-      }
-    } else if (this.tallyStep === 3) {
-      const rate = Math.max(15000, this.totalScore * 1.9);
+    } else {
+      const rate = Math.max(15000, this.totalScore * 2.1);
       this.shownTotalScore = Math.min(
         this.totalScore,
         Math.ceil(this.shownTotalScore + rate * dt)
       );
       this.totalScoreValText.setText(this.padScore(this.shownTotalScore));
-      ticked = true;
+      ticked = this.totalScore > 0;
       if (this.shownTotalScore >= this.totalScore) {
         this.finishTally();
         return;
@@ -258,95 +278,118 @@ export class VictoryScene extends Phaser.Scene {
   private createTallyPanel(): void {
     const cx = GAME_CONFIG.WIDTH / 2 + 24;
     const panelW = 312;
-    const panelH = 180;
+    const panelH = 200;
     const left = cx - panelW / 2;
-    const top = 42;
+    const top = 24;
 
     const frame = this.add.graphics();
-    frame.fillStyle(0x090b10, 0.88);
+    frame.fillStyle(0x090b10, 0.9);
     frame.fillRect(left, top, panelW, panelH);
     frame.lineStyle(2, 0xfbbf24, 0.95);
     frame.strokeRect(left, top, panelW, panelH);
     frame.fillStyle(0xfbbf24, 0.14);
-    frame.fillRect(left + 2, top + 2, panelW - 4, 34);
+    frame.fillRect(left + 2, top + 2, panelW - 4, 26);
     frame.fillStyle(0x475569, 0.9);
-    frame.fillRect(left + 16, top + 110, panelW - 32, 1);
+    frame.fillRect(left + 16, top + 128, panelW - 32, 1);
 
     const title = createPixelText(
       this,
       cx,
-      top + 19,
+      top + 15,
       'MISSION COMPLETE!',
       16,
       0xfacc15
     ).setOrigin(0.5);
 
-    const labelX = left + 18;
-    const valueX = left + panelW - 18;
+    const labelX = left + 16;
+    const valueX = left + panelW - 16;
+    const totalCols = Math.floor((valueX - labelX) / 7);
 
-    const stageLabel = createPixelText(
-      this,
-      labelX,
-      top + 48,
-      'STAGE SCORE',
-      8,
-      0xe2e8f0
-    );
-    this.stageScoreValText = createPixelText(
-      this,
-      valueX,
-      top + 48,
-      '000000',
-      8,
-      0xf8fafc
-    ).setOrigin(1, 0);
+    const items: Phaser.GameObjects.GameObject[] = [frame, title];
 
-    const rescueLabel = createPixelText(
-      this,
-      labelX,
-      top + 68,
-      `RESCUE BONUS (x${this.rescuedAllies})`,
-      8,
-      0x4ade80
-    );
-    this.rescueBonusValText = createPixelText(
-      this,
-      valueX,
-      top + 68,
-      '+000000',
-      8,
-      0x4ade80
-    ).setOrigin(1, 0);
+    const lines = this.victoryTally.lines;
+    const rowStep =
+      lines.length <= 4
+        ? 18
+        : lines.length === 5
+          ? 16
+          : lines.length === 6
+            ? 14
+            : 13;
+    const startY =
+      lines.length <= 4
+        ? top + 42
+        : lines.length === 5
+          ? top + 38
+          : lines.length === 6
+            ? top + 36
+            : top + 34;
 
-    const livesLabel = createPixelText(
-      this,
-      labelX,
-      top + 88,
-      `LIVES BONUS (x${this.livesRemaining})`,
-      8,
-      0x38bdf8
+    this.tallyRows = [];
+    lines.forEach((line, idx) => {
+      const rowY = startY + idx * rowStep;
+      const tint = this.getLineTint(line.kind);
+      const targetStr = this.formatPoints(line.points, Boolean(line.isBonus));
+      const dotsCount = Math.max(
+        2,
+        totalCols - line.label.length - targetStr.length - 2
+      );
+      const dotsX = labelX + (line.label.length + 1) * 7;
+
+      const labelText = createPixelText(this, labelX, rowY, line.label, 8, tint);
+      const dotsText = createPixelText(
+        this,
+        dotsX,
+        rowY,
+        '.'.repeat(dotsCount),
+        8,
+        0x475569
+      );
+      const valueText = createPixelText(
+        this,
+        valueX,
+        rowY,
+        this.formatPoints(0, Boolean(line.isBonus)),
+        8,
+        tint
+      ).setOrigin(1, 0);
+
+      items.push(labelText, dotsText, valueText);
+      this.tallyRows.push({
+        line,
+        valueText,
+        shown: 0,
+        target: line.points,
+      });
+    });
+
+    const totalLabelText = 'TOTAL';
+    const totalTargetStr = this.padScore(this.totalScore);
+    const totalDotsCount = Math.max(
+      2,
+      totalCols - totalLabelText.length - totalTargetStr.length - 2
     );
-    this.livesBonusValText = createPixelText(
-      this,
-      valueX,
-      top + 88,
-      '+000000',
-      8,
-      0x38bdf8
-    ).setOrigin(1, 0);
 
     const totalLabel = createPixelText(
       this,
       labelX,
-      top + 120,
-      'TOTAL SCORE',
+      top + 136,
+      totalLabelText,
       8,
       0xfbbf24
+    );
+    const totalDots = createPixelText(
+      this,
+      labelX + (totalLabelText.length + 1) * 7,
+      top + 136,
+      '.'.repeat(totalDotsCount),
+      8,
+      0x475569
     );
     this.totalScoreValText = createPixelText(
       this,
       valueX,
-      top + 120,
+      top + 136,
       '000000',
       8,
       0xfbbf24
@@ -355,7 +398,7 @@ export class VictoryScene extends Phaser.Scene {
     this.newHighScoreText = createPixelText(
       this,
       cx,
-      top + 144,
+      top + 158,
       '*** NEW HIGH SCORE! ***',
       8,
       0xfacc15
@@ -366,7 +409,7 @@ export class VictoryScene extends Phaser.Scene {
     this.highScoreFooterText = createPixelText(
       this,
       cx,
-      top + 162,
+      top + 178,
       `HIGH SCORE: ${this.padScore(this.highScore)}`,
       8,
       0x94a3b8
@@ -375,7 +418,7 @@ export class VictoryScene extends Phaser.Scene {
     this.continuePrompt = createPixelText(
       this,
       cx,
-      top + panelH + 18,
+      top + panelH + 16,
       'TAP OR PRESS ENTER TO CONTINUE',
       8,
       0xf8fafc
@@ -383,23 +426,16 @@ export class VictoryScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setVisible(false);
 
-    this.tallyContainer = this.add
-      .container(0, 0, [
-        frame,
-        title,
-        stageLabel,
-        this.stageScoreValText,
-        rescueLabel,
-        this.rescueBonusValText,
-        livesLabel,
-        this.livesBonusValText,
-        totalLabel,
-        this.totalScoreValText,
-        this.newHighScoreText,
-        this.highScoreFooterText,
-        this.continuePrompt,
-      ])
-      .setDepth(15);
+    items.push(
+      totalLabel,
+      totalDots,
+      this.totalScoreValText,
+      this.newHighScoreText,
+      this.highScoreFooterText,
+      this.continuePrompt
+    );
+
+    this.tallyContainer = this.add.container(0, 0, items).setDepth(15);
   }
 
   private createEpilogueOverlay(): void {
@@ -483,14 +519,13 @@ export class VictoryScene extends Phaser.Scene {
 
   private finishTally(): void {
     this.phase = 'tally_done';
-    this.shownStageScore = this.stageScore;
-    this.shownRescueBonus = this.rescueBonus;
-    this.shownLivesBonus = this.livesBonus;
+    for (const row of this.tallyRows) {
+      row.shown = row.target;
+      row.valueText.setText(
+        this.formatPoints(row.target, Boolean(row.line.isBonus))
+      );
+    }
     this.shownTotalScore = this.totalScore;
-
-    this.stageScoreValText.setText(this.padScore(this.stageScore));
-    this.rescueBonusValText.setText(`+${this.padScore(this.rescueBonus)}`);
-    this.livesBonusValText.setText(`+${this.padScore(this.livesBonus)}`);
     this.totalScoreValText.setText(this.padScore(this.totalScore));
 
     soundManager.playMissionComplete();
@@ -554,5 +589,31 @@ export class VictoryScene extends Phaser.Scene {
 
   private padScore(val: number): string {
     return String(Math.max(0, Math.floor(val))).padStart(6, '0');
+  }
+
+  private formatPoints(val: number, isBonus: boolean): string {
+    const padded = this.padScore(val);
+    return isBonus ? `+${padded}` : padded;
+  }
+
+  private getLineTint(kind: StageTallyLineKind): number {
+    switch (kind) {
+      case 'start':
+        return 0xcbd5e1;
+      case 'kills':
+        return 0xf8fafc;
+      case 'boss':
+        return 0xfb923c;
+      case 'other':
+        return 0xe2e8f0;
+      case 'time':
+        return 0xfacc15;
+      case 'rescue':
+        return 0x4ade80;
+      case 'lives':
+        return 0x38bdf8;
+      default:
+        return 0xe2e8f0;
+    }
   }
 }
