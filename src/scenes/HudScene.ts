@@ -165,7 +165,7 @@ export class HudScene extends Phaser.Scene {
       this,
       GAME_CONFIG.WIDTH / 2,
       4,
-      `TIME ${GAME_CONFIG.INITIAL_TIME}`,
+      'TIME 000',
       8,
       0xfbbf24
     ).setOrigin(0.5, 0);
@@ -1549,7 +1549,11 @@ export class HudScene extends Phaser.Scene {
   private applySnapshot(snapshot: HudSnapshot): void {
     const paddedScore = String(snapshot.score).padStart(6, '0');
     const ammoStr = snapshot.ammo === null ? 'INF' : String(snapshot.ammo);
-    const paddedTime = String(snapshot.timeLeft).padStart(2, '0');
+    const safeElapsed = Number.isFinite(snapshot.elapsedSeconds)
+      ? snapshot.elapsedSeconds
+      : 0;
+    const clampedElapsed = Math.min(999, Math.max(0, Math.floor(safeElapsed)));
+    const paddedTime = String(clampedElapsed).padStart(3, '0');
     const paddedCredits = String(snapshot.credits).padStart(2, '0');
     const weaponDisplay = snapshot.weaponBadge
       ? `${snapshot.weaponBadge} ${snapshot.weaponLabel}`
@@ -1586,7 +1590,7 @@ export class HudScene extends Phaser.Scene {
     this.ammoText.setText(`AMMO: ${ammoStr}`);
     this.bombText.setText(`BOMB: ${snapshot.bombs}`);
     this.timeText.setText(`TIME ${paddedTime}`);
-    this.timeText.setTint(snapshot.timeLeft <= 15 ? 0xef4444 : 0xfbbf24);
+    this.timeText.setTint(0xfbbf24);
     this.stageText.setText(snapshot.stage);
     this.updateMuteLabel(snapshot.muted);
 

@@ -167,7 +167,7 @@ export interface HudSnapshot {
   weaponBadge: string;
   ammo: number | null;
   bombs: number;
-  timeLeft: number;
+  elapsedSeconds: number;
   stage: string;
   isGameOver: boolean;
   muted: boolean;

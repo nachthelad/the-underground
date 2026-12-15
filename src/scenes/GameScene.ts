@@ -73,6 +73,7 @@ import { GameClock } from '../systems/GameClock';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
+import { computeTimeBonus, getElapsedSeconds } from '../systems/stageTime';
 import {
   WaveManager,
   type WaveEnemySpawn,
@@ -133,7 +134,6 @@ export class GameScene extends Phaser.Scene {
   private enemyCallbacks!: EnemyCallbacks;
   private boss: ActiveBoss | null = null;
 
-  private countdownEvent: Phaser.Time.TimerEvent | null = null;
   private bossSupplyEvent: Phaser.Time.TimerEvent | null = null;
   private bossSpawnTimer: Phaser.Time.TimerEvent | null = null;
   private stageTransitionTimer: Phaser.Time.TimerEvent | null = null;
@@ -149,7 +149,7 @@ export class GameScene extends Phaser.Scene {
   private score = 0;
   private credits: number = GAME_CONFIG.INITIAL_CREDITS;
   private rescuedAllies = 0;
-  private timeLeft: number = GAME_CONFIG.INITIAL_TIME;
+  private lastEmittedElapsedSeconds = 0;
   private isGameOver = false;
   private isStageEnding = false;
   private isPaused = false;
@@ -187,7 +187,6 @@ export class GameScene extends Phaser.Scene {
     this.credits =
       this.carryOverState?.credits ?? GAME_CONFIG.INITIAL_CREDITS;
     this.rescuedAllies = this.carryOverState?.rescuedAllies ?? 0;
-    this.timeLeft = GAME_CONFIG.INITIAL_TIME;
     this.isGameOver = false;
     this.isStageEnding = false;
     this.isPaused = false;
@@ -195,11 +194,11 @@ export class GameScene extends Phaser.Scene {
     this.isContinueActive = false;
     this.isTransitioning = false;
     this.gameClock.reset();
+    this.lastEmittedElapsedSeconds = 0;
     this.hitstopRemainingMs = 0;
     this.tweens.timeScale = 1;
     this.physics.world.resume();
     this.boss = null;
-    this.countdownEvent = null;
     this.bossSupplyEvent = null;
     this.bossSpawnTimer = null;
     this.stageTransitionTimer = null;
@@ -276,6 +275,11 @@ export class GameScene extends Phaser.Scene {
     }
 
     const now = this.gameClock.advance(delta);
+    const elapsedSeconds = getElapsedSeconds(now);
+    if (elapsedSeconds !== this.lastEmittedElapsedSeconds) {
+      this.lastEmittedElapsedSeconds = elapsedSeconds;
+      this.emitHudState();
+    }
 
     const locked = this.waveManager.isLocked();
     const maxPlayerX = locked
@@ -1879,7 +1883,6 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off(HUD_EVENTS.CONTINUE_EXPIRED, onContinueExpired);
       this.game.events.off(HUD_EVENTS.ORIENTATION_LOCKED, onOrientationLocked);
       touchControls.setGameplayVisible(false);
-      this.countdownEvent?.remove(false);
       this.bossSupplyEvent?.remove(false);
       this.bossSpawnTimer?.remove(false);
       this.stageTransitionTimer?.remove(false);
@@ -1887,17 +1890,6 @@ export class GameScene extends Phaser.Scene {
       this.hitstopRemainingMs = 0;
       this.boss?.clearTelegraphFx();
       this.waveManager.destroy();
-    });
-
-    this.countdownEvent = this.time.addEvent({
-      delay: 1000,
-      loop: true,
-      callback: () => {
-        if (!this.isGameOver && !this.isStageEnding && this.timeLeft > 0) {
-          this.timeLeft -= 1;
-          this.emitHudState();
-        }
-      },
     });
 
     this.game.events.emit(HUD_EVENTS.GAME_RESET);
@@ -2405,10 +2397,10 @@ export class GameScene extends Phaser.Scene {
     by: number,
     scoreValue: number
   ): void {
+    if (this.isStageEnding) return;
     this.isStageEnding = true;
     this.triggerHitstop(GAME_CONFIG.BOSS_HITSTOP_MS);
     this.boss = null;
-    this.countdownEvent?.remove(false);
     this.bossSupplyEvent?.remove(false);
     this.bossSpawnTimer?.remove(false);
     this.player.setVictoryMode();
@@ -2425,6 +2417,11 @@ export class GameScene extends Phaser.Scene {
 
     this.score += scoreValue;
     this.spawnFloatingText(bx - 12, by - 24, `+${scoreValue}`, '#fbbf24');
+    const timeBonus = computeTimeBonus(this.gameClock.now);
+    if (timeBonus > 0) {
+      this.score += timeBonus;
+      this.spawnFloatingText(bx - 12, by - 40, `TIME +${timeBonus}`, '#fbbf24');
+    }
     this.emitHudState();
 
     // Vulcan-02 sinks dramatically back down into the molten lake while exploding!
@@ -2684,7 +2681,6 @@ export class GameScene extends Phaser.Scene {
 
   private finalizeGameOver(): void {
     this.isGameOver = true;
-    this.countdownEvent?.remove(false);
     this.bossSupplyEvent?.remove(false);
     this.bossSpawnTimer?.remove(false);
     this.stageTransitionTimer?.remove(false);
@@ -2969,7 +2965,7 @@ export class GameScene extends Phaser.Scene {
       weaponBadge: this.player.getWeaponBadge(),
       ammo: this.player.getAmmo(),
       bombs: this.player.getBombs(),
-      timeLeft: this.timeLeft,
+      elapsedSeconds: getElapsedSeconds(this.gameClock.now),
       stage: this.stageConfig.name,
       isGameOver: this.isGameOver,
       muted: soundManager.isMuted(),

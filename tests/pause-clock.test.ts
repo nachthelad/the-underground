@@ -7,6 +7,10 @@ import {
   stepTerraTelegraph,
 } from '../src/entities/bossTiming.ts';
 import { GameClock } from '../src/systems/GameClock.ts';
+import {
+  computeTimeBonus,
+  getElapsedSeconds,
+} from '../src/systems/stageTime.ts';
 
 describe('Pausable GameClock & TerraDreadnought boss timing', () => {
   it('preserves exact remaining telegraph time after a 10s pause', () => {
@@ -102,5 +106,34 @@ describe('Pausable GameClock & TerraDreadnought boss timing', () => {
     assert.equal(clock.now, 100);
     clock.reset();
     assert.equal(clock.now, 0);
+  });
+
+  it('freezes both enemy action scheduling and elapsed TIME across a 10s pause', () => {
+    const clock = new GameClock();
+    clock.advance(12_000);
+    assert.equal(getElapsedSeconds(clock.now), 12);
+
+    const dueAt = clock.now + 1_500;
+    clock.advance(1_000);
+    assert.equal(getElapsedSeconds(clock.now), 13);
+    assert.equal(isActionDue(clock.now, dueAt), false);
+
+    const wallBeforePause = clock.now;
+    const wallAfterPause = wallBeforePause + 10_000;
+    assert.equal(wallAfterPause - wallBeforePause, 10_000);
+    assert.equal(clock.now, 13_000);
+    assert.equal(getElapsedSeconds(clock.now), 13);
+    assert.equal(isActionDue(clock.now, dueAt), false);
+
+    clock.advance(499);
+    assert.equal(getElapsedSeconds(clock.now), 13);
+    assert.equal(isActionDue(clock.now, dueAt), false);
+
+    clock.advance(1);
+    assert.equal(isActionDue(clock.now, dueAt), true);
+
+    clock.advance(500);
+    assert.equal(getElapsedSeconds(clock.now), 14);
+    assert.equal(computeTimeBonus(clock.now), computeTimeBonus(14_000));
   });
 });

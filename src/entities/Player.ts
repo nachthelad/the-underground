@@ -317,6 +317,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   public resetInputState(): void {
     this.jumpBufferTimerMs = 0;
+    this.lastDownTapAt = -Infinity;
     inputManager.reset();
   }
 
@@ -450,7 +451,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (downJustPressed) {
       if (grounded && this.standingOnOneWay && time - this.lastDownTapAt <= 260) {
         triggerDoubleTapDrop = true;
-        this.lastDownTapAt = 0;
+        this.lastDownTapAt = -Infinity;
       } else {
         this.lastDownTapAt = time;
       }
