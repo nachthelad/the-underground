@@ -2,6 +2,12 @@ import type Phaser from 'phaser';
 import { HUD_EVENTS } from '../config/constants';
 import { inputManager } from '../systems/InputManager';
 import { soundManager } from '../systems/SoundManager';
+import {
+  JOYSTICK_DEFAULT_RADIUS,
+  clampJoystickOrigin,
+  computeJoystickRadius,
+  computeJoystickState,
+} from './joystickMath';
 
 const STYLE_ELEMENT_ID = 'underground-touch-styles';
 const CONTROLS_ROOT_ID = 'touch-controls';
@@ -35,6 +41,10 @@ interface FullscreenElement extends HTMLElement {
 
 const TOUCH_STYLES = `
 #${CONTROLS_ROOT_ID} {
+  --tc-sat: env(safe-area-inset-top, 0px);
+  --tc-sar: env(safe-area-inset-right, 0px);
+  --tc-sab: env(safe-area-inset-bottom, 0px);
+  --tc-sal: env(safe-area-inset-left, 0px);
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -61,13 +71,14 @@ const TOUCH_STYLES = `
   pointer-events: none;
 }
 
-#${CONTROLS_ROOT_ID}.tc-modal-open .tc-dpad,
+#${CONTROLS_ROOT_ID}.tc-modal-open .tc-joystick-zone,
 #${CONTROLS_ROOT_ID}.tc-modal-open .tc-action-btn {
   pointer-events: none;
 }
 
 .tc-top-bar {
   position: absolute;
+  z-index: 5;
   top: max(8px, env(safe-area-inset-top));
   left: max(10px, env(safe-area-inset-left));
   right: max(10px, env(safe-area-inset-right));
@@ -137,146 +148,156 @@ const TOUCH_STYLES = `
 
 .tc-gameplay-pads {
   position: absolute;
+  z-index: 1;
   inset: 0;
   pointer-events: none;
   transition: opacity 100ms ease;
 }
 
-/* Left D-Pad */
-.tc-dpad {
+.tc-joystick-zone {
   position: absolute;
-  left: max(12px, env(safe-area-inset-left));
-  bottom: max(12px, env(safe-area-inset-bottom));
-  width: clamp(120px, 33vmin, 152px);
-  height: clamp(120px, 33vmin, 152px);
+  z-index: 2;
+  left: 0;
+  top: max(46px, calc(env(safe-area-inset-top) + 42px));
+  bottom: 0;
+  width: 50%;
   pointer-events: auto;
   touch-action: none;
-  opacity: 0.55;
-  transition: opacity 70ms ease;
+}
+
+.tc-joystick {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  width: calc(var(--tc-stick-radius, 48px) * 2);
+  height: calc(var(--tc-stick-radius, 48px) * 2);
+  pointer-events: none;
+  touch-action: none;
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform, opacity;
+  transition: opacity 110ms ease, visibility 110ms ease;
+}
+
+.tc-joystick.is-active {
+  opacity: 0.92;
+  visibility: visible;
+  transition: opacity 40ms ease, visibility 0ms;
+}
+
+.tc-joystick-base {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(15, 23, 42, 0.72) 0%,
+    rgba(9, 11, 16, 0.56) 68%,
+    rgba(9, 11, 16, 0.34) 100%
+  );
+  border: 2px solid rgba(148, 163, 184, 0.72);
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.75), 0 4px 14px rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.tc-dpad.is-active {
-  opacity: 0.9;
+.tc-joystick.is-engaged .tc-joystick-base {
+  border-color: rgba(250, 204, 21, 0.88);
+  box-shadow:
+    inset 0 0 14px rgba(0, 0, 0, 0.75),
+    0 0 14px rgba(250, 204, 21, 0.28),
+    0 4px 14px rgba(0, 0, 0, 0.55);
 }
 
-.tc-dpad-ring {
+.tc-joystick-deadzone {
   position: absolute;
-  inset: 0;
+  width: 32%;
+  height: 32%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(15, 23, 42, 0.86) 0%, rgba(9, 11, 16, 0.72) 72%, rgba(9, 11, 16, 0.4) 100%);
-  border: 2px solid rgba(100, 116, 139, 0.65);
-  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.75), 0 3px 10px rgba(0, 0, 0, 0.55);
-}
-
-.tc-dpad.is-active .tc-dpad-ring {
-  border-color: rgba(250, 204, 21, 0.85);
-}
-
-.tc-dpad-cross {
-  position: relative;
-  width: 82%;
-  height: 82%;
+  border: 1px solid rgba(148, 163, 184, 0.24);
   pointer-events: none;
 }
 
-.tc-dpad-arm {
+.tc-joystick-dir {
   position: absolute;
+  width: 12px;
+  height: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(30, 41, 59, 0.92);
-  border: 2px solid rgba(148, 163, 184, 0.55);
-  color: #cbd5e1;
-  transition: background-color 60ms ease, border-color 60ms ease, color 60ms ease, box-shadow 60ms ease;
+  color: rgba(148, 163, 184, 0.58);
+  pointer-events: none;
+  transition: color 50ms ease, transform 50ms ease;
 }
 
-.tc-dpad-arm svg {
-  width: 44%;
-  height: 44%;
+.tc-joystick-dir svg {
+  width: 10px;
+  height: 10px;
   display: block;
 }
 
-.tc-dpad-arm[data-dir="up"] {
-  top: 0;
-  left: 32%;
-  width: 36%;
-  height: 38%;
-  border-radius: 6px 6px 2px 2px;
-  border-bottom: none;
+.tc-joystick-dir[data-dir="up"] {
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
-.tc-dpad-arm[data-dir="down"] {
-  bottom: 0;
-  left: 32%;
-  width: 36%;
-  height: 38%;
-  border-radius: 2px 2px 6px 6px;
-  border-top: none;
+.tc-joystick-dir[data-dir="down"] {
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
-.tc-dpad-arm[data-dir="left"] {
-  left: 0;
-  top: 32%;
-  width: 38%;
-  height: 36%;
-  border-radius: 6px 2px 2px 6px;
-  border-right: none;
+.tc-joystick-dir[data-dir="left"] {
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
-.tc-dpad-arm[data-dir="right"] {
-  right: 0;
-  top: 32%;
-  width: 38%;
-  height: 36%;
-  border-radius: 2px 6px 6px 2px;
-  border-left: none;
+.tc-joystick-dir[data-dir="right"] {
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
-.tc-dpad-arm.is-lit {
-  background: rgba(249, 115, 22, 0.85);
-  border-color: #facc15;
-  color: #fef08a;
-  box-shadow: 0 0 10px rgba(250, 204, 21, 0.55);
+.tc-joystick-dir.is-lit {
+  color: #facc15;
+  filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.85));
 }
 
-.tc-dpad-hub {
-  position: absolute;
-  left: 33%;
-  top: 33%;
-  width: 34%;
-  height: 34%;
-  background: rgba(15, 23, 42, 0.96);
-  border: 2px solid rgba(71, 85, 105, 0.75);
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.tc-dpad-nub {
-  width: 42%;
-  height: 42%;
+.tc-joystick-knob {
+  position: relative;
+  width: 44%;
+  height: 44%;
   border-radius: 50%;
-  background: #64748b;
-  transition: transform 50ms ease, background-color 60ms ease;
+  background: radial-gradient(circle at 35% 30%, #475569 0%, #1e293b 58%, #090b10 100%);
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  pointer-events: none;
+  will-change: transform;
 }
 
-.tc-dpad.is-active .tc-dpad-nub {
-  background: #facc15;
+.tc-joystick.is-engaged .tc-joystick-knob {
+  background: radial-gradient(circle at 35% 30%, #fb923c 0%, #c2410c 64%, #431407 100%);
+  border-color: #facc15;
+  box-shadow:
+    0 0 12px rgba(250, 204, 21, 0.65),
+    0 3px 8px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
-/* Right Action Cluster: BOMB on top-right, JUMP + FIRE on primary lower row */
 .tc-actions {
   position: absolute;
+  z-index: 4;
   right: max(10px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  bottom: max(10px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: clamp(6px, 1.8vmin, 10px);
+  gap: clamp(8px, 2vmin, 12px);
   pointer-events: none;
 }
 
@@ -290,7 +311,7 @@ const TOUCH_STYLES = `
 .tc-actions-bottom {
   display: flex;
   align-items: flex-end;
-  gap: clamp(10px, 2.4vw, 16px);
+  gap: clamp(12px, 2.6vw, 18px);
   pointer-events: none;
 }
 
@@ -302,61 +323,75 @@ const TOUCH_STYLES = `
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   font-family: inherit;
   font-weight: 900;
-  letter-spacing: 0.08em;
-  opacity: 0.55;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.8), inset 0 2px 0 rgba(255, 255, 255, 0.22);
+  letter-spacing: 0.06em;
+  line-height: 1;
+  opacity: 0.74;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  box-shadow:
+    0 4px 0 rgba(0, 0, 0, 0.85),
+    0 0 12px rgba(0, 0, 0, 0.45),
+    inset 0 2px 0 rgba(255, 255, 255, 0.28);
   transition: opacity 60ms ease, transform 60ms ease, box-shadow 60ms ease;
   cursor: pointer;
 }
 
+.tc-action-btn svg {
+  width: 32%;
+  height: 32%;
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.85));
+}
+
 .tc-action-btn.is-pressed {
-  opacity: 0.9;
+  opacity: 0.98;
   transform: scale(0.92);
 }
 
 .tc-btn-bomb {
-  width: clamp(50px, 14vmin, 62px);
-  height: clamp(50px, 14vmin, 62px);
-  background: radial-gradient(circle at 35% 30%, #365314, #14280a 78%);
-  border: 3px solid #a3e635;
-  color: #ecfccb;
+  width: clamp(54px, 15.5vmin, 68px);
+  height: clamp(54px, 15.5vmin, 68px);
+  background: radial-gradient(circle at 35% 30%, #4d7c0f, #1a2e05 78%);
+  border: 3px solid #bef264;
+  color: #f7fee7;
   font-size: clamp(10px, 2.5vmin, 11px);
 }
 
 .tc-btn-bomb.is-pressed {
-  background: radial-gradient(circle at 35% 30%, #65a30d, #1a2e05 82%);
-  box-shadow: 0 0 16px rgba(163, 230, 53, 0.7), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  background: radial-gradient(circle at 35% 30%, #84cc16, #365314 82%);
+  box-shadow: 0 0 18px rgba(163, 230, 53, 0.8), inset 0 2px 0 rgba(255, 255, 255, 0.42);
 }
 
 .tc-btn-jump {
-  width: clamp(62px, 17vmin, 76px);
-  height: clamp(62px, 17vmin, 76px);
+  width: clamp(68px, 18.5vmin, 82px);
+  height: clamp(68px, 18.5vmin, 82px);
   margin-bottom: 4px;
-  background: radial-gradient(circle at 35% 30%, #0369a1, #082f49 78%);
-  border: 3px solid #38bdf8;
-  color: #e0f2fe;
+  background: radial-gradient(circle at 35% 30%, #0284c7, #082f49 78%);
+  border: 3px solid #7dd3fc;
+  color: #f0f9ff;
   font-size: clamp(11px, 2.9vmin, 13px);
 }
 
 .tc-btn-jump.is-pressed {
-  background: radial-gradient(circle at 35% 30%, #0ea5e9, #0c4a6e 82%);
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.75), inset 0 2px 0 rgba(255, 255, 255, 0.38);
+  background: radial-gradient(circle at 35% 30%, #38bdf8, #0369a1 82%);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.45);
 }
 
 .tc-btn-fire {
-  width: clamp(68px, 19vmin, 84px);
-  height: clamp(68px, 19vmin, 84px);
-  background: radial-gradient(circle at 35% 30%, #c2410c, #431407 78%);
-  border: 3px solid #facc15;
-  color: #fef08a;
-  font-size: clamp(12px, 3.1vmin, 14px);
+  width: clamp(76px, 21vmin, 92px);
+  height: clamp(76px, 21vmin, 92px);
+  background: radial-gradient(circle at 35% 30%, #ea580c, #431407 78%);
+  border: 3px solid #fde047;
+  color: #fef9c3;
+  font-size: clamp(12px, 3.2vmin, 14px);
 }
 
 .tc-btn-fire.is-pressed {
-  background: radial-gradient(circle at 35% 30%, #f97316, #7c2d12 82%);
-  box-shadow: 0 0 18px rgba(250, 204, 21, 0.75), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  background: radial-gradient(circle at 35% 30%, #fb923c, #9a3412 82%);
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.48);
 }
 
 /* Large Touch-Friendly Arcade Menu Overlay (PAUSED / CONTINUE? / GAME OVER) */
@@ -703,9 +738,10 @@ export class TouchControls {
   private rootEl: HTMLDivElement | null = null;
   private menuRootEl: HTMLDivElement | null = null;
   private orientationEl: HTMLDivElement | null = null;
-  private dpadEl: HTMLDivElement | null = null;
-  private dpadNubEl: HTMLDivElement | null = null;
-  private dpadArms: Partial<Record<'up' | 'down' | 'left' | 'right', HTMLElement>> =
+  private joystickZoneEl: HTMLDivElement | null = null;
+  private joystickEl: HTMLDivElement | null = null;
+  private joystickKnobEl: HTMLDivElement | null = null;
+  private joystickDirs: Partial<Record<'up' | 'down' | 'left' | 'right', HTMLElement>> =
     {};
   private jumpBtn: HTMLButtonElement | null = null;
   private fireBtn: HTMLButtonElement | null = null;
@@ -716,7 +752,11 @@ export class TouchControls {
   private fullscreenBtn: HTMLButtonElement | null = null;
   private fullscreenIconEl: HTMLSpanElement | null = null;
 
-  private dpadPointerId: number | null = null;
+  private stickPointerId: number | null = null;
+  private stickOriginX = 0;
+  private stickOriginY = 0;
+  private stickRadius = JOYSTICK_DEFAULT_RADIUS;
+  private firstTapHandled = false;
   private readonly jumpPointers = new Set<number>();
   private readonly firePointers = new Set<number>();
   private readonly bombPointers = new Set<number>();
@@ -1014,37 +1054,47 @@ export class TouchControls {
         </button>
       </div>
       <div class="tc-gameplay-pads tc-gameplay-only">
-        <div class="tc-dpad" id="tc-dpad" role="group" aria-label="Pad direccional">
-          <div class="tc-dpad-ring"></div>
-          <div class="tc-dpad-cross">
-            <div class="tc-dpad-arm" data-dir="up">
+        <div class="tc-joystick-zone" id="tc-joystick-zone" role="group" aria-label="Pad direccional"></div>
+        <div class="tc-joystick" id="tc-joystick" aria-hidden="true">
+          <div class="tc-joystick-base">
+            <div class="tc-joystick-deadzone"></div>
+            <div class="tc-joystick-dir" data-dir="up">
               <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 3L14 12H2L8 3z"/></svg>
             </div>
-            <div class="tc-dpad-arm" data-dir="down">
+            <div class="tc-joystick-dir" data-dir="down">
               <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 13L2 4H14L8 13z"/></svg>
             </div>
-            <div class="tc-dpad-arm" data-dir="left">
+            <div class="tc-joystick-dir" data-dir="left">
               <svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 8L12 2V14L3 8z"/></svg>
             </div>
-            <div class="tc-dpad-arm" data-dir="right">
+            <div class="tc-joystick-dir" data-dir="right">
               <svg viewBox="0 0 16 16" fill="currentColor"><path d="M13 8L4 14V2L13 8z"/></svg>
             </div>
-            <div class="tc-dpad-hub">
-              <div class="tc-dpad-nub" id="tc-dpad-nub"></div>
-            </div>
+            <div class="tc-joystick-knob" id="tc-joystick-knob"></div>
           </div>
         </div>
         <div class="tc-actions">
           <div class="tc-actions-top">
             <button type="button" class="tc-action-btn tc-btn-bomb" id="tc-btn-bomb" aria-label="Lanzar granada">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true">
+                <circle cx="11" cy="14" r="6" fill="currentColor" fill-opacity="0.28"/>
+                <path d="M15 9l3-3M17 4l3 3"/>
+              </svg>
               <span>BOMB</span>
             </button>
           </div>
           <div class="tc-actions-bottom">
             <button type="button" class="tc-action-btn tc-btn-jump" id="tc-btn-jump" aria-label="Saltar">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 4l8 9h-5v7H9v-7H4l8-9z"/>
+              </svg>
               <span>JUMP</span>
             </button>
             <button type="button" class="tc-action-btn tc-btn-fire" id="tc-btn-fire" aria-label="Disparar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true">
+                <circle cx="12" cy="12" r="6"/>
+                <path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>
+              </svg>
               <span>FIRE</span>
             </button>
           </div>
@@ -1082,16 +1132,17 @@ export class TouchControls {
     this.rootEl = root;
     this.menuRootEl = menuRoot;
     this.orientationEl = orient;
-    this.dpadEl = root.querySelector<HTMLDivElement>('#tc-dpad');
-    this.dpadNubEl = root.querySelector<HTMLDivElement>('#tc-dpad-nub');
-    this.dpadArms = {
-      up: root.querySelector<HTMLElement>('.tc-dpad-arm[data-dir="up"]') ?? undefined,
+    this.joystickZoneEl = root.querySelector<HTMLDivElement>('#tc-joystick-zone');
+    this.joystickEl = root.querySelector<HTMLDivElement>('#tc-joystick');
+    this.joystickKnobEl = root.querySelector<HTMLDivElement>('#tc-joystick-knob');
+    this.joystickDirs = {
+      up: root.querySelector<HTMLElement>('.tc-joystick-dir[data-dir="up"]') ?? undefined,
       down:
-        root.querySelector<HTMLElement>('.tc-dpad-arm[data-dir="down"]') ?? undefined,
+        root.querySelector<HTMLElement>('.tc-joystick-dir[data-dir="down"]') ?? undefined,
       left:
-        root.querySelector<HTMLElement>('.tc-dpad-arm[data-dir="left"]') ?? undefined,
+        root.querySelector<HTMLElement>('.tc-joystick-dir[data-dir="left"]') ?? undefined,
       right:
-        root.querySelector<HTMLElement>('.tc-dpad-arm[data-dir="right"]') ?? undefined,
+        root.querySelector<HTMLElement>('.tc-joystick-dir[data-dir="right"]') ?? undefined,
     };
     this.jumpBtn = root.querySelector<HTMLButtonElement>('#tc-btn-jump');
     this.fireBtn = root.querySelector<HTMLButtonElement>('#tc-btn-fire');
@@ -1108,16 +1159,39 @@ export class TouchControls {
   }
 
   private bindGlobalGuards(): void {
-    window.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-    });
-
-    const preventGesture = (e: Event): void => {
+    const preventEvent = (e: Event): void => {
       e.preventDefault();
     };
-    window.addEventListener('gesturestart', preventGesture, { passive: false });
-    window.addEventListener('gesturechange', preventGesture, { passive: false });
-    window.addEventListener('gestureend', preventGesture, { passive: false });
+
+    window.addEventListener('contextmenu', preventEvent);
+    this.rootEl?.addEventListener('contextmenu', preventEvent);
+    this.rootEl?.addEventListener('selectstart', preventEvent);
+
+    window.addEventListener('gesturestart', preventEvent, { passive: false });
+    window.addEventListener('gesturechange', preventEvent, { passive: false });
+    window.addEventListener('gestureend', preventEvent, { passive: false });
+    window.addEventListener(
+      'dblclick',
+      (e) => {
+        if (this.touchEnabled) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
+    const onFirstTouchGesture = (e: PointerEvent): void => {
+      if (this.firstTapHandled || !this.touchEnabled) return;
+      this.firstTapHandled = true;
+      window.removeEventListener('pointerup', onFirstTouchGesture, true);
+      const target = e.target as Element | null;
+      if (target?.closest?.('#tc-btn-fullscreen')) return;
+      this.requestFullscreenAndLandscape();
+    };
+    window.addEventListener('pointerup', onFirstTouchGesture, {
+      capture: true,
+      passive: true,
+    });
 
     window.addEventListener('blur', () => {
       this.releaseAllPointers();
@@ -1174,126 +1248,142 @@ export class TouchControls {
   }
 
   private bindControlEvents(): void {
-    this.bindDpadEvents();
+    this.bindJoystickEvents();
     this.bindHoldActionButton(this.jumpBtn, this.jumpPointers, 'jump');
     this.bindHoldActionButton(this.fireBtn, this.firePointers, 'shoot');
     this.bindHoldActionButton(this.bombBtn, this.bombPointers, 'bomb');
     this.bindUtilityButtons();
   }
 
-  private bindDpadEvents(): void {
-    const dpad = this.dpadEl;
-    if (!dpad) return;
+  private readSafeAreaInsets(): {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  } {
+    if (!this.rootEl || typeof window === 'undefined') {
+      return { top: 0, right: 0, bottom: 0, left: 0 };
+    }
+    const styles = window.getComputedStyle(this.rootEl);
+    const parse = (prop: string): number => {
+      const value = Number.parseFloat(styles.getPropertyValue(prop));
+      return Number.isFinite(value) && value > 0 ? value : 0;
+    };
+    return {
+      top: parse('--tc-sat'),
+      right: parse('--tc-sar'),
+      bottom: parse('--tc-sab'),
+      left: parse('--tc-sal'),
+    };
+  }
+
+  private bindJoystickEvents(): void {
+    const zone = this.joystickZoneEl;
+    if (!zone) return;
 
     const handleDown = (e: PointerEvent): void => {
-      if (this.portraitLocked || this.modalOverlayOpen) return;
-      if (this.dpadPointerId !== null && this.dpadPointerId !== e.pointerId) {
+      if (
+        !this.touchEnabled ||
+        !this.gameplayVisible ||
+        this.portraitLocked ||
+        this.modalOverlayOpen
+      ) {
+        return;
+      }
+      if (this.stickPointerId !== null && this.stickPointerId !== e.pointerId) {
         return;
       }
       e.preventDefault();
       e.stopPropagation();
       soundManager.unlock();
 
-      this.dpadPointerId = e.pointerId;
+      this.stickPointerId = e.pointerId;
       try {
-        dpad.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore synthetic PointerEvents without active pointer capture support
+        zone.setPointerCapture(e.pointerId);
+      } catch {}
+
+      this.stickRadius = computeJoystickRadius(window.innerHeight);
+      const insets = this.readSafeAreaInsets();
+      const origin = clampJoystickOrigin(
+        e.clientX,
+        e.clientY,
+        window.innerWidth,
+        window.innerHeight,
+        this.stickRadius + 6,
+        insets
+      );
+      this.stickOriginX = origin.x;
+      this.stickOriginY = origin.y;
+
+      if (this.joystickEl) {
+        this.joystickEl.style.setProperty(
+          '--tc-stick-radius',
+          `${this.stickRadius.toFixed(1)}px`
+        );
+        const left = this.stickOriginX - this.stickRadius;
+        const top = this.stickOriginY - this.stickRadius;
+        this.joystickEl.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
+        this.joystickEl.classList.add('is-active');
       }
-      this.applyDpadPointer(e.clientX, e.clientY);
+
+      this.applyJoystickPointer(e.clientX, e.clientY);
     };
 
     const handleMove = (e: PointerEvent): void => {
-      if (e.pointerId !== this.dpadPointerId) return;
+      if (e.pointerId !== this.stickPointerId) return;
       e.preventDefault();
       e.stopPropagation();
-      this.applyDpadPointer(e.clientX, e.clientY);
+      this.applyJoystickPointer(e.clientX, e.clientY);
     };
 
     const handleRelease = (e: PointerEvent): void => {
-      if (e.pointerId !== this.dpadPointerId) return;
+      if (e.pointerId !== this.stickPointerId) return;
       e.preventDefault();
       e.stopPropagation();
-      this.clearDpad();
+      this.clearJoystick();
     };
 
-    dpad.addEventListener('pointerdown', handleDown, { passive: false });
-    dpad.addEventListener('pointermove', handleMove, { passive: false });
-    dpad.addEventListener('pointerup', handleRelease, { passive: false });
-    dpad.addEventListener('pointercancel', handleRelease, { passive: false });
-    dpad.addEventListener('lostpointercapture', handleRelease);
+    zone.addEventListener('pointerdown', handleDown, { passive: false });
+    zone.addEventListener('pointermove', handleMove, { passive: false });
+    zone.addEventListener('pointerup', handleRelease, { passive: false });
+    zone.addEventListener('pointercancel', handleRelease, { passive: false });
+    zone.addEventListener('lostpointercapture', handleRelease);
   }
 
-  private applyDpadPointer(clientX: number, clientY: number): void {
-    const dpad = this.dpadEl;
-    if (!dpad) return;
-
-    const rect = dpad.getBoundingClientRect();
-    const cx = rect.left + rect.width * 0.5;
-    const cy = rect.top + rect.height * 0.5;
-    const radius = Math.min(rect.width, rect.height) * 0.5;
-    const dx = clientX - cx;
-    const dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-    const deadzone = radius * 0.16;
-
-    let left = false;
-    let right = false;
-    let up = false;
-    let down = false;
-
-    if (dist > deadzone) {
-      const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
-      right = deg >= -67.5 && deg <= 67.5;
-      left = deg <= -112.5 || deg >= 112.5;
-      up = deg <= -22.5 && deg >= -157.5;
-      down = deg >= 22.5 && deg <= 157.5;
-    }
+  private applyJoystickPointer(clientX: number, clientY: number): void {
+    const sample = computeJoystickState(
+      this.stickOriginX,
+      this.stickOriginY,
+      clientX,
+      clientY,
+      this.stickRadius
+    );
+    const { left, right, up, down } = sample.directions;
 
     inputManager.setTouchDpad(left, right, up, down);
-    this.renderDpadFeedback(left, right, up, down, dx, dy, radius);
-  }
 
-  private renderDpadFeedback(
-    left: boolean,
-    right: boolean,
-    up: boolean,
-    down: boolean,
-    dx: number,
-    dy: number,
-    radius: number
-  ): void {
-    const active = left || right || up || down;
-    this.dpadEl?.classList.toggle('is-active', active || this.dpadPointerId !== null);
-    this.dpadArms.left?.classList.toggle('is-lit', left);
-    this.dpadArms.right?.classList.toggle('is-lit', right);
-    this.dpadArms.up?.classList.toggle('is-lit', up);
-    this.dpadArms.down?.classList.toggle('is-lit', down);
+    const engaged = left || right || up || down;
+    this.joystickEl?.classList.toggle('is-engaged', engaged);
+    this.joystickDirs.left?.classList.toggle('is-lit', left);
+    this.joystickDirs.right?.classList.toggle('is-lit', right);
+    this.joystickDirs.up?.classList.toggle('is-lit', up);
+    this.joystickDirs.down?.classList.toggle('is-lit', down);
 
-    if (this.dpadNubEl) {
-      const maxShift = Math.max(4, radius * 0.12);
-      const dist = Math.hypot(dx, dy);
-      if (dist > 1) {
-        const clamped = Math.min(dist, radius) / radius;
-        const nx = (dx / dist) * maxShift * clamped;
-        const ny = (dy / dist) * maxShift * clamped;
-        this.dpadNubEl.style.transform = `translate(${nx.toFixed(1)}px, ${ny.toFixed(1)}px)`;
-      } else {
-        this.dpadNubEl.style.transform = 'translate(0px, 0px)';
-      }
+    if (this.joystickKnobEl) {
+      this.joystickKnobEl.style.transform = `translate3d(${sample.offsetX.toFixed(1)}px, ${sample.offsetY.toFixed(1)}px, 0)`;
     }
   }
 
-  private clearDpad(): void {
-    this.dpadPointerId = null;
+  private clearJoystick(): void {
+    this.stickPointerId = null;
     inputManager.setTouchDpad(false, false, false, false);
-    this.dpadEl?.classList.remove('is-active');
-    this.dpadArms.left?.classList.remove('is-lit');
-    this.dpadArms.right?.classList.remove('is-lit');
-    this.dpadArms.up?.classList.remove('is-lit');
-    this.dpadArms.down?.classList.remove('is-lit');
-    if (this.dpadNubEl) {
-      this.dpadNubEl.style.transform = 'translate(0px, 0px)';
+    this.joystickEl?.classList.remove('is-active', 'is-engaged');
+    this.joystickDirs.left?.classList.remove('is-lit');
+    this.joystickDirs.right?.classList.remove('is-lit');
+    this.joystickDirs.up?.classList.remove('is-lit');
+    this.joystickDirs.down?.classList.remove('is-lit');
+    if (this.joystickKnobEl) {
+      this.joystickKnobEl.style.transform = 'translate3d(0px, 0px, 0)';
     }
   }
 
@@ -1411,9 +1501,47 @@ export class TouchControls {
     }
   }
 
+  private lockLandscapeOrientation(): void {
+    try {
+      const orientation = window.screen?.orientation as
+        | (ScreenOrientation & { lock?: (mode: string) => Promise<void> })
+        | undefined;
+      if (orientation?.lock) {
+        void Promise.resolve(orientation.lock('landscape')).catch(() => {});
+      }
+    } catch {}
+  }
+
+  private requestFullscreenAndLandscape(): void {
+    const root = document.documentElement as FullscreenElement;
+
+    try {
+      if (getFullscreenElement()) {
+        this.lockLandscapeOrientation();
+        return;
+      }
+      const reqFn =
+        root.requestFullscreen ??
+        root.webkitRequestFullscreen ??
+        root.msRequestFullscreen;
+      if (reqFn) {
+        void Promise.resolve(reqFn.call(root))
+          .then(() => {
+            this.lockLandscapeOrientation();
+          })
+          .catch(() => {
+            this.lockLandscapeOrientation();
+          });
+      } else {
+        this.lockLandscapeOrientation();
+      }
+    } catch {
+      this.lockLandscapeOrientation();
+    }
+  }
+
   private toggleFullscreen(): void {
     const doc = document as FullscreenDocument;
-    const root = document.documentElement as FullscreenElement;
 
     try {
       if (getFullscreenElement()) {
@@ -1422,35 +1550,12 @@ export class TouchControls {
           doc.webkitExitFullscreen ??
           doc.msExitFullscreen;
         if (exitFn) {
-          void Promise.resolve(exitFn.call(doc)).catch(() => {
-            // Ignore rejection
-          });
+          void Promise.resolve(exitFn.call(doc)).catch(() => {});
         }
       } else {
-        const reqFn =
-          root.requestFullscreen ??
-          root.webkitRequestFullscreen ??
-          root.msRequestFullscreen;
-        if (reqFn) {
-          void Promise.resolve(reqFn.call(root))
-            .then(() => {
-              const orientation = window.screen?.orientation as
-                | (ScreenOrientation & { lock?: (mode: string) => Promise<void> })
-                | undefined;
-              if (orientation?.lock) {
-                void orientation.lock('landscape').catch(() => {
-                  // Not all browsers permit orientation lock
-                });
-              }
-            })
-            .catch(() => {
-              // Ignore fullscreen request rejections
-            });
-        }
+        this.requestFullscreenAndLandscape();
       }
-    } catch {
-      // Ignore fullscreen exceptions on restricted browsers
-    }
+    } catch {}
   }
 
   private syncFullscreenState(): void {
@@ -1468,7 +1573,7 @@ export class TouchControls {
   }
 
   private releaseAllPointers(): void {
-    this.clearDpad();
+    this.clearJoystick();
     this.jumpPointers.clear();
     this.firePointers.clear();
     this.bombPointers.clear();
