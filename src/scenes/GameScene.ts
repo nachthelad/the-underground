@@ -27,6 +27,7 @@ import {
   type GameSceneInitData,
   type MagmaHazardDef,
   type StageConfig,
+  type StageId,
 } from '../config/levels';
 import type {
   BossHpSnapshot,
@@ -74,6 +75,13 @@ import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import { computeTimeBonus, getElapsedSeconds } from '../systems/stageTime';
+import {
+  applyTimeBonusOnce,
+  buildStageTally,
+  createTimeBonusGuard,
+  type StageTallyInput,
+  type TimeBonusGuardState,
+} from '../systems/stageTally';
 import {
   WaveManager,
   type WaveEnemySpawn,
@@ -147,6 +155,14 @@ export class GameScene extends Phaser.Scene {
 
   private cameraLockX = 0;
   private score = 0;
+  private stageStartScore = 0;
+  private stageKillsCount = 0;
+  private stageKillsScore = 0;
+  private stageBossScore = 0;
+  private stageOtherScore = 0;
+  private pendingStageTimeBonus = 0;
+  private stageTimeBonusGuard: TimeBonusGuardState | null = null;
+  private pendingNextStageId: StageId | null = null;
   private credits: number = GAME_CONFIG.INITIAL_CREDITS;
   private rescuedAllies = 0;
   private lastEmittedElapsedSeconds = 0;
@@ -184,6 +200,14 @@ export class GameScene extends Phaser.Scene {
 
     this.cameraLockX = 0;
     this.score = this.carryOverState?.score ?? 0;
+    this.stageStartScore = this.score;
+    this.stageKillsCount = 0;
+    this.stageKillsScore = 0;
+    this.stageBossScore = 0;
+    this.stageOtherScore = 0;
+    this.pendingStageTimeBonus = 0;
+    this.stageTimeBonusGuard = null;
+    this.pendingNextStageId = null;
     this.credits =
       this.carryOverState?.credits ?? GAME_CONFIG.INITIAL_CREDITS;
     this.rescuedAllies = this.carryOverState?.rescuedAllies ?? 0;
@@ -1864,6 +1888,16 @@ export class GameScene extends Phaser.Scene {
       this.handleOrientationLock(locked);
     };
 
+    const onStageClearBonusApply = (): void => {
+      this.applyPendingStageTimeBonusOnce();
+    };
+
+    const onStageClearComplete = (): void => {
+      if (this.pendingNextStageId !== null) {
+        this.beginNextStageTransition(this.pendingNextStageId);
+      }
+    };
+
     this.game.events.on(HUD_EVENTS.REQUEST_SYNC, onSyncRequest);
     this.game.events.on(HUD_EVENTS.RESTART_REQUESTED, onRestartRequest);
     this.game.events.on(HUD_EVENTS.RESTART_STAGE, onRestartStage);
@@ -1872,6 +1906,11 @@ export class GameScene extends Phaser.Scene {
     this.game.events.on(HUD_EVENTS.CONTINUE_ACCEPTED, onContinueAccepted);
     this.game.events.on(HUD_EVENTS.CONTINUE_EXPIRED, onContinueExpired);
     this.game.events.on(HUD_EVENTS.ORIENTATION_LOCKED, onOrientationLocked);
+    this.game.events.on(
+      HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY,
+      onStageClearBonusApply
+    );
+    this.game.events.on(HUD_EVENTS.STAGE_CLEAR_COMPLETE, onStageClearComplete);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(HUD_EVENTS.REQUEST_SYNC, onSyncRequest);
@@ -1882,6 +1921,14 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off(HUD_EVENTS.CONTINUE_ACCEPTED, onContinueAccepted);
       this.game.events.off(HUD_EVENTS.CONTINUE_EXPIRED, onContinueExpired);
       this.game.events.off(HUD_EVENTS.ORIENTATION_LOCKED, onOrientationLocked);
+      this.game.events.off(
+        HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY,
+        onStageClearBonusApply
+      );
+      this.game.events.off(
+        HUD_EVENTS.STAGE_CLEAR_COMPLETE,
+        onStageClearComplete
+      );
       touchControls.setGameplayVisible(false);
       this.bossSupplyEvent?.remove(false);
       this.bossSpawnTimer?.remove(false);
@@ -2290,6 +2337,7 @@ export class GameScene extends Phaser.Scene {
       });
       if (result === 'killed') {
         this.score += PLAYER_CONFIG.MELEE_BONUS_SCORE;
+        this.stageOtherScore += PLAYER_CONFIG.MELEE_BONUS_SCORE;
         this.spawnFloatingText(
           ex,
           ey - 22,
@@ -2387,6 +2435,8 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.score += enemy.scoreValue;
+    this.stageKillsCount += 1;
+    this.stageKillsScore += enemy.scoreValue;
     this.spawnFloatingText(ex, ey - 10, `+${enemy.scoreValue}`, '#fbbf24');
     this.emitHudState();
   }
@@ -2416,12 +2466,8 @@ export class GameScene extends Phaser.Scene {
     this.emitBossHp(false, 0, this.stageConfig.boss.maxHp, false);
 
     this.score += scoreValue;
+    this.stageBossScore += scoreValue;
     this.spawnFloatingText(bx - 12, by - 24, `+${scoreValue}`, '#fbbf24');
-    const timeBonus = computeTimeBonus(this.gameClock.now);
-    if (timeBonus > 0) {
-      this.score += timeBonus;
-      this.spawnFloatingText(bx - 12, by - 40, `TIME +${timeBonus}`, '#fbbf24');
-    }
     this.emitHudState();
 
     // Vulcan-02 sinks dramatically back down into the molten lake while exploding!
@@ -2464,61 +2510,121 @@ export class GameScene extends Phaser.Scene {
     // Either advance to the next stage (Stage 1 -> Stage 2) or fade to VictoryScene
     const nextStageId = this.stageConfig.nextStageId;
     if (nextStageId !== null) {
-      const nextStage = getStageConfig(nextStageId);
       this.time.delayedCall(1600, () => {
-        soundManager.stopMusic();
-        soundManager.playStageClear();
-        const clearSummary: StageClearSnapshot = {
-          stageName: this.stageConfig.name,
-          bossName: this.stageConfig.boss.warningName,
-          nextStageName: `${nextStage.name} — ${nextStage.subtitle}`,
-          score: this.score,
-        };
-        this.game.events.emit(HUD_EVENTS.STAGE_CLEAR, clearSummary);
-
-        // 2.2s STAGE CLEAR screen + smooth fade-out before transitioning with carry-over state
-        this.stageTransitionTimer = this.time.delayedCall(2200, () => {
-          this.isTransitioning = true;
-          const carryOverState = this.captureCarryOverState();
-          const hudScene = this.scene.get(SCENE_KEYS.HUD);
-          hudScene?.cameras?.main?.fadeOut(450, 0, 0, 0);
-          this.cameras.main.fadeOut(450, 0, 0, 0);
-          this.cameras.main.once(
-            Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
-            () => {
-              this.scene.restart({
-                stageId: nextStageId,
-                characterId: this.characterId,
-                carryOverState,
-              });
-            }
-          );
-        });
+        this.presentStageClearTally(nextStageId);
       });
       return;
     }
 
-    // Final stage completed -> smooth fade-out into VictoryScene
+    // Final stage completed -> smooth fade-out into VictoryScene (which tallies time bonus once)
     this.stageTransitionTimer = this.time.delayedCall(1700, () => {
-      this.isTransitioning = true;
-      soundManager.stopMusic();
-      const victoryData: VictorySceneData = {
-        stageScore: this.score,
-        rescuedAllies: this.rescuedAllies,
-        livesRemaining: this.player.getLives(),
-      };
-
-      const hudScene = this.scene.get(SCENE_KEYS.HUD);
-      hudScene?.cameras?.main?.fadeOut(650, 0, 0, 0);
-      this.cameras.main.fadeOut(650, 0, 0, 0);
-      this.cameras.main.once(
-        Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
-        () => {
-          this.scene.stop(SCENE_KEYS.HUD);
-          this.scene.start(SCENE_KEYS.VICTORY, victoryData);
-        }
-      );
+      this.transitionToVictoryScene();
     });
+  }
+
+  private buildCurrentStageTallyInput(): StageTallyInput {
+    return {
+      startScore: this.stageStartScore,
+      killsCount: this.stageKillsCount,
+      killsScore: this.stageKillsScore,
+      bossScore: this.stageBossScore,
+      otherScore: this.stageOtherScore,
+      elapsedSeconds: getElapsedSeconds(this.gameClock.now),
+      timeBonus: computeTimeBonus(this.gameClock.now),
+    };
+  }
+
+  private presentStageClearTally(nextStageId: StageId): void {
+    const nextStage = getStageConfig(nextStageId);
+    const tally = buildStageTally(this.buildCurrentStageTallyInput());
+
+    this.stageTimeBonusGuard = createTimeBonusGuard(this.score);
+    this.pendingStageTimeBonus = tally.timeBonus;
+    this.pendingNextStageId = nextStageId;
+
+    soundManager.stopMusic();
+    soundManager.playStageClear();
+
+    const clearSummary: StageClearSnapshot = {
+      stageName: this.stageConfig.name,
+      bossName: this.stageConfig.boss.warningName,
+      nextStageName: `${nextStage.name} — ${nextStage.subtitle}`,
+      score: tally.totalScore,
+      tally,
+    };
+    this.game.events.emit(HUD_EVENTS.STAGE_CLEAR, clearSummary);
+
+    // Fallback safety timer if HudScene does not emit STAGE_CLEAR_COMPLETE
+    this.stageTransitionTimer?.remove(false);
+    this.stageTransitionTimer = this.time.delayedCall(9000, () => {
+      this.beginNextStageTransition(nextStageId);
+    });
+  }
+
+  private applyPendingStageTimeBonusOnce(): number {
+    if (!this.stageTimeBonusGuard) {
+      return 0;
+    }
+    const added = applyTimeBonusOnce(
+      this.stageTimeBonusGuard,
+      this.pendingStageTimeBonus
+    );
+    if (added > 0) {
+      this.score += added;
+      this.emitHudState();
+    }
+    return added;
+  }
+
+  private beginNextStageTransition(nextStageId: StageId): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    this.pendingNextStageId = null;
+    this.stageTransitionTimer?.remove(false);
+    this.stageTransitionTimer = null;
+
+    this.applyPendingStageTimeBonusOnce();
+    const carryOverState = this.captureCarryOverState();
+
+    const hudScene = this.scene.get(SCENE_KEYS.HUD);
+    hudScene?.cameras?.main?.fadeOut(450, 0, 0, 0);
+    this.cameras.main.fadeOut(450, 0, 0, 0);
+    this.cameras.main.once(
+      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+      () => {
+        this.scene.restart({
+          stageId: nextStageId,
+          characterId: this.characterId,
+          carryOverState,
+        });
+      }
+    );
+  }
+
+  private transitionToVictoryScene(): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+    this.stageTransitionTimer?.remove(false);
+    this.stageTransitionTimer = null;
+
+    soundManager.stopMusic();
+    const victoryData: VictorySceneData = {
+      stageScore: this.score,
+      rescuedAllies: this.rescuedAllies,
+      livesRemaining: this.player.getLives(),
+      stageTally: this.buildCurrentStageTallyInput(),
+    };
+
+    const hudScene = this.scene.get(SCENE_KEYS.HUD);
+    hudScene?.cameras?.main?.fadeOut(650, 0, 0, 0);
+    this.cameras.main.fadeOut(650, 0, 0, 0);
+    this.cameras.main.once(
+      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+      () => {
+        this.scene.stop(SCENE_KEYS.HUD);
+        this.scene.start(SCENE_KEYS.VICTORY, victoryData);
+      }
+    );
   }
 
   private captureCarryOverState(): CarryOverState {
@@ -2574,6 +2680,7 @@ export class GameScene extends Phaser.Scene {
     soundManager.playAllyRescue();
     this.rescuedAllies += 1;
     this.score += ally.scoreValue;
+    this.stageOtherScore += ally.scoreValue;
     this.spawnFloatingText(ax, ay - 10, `+${ally.scoreValue}`, '#4ade80');
     this.emitHudState();
   }
@@ -2627,6 +2734,14 @@ export class GameScene extends Phaser.Scene {
 
     this.credits = Math.max(0, this.credits - 1);
     this.score = 0;
+    this.stageStartScore = 0;
+    this.stageKillsCount = 0;
+    this.stageKillsScore = 0;
+    this.stageBossScore = 0;
+    this.stageOtherScore = 0;
+    this.pendingStageTimeBonus = 0;
+    this.stageTimeBonusGuard = null;
+    this.pendingNextStageId = null;
     this.isContinueActive = false;
 
     const revivePos = this.resolveContinueRevivePosition();
@@ -2917,6 +3032,7 @@ export class GameScene extends Phaser.Scene {
       }
 
       this.score += CRATE_CONFIG.SCORE_VALUE;
+      this.stageOtherScore += CRATE_CONFIG.SCORE_VALUE;
       this.spawnFloatingText(
         cx,
         cy - 8,

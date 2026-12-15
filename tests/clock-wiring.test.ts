@@ -305,6 +305,37 @@ describe('Pausable GameClock static wiring guards', () => {
     assert.deepEqual(violations, []);
   });
 
+  it('does not award time bonus or spawn TIME + floating text inside handleBossDefeated', () => {
+    const rawGameScene = fs.readFileSync(
+      path.join(ROOT_DIR, gameScenePath),
+      'utf8'
+    );
+    assert.equal(
+      rawGameScene.includes('TIME +'),
+      false,
+      `${gameScenePath} must not spawn floating "TIME +" text`
+    );
+
+    const match = /\bprivate\s+handleBossDefeated\s*\([\s\S]*?\)\s*:\s*void\s*\{/.exec(
+      gameSceneCode
+    );
+    assert.ok(match, `${gameScenePath} must define handleBossDefeated()`);
+    const openBrace = match.index + match[0].length - 1;
+    let depth = 1;
+    let i = openBrace + 1;
+    while (i < gameSceneCode.length && depth > 0) {
+      if (gameSceneCode[i] === '{') depth += 1;
+      else if (gameSceneCode[i] === '}') depth -= 1;
+      i += 1;
+    }
+    const bossDefeatedBody = gameSceneCode.slice(openBrace, i);
+    assert.equal(
+      /\bcomputeTimeBonus\b/.test(bossDefeatedBody),
+      false,
+      `${gameScenePath} must not call computeTimeBonus inside handleBossDefeated`
+    );
+  });
+
   it('forbids wall-clock and scene.time.now timing in entities and gameplay systems', () => {
     const files = [
       ...listTsFiles('src/entities'),

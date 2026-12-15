@@ -279,6 +279,8 @@ export const HUD_EVENTS = {
   BOSS_WARNING: 'hud:boss-warning',
   BOSS_HP_UPDATED: 'hud:boss-hp-updated',
   STAGE_CLEAR: 'hud:stage-clear',
+  STAGE_CLEAR_BONUS_APPLY: 'hud:stage-clear-bonus-apply',
+  STAGE_CLEAR_COMPLETE: 'hud:stage-clear-complete',
   MISSION_COMPLETE: 'hud:mission-complete',
   MUTE_CHANGED: 'hud:mute-changed',
   PAUSE_TOGGLE_REQUESTED: 'hud:pause-toggle-requested',
