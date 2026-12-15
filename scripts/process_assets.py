@@ -993,11 +993,13 @@ def verify_all_outputs() -> None:
         "tiles/crate.png": (24, 24),
         "tiles/crate_damaged.png": (24, 24),
         "sprites/player.png": (1024, 64),
-        "sprites/nacho_pistol.png": (1152, 64),
-        "sprites/nacho_shotgun.png": (1152, 64),
-        "sprites/nacho_rocket.png": (1152, 64),
-        "sprites/nacho_laser.png": (1152, 64),
+        "sprites/nacho_pistol.png": (1280, 64),
+        "sprites/nacho_shotgun.png": (1280, 64),
+        "sprites/nacho_rocket.png": (1280, 64),
+        "sprites/nacho_laser.png": (1280, 64),
         "sprites/shield_trooper.png": (512, 64),
+        "sprites/rifleman.png": (512, 64),
+        "fx/melee_slash.png": (192, 48),
         "sprites/spider_drone.png": (288, 48),
         "sprites/mech_walker.png": (960, 96),
         "sprites/ally_npc.png": (288, 48),
@@ -1052,6 +1054,13 @@ def build_boss_sprites() -> None:
         )
 
 
+def build_new_sprites() -> None:
+    # Rifleman, melee de Nacho (frames 18-19 de las hojas de armas) y FX de tajo
+    from build_new_sprites import main as build_new
+
+    build_new()
+
+
 def main() -> None:
     process_static_assets()
     print("\n=== 2. Procesando y ensamblando sprite sheets y jefes ===")
@@ -1064,6 +1073,7 @@ def main() -> None:
     build_ally_npc_sheet()
     build_pickups_sheet()
     build_explosion_sheet()
+    build_new_sprites()
     verify_all_outputs()
 
 

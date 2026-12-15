@@ -40,6 +40,12 @@ export interface PlayerGrenadeEvent {
   aimingUp: boolean;
 }
 
+export interface PlayerMeleeEvent {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+}
+
 export interface PlayerInitialState {
   lives?: number;
   weaponId?: WeaponId;
@@ -51,6 +57,8 @@ export interface PlayerInitialState {
 export interface PlayerCallbacks {
   onFire: (event: PlayerFireEvent) => void;
   onGrenade: (event: PlayerGrenadeEvent) => void;
+  /** Performs a melee strike; returns true if something was in reach. */
+  onMelee?: (event: PlayerMeleeEvent) => boolean;
   onInventoryChanged: () => void;
   onDamaged: (remainingLives: number) => void;
   onGameOver: () => void;
@@ -67,6 +75,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private isGrounded = true;
   private currentAim: AimDirection = 'right';
   private shootAnimUntil = 0;
+  private meleeAnimUntil = 0;
 
   private coyoteTimerMs = 0;
   private jumpBufferTimerMs = 0;
@@ -526,7 +535,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // 7. Firing weapons
     if (shootHeld && time >= this.nextFireAt) {
-      this.fireCurrentWeapon(time);
+      if (!this.tryMelee(time)) {
+        this.fireCurrentWeapon(time);
+      }
     }
 
     // 8. Throwing grenades
@@ -614,6 +625,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
     if (this.isCrouching) {
       return 'crouch';
+    }
+    if (time < this.meleeAnimUntil) {
+      return 'melee';
     }
     if (time < this.shootAnimUntil) {
       return 'shoot';
@@ -703,6 +717,25 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
           angleRad: 0,
         };
     }
+  }
+
+  /** Auto-melee: shooting at point-blank range throws a punch instead of a bullet. */
+  private tryMelee(time: number): boolean {
+    if (this.currentAim !== 'left' && this.currentAim !== 'right') return false;
+    const struck = this.callbacks.onMelee?.({
+      x: this.x,
+      y: this.y,
+      facing: this.facing,
+    });
+    if (!struck) return false;
+
+    this.nextFireAt = time + PLAYER_CONFIG.MELEE_COOLDOWN_MS;
+    this.shootAnimUntil = time + 160;
+    this.meleeAnimUntil = time + 220;
+    if (this.usesRealSheet && this.currentSheetKey && this.isGrounded && !this.isCrouching) {
+      safePlay(this, getPlayerAnimKey(this.currentSheetKey, 'melee'), false);
+    }
+    return true;
   }
 
   private fireCurrentWeapon(time: number): void {

@@ -18,6 +18,7 @@ export const ASSET_KEYS = {
   NACHO_ROCKET: 'nacho_rocket',
   NACHO_LASER: 'nacho_laser',
   TROOPER_SHEET: 'trooper_sheet',
+  RIFLEMAN_SHEET: 'rifleman_sheet',
   DRONE_SHEET: 'drone_sheet',
   MECH_SHEET: 'mech_sheet',
   ALLY_SHEET: 'ally_sheet',
@@ -40,6 +41,7 @@ export const ASSET_KEYS = {
 
   // FX & Pickups
   FX_EXPLOSION: 'fx_explosion',
+  FX_MELEE: 'fx_melee',
   PICKUP_SHEET: 'pickup_sheet',
 
   // Boss base hulls & parts
@@ -77,6 +79,14 @@ export const ANIM_KEYS = {
   TROOPER_IDLE: 'trooper_idle',
   TROOPER_WALK: 'trooper_walk',
   TROOPER_SHOOT: 'trooper_shoot',
+
+  // Rifleman (rifleman_sheet: 64x64)
+  RIFLEMAN_IDLE: 'rifleman_idle',
+  RIFLEMAN_WALK: 'rifleman_walk',
+  RIFLEMAN_SHOOT: 'rifleman_shoot',
+
+  // Melee slash FX (fx_melee: 48x48 x 4 frames)
+  FX_MELEE: 'fx_melee_play',
 
   // Spider Drone (drone_sheet: 48x48)
   DRONE_HOVER: 'drone_hover',
@@ -122,7 +132,8 @@ export type PlayerAnimState =
   | 'jump_up'
   | 'jump_down'
   | 'crouch'
-  | 'shoot';
+  | 'shoot'
+  | 'melee';
 
 export function getPlayerAnimKey(
   sheetKey: string,
@@ -411,7 +422,7 @@ function createCharacterWeaponSheetDef(
     path,
     frameWidth: 64,
     frameHeight: 64,
-    expectedFrames: 18,
+    expectedFrames: 20,
     category: 'sprite',
     bottomPad: 0,
     animations: [
@@ -423,6 +434,7 @@ function createCharacterWeaponSheetDef(
       { key: getPlayerAnimKey(key, 'jump_down'), start: 10, end: 11, frameRate: 8, repeat: -1 },
       { key: getPlayerAnimKey(key, 'crouch'), start: 12, end: 13, frameRate: 6, repeat: -1 },
       { key: getPlayerAnimKey(key, 'shoot'), start: 14, end: 15, frameRate: 14, repeat: 0 },
+      { key: getPlayerAnimKey(key, 'melee'), start: 18, end: 19, frameRate: 14, repeat: 0 },
     ],
   };
 }
@@ -493,6 +505,20 @@ export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
     ],
   },
   {
+    key: ASSET_KEYS.RIFLEMAN_SHEET,
+    path: 'assets/sprites/rifleman.png',
+    frameWidth: 64,
+    frameHeight: 64,
+    expectedFrames: 8,
+    category: 'sprite',
+    bottomPad: 0,
+    animations: [
+      { key: ANIM_KEYS.RIFLEMAN_IDLE, start: 0, end: 1, frameRate: 4, repeat: -1 },
+      { key: ANIM_KEYS.RIFLEMAN_WALK, start: 2, end: 5, frameRate: 8, repeat: -1 },
+      { key: ANIM_KEYS.RIFLEMAN_SHOOT, start: 6, end: 7, frameRate: 10, repeat: 0 },
+    ],
+  },
+  {
     key: ASSET_KEYS.DRONE_SHEET,
     path: 'assets/sprites/spider_drone.png',
     frameWidth: 48,
@@ -548,6 +574,17 @@ export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
         repeat: 0,
         flexibleEnd: true,
       },
+    ],
+  },
+  {
+    key: ASSET_KEYS.FX_MELEE,
+    path: 'assets/fx/melee_slash.png',
+    frameWidth: 48,
+    frameHeight: 48,
+    expectedFrames: 4,
+    category: 'fx',
+    animations: [
+      { key: ANIM_KEYS.FX_MELEE, start: 0, end: 3, frameRate: 28, repeat: 0, flexibleEnd: true },
     ],
   },
   {

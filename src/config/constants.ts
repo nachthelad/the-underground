@@ -42,6 +42,11 @@ export const PLAYER_CONFIG = {
   GRENADE_GRAVITY: 680,
   GRENADE_BLAST_RADIUS: 46,
   GRENADE_DAMAGE: 5,
+  MELEE_RANGE: 30,
+  MELEE_HEIGHT: 40,
+  MELEE_DAMAGE: 3,
+  MELEE_COOLDOWN_MS: 340,
+  MELEE_BONUS_SCORE: 150,
 } as const;
 
 export const ENEMY_CONFIG = {
@@ -58,6 +63,16 @@ export const ENEMY_CONFIG = {
     BULLET_SPEED: 175,
     ENGAGE_DISTANCE: 165,
     RETREAT_DISTANCE: 55,
+  },
+  RIFLEMAN: {
+    HP: 2,
+    SPEED: 34,
+    SCORE: 300,
+    FIRE_COOLDOWN_MS: 2100,
+    TELEGRAPH_MS: 360,
+    BULLET_SPEED: 150,
+    ENGAGE_DISTANCE: 150,
+    FIRE_RANGE: 240,
   },
   SPIDER_DRONE: {
     HP: 4,
@@ -191,6 +206,7 @@ export const TEXTURE_KEYS = {
 
   // Procedural Enemy Fallbacks
   ENEMY_SHIELD_TROOPER: 'enemy_shield_trooper',
+  ENEMY_RIFLEMAN: 'enemy_rifleman',
   ENEMY_SHIELD_TROOPER_THERMAL: 'enemy_shield_trooper_thermal',
   ENEMY_SPIDER_DRONE: 'enemy_spider_drone',
   ENEMY_SPIDER_DRONE_TELEGRAPH: 'enemy_spider_drone_telegraph',

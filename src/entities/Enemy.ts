@@ -6,7 +6,7 @@ import {
 } from '../config/constants';
 import type { Player } from './Player';
 
-export type DamageKind = 'bullet' | 'pellet' | 'rocket' | 'laser' | 'explosion';
+export type DamageKind = 'bullet' | 'pellet' | 'rocket' | 'laser' | 'explosion' | 'melee';
 
 export interface DamageSource {
   kind: DamageKind;

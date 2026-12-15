@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
-import { ANIM_KEYS, ASSET_KEYS, PARALLAX_CONFIG } from '../config/assets';
+import {
+  ANIM_KEYS,
+  ASSET_KEYS,
+  PARALLAX_CONFIG,
+  isRealAssetLoaded,
+} from '../config/assets';
 import {
   DEFAULT_CHARACTER_ID,
   getCharacterConfig,
@@ -45,6 +50,7 @@ import {
   Player,
   type PlayerFireEvent,
   type PlayerGrenadeEvent,
+  type PlayerMeleeEvent,
 } from '../entities/Player';
 import {
   BossMortar,
@@ -52,6 +58,7 @@ import {
   Grenade,
   Projectile,
 } from '../entities/Projectile';
+import { Rifleman } from '../entities/Rifleman';
 import { ShieldTrooper } from '../entities/ShieldTrooper';
 import { SpiderDrone } from '../entities/SpiderDrone';
 import {
@@ -808,6 +815,7 @@ export class GameScene extends Phaser.Scene {
       {
         onFire: (event) => this.handlePlayerFire(event),
         onGrenade: (event) => this.handlePlayerGrenade(event),
+        onMelee: (event) => this.handlePlayerMelee(event),
         onInventoryChanged: () => this.emitHudState(),
         onDamaged: () => this.handlePlayerDamaged(),
         onGameOver: () => this.handleGameOver(),
@@ -833,6 +841,11 @@ export class GameScene extends Phaser.Scene {
         enemy = new SpiderDrone(this, def.x, def.y, this.enemyCallbacks);
       } else if (def.kind === 'MECH_WALKER') {
         enemy = new MechWalker(this, def.x, def.y, this.enemyCallbacks, {
+          patrolMinX: def.patrolMinX,
+          patrolMaxX: def.patrolMaxX,
+        });
+      } else if (def.kind === 'RIFLEMAN') {
+        enemy = new Rifleman(this, def.x, def.y, this.enemyCallbacks, {
           patrolMinX: def.patrolMinX,
           patrolMaxX: def.patrolMaxX,
         });
@@ -1248,6 +1261,17 @@ export class GameScene extends Phaser.Scene {
             ? lockScrollX + spawn.patrolMaxOffset
             : undefined,
       });
+    } else if (spawn.kind === 'RIFLEMAN') {
+      enemy = new Rifleman(this, x, spawn.y, this.enemyCallbacks, {
+        patrolMinX:
+          spawn.patrolMinOffset !== undefined
+            ? lockScrollX + spawn.patrolMinOffset
+            : undefined,
+        patrolMaxX:
+          spawn.patrolMaxOffset !== undefined
+            ? lockScrollX + spawn.patrolMaxOffset
+            : undefined,
+      });
     } else {
       enemy = new ShieldTrooper(this, x, spawn.y, this.enemyCallbacks, {
         variant: spawn.variant,
@@ -1268,7 +1292,9 @@ export class GameScene extends Phaser.Scene {
     // Prevent mid-screen pop-in: ground enemies spawning inside the visible camera
     // rappel down on a rope from the ceiling onto their target platform!
     const isGroundWaveEnemy =
-      spawn.kind === 'SHIELD_TROOPER' || spawn.kind === 'MECH_WALKER';
+      spawn.kind === 'SHIELD_TROOPER' ||
+      spawn.kind === 'RIFLEMAN' ||
+      spawn.kind === 'MECH_WALKER';
     const isInsideViewport =
       spawn.offsetX >= 24 && spawn.offsetX <= GAME_CONFIG.WIDTH - 24;
     if (isGroundWaveEnemy && isInsideViewport) {
@@ -1432,7 +1458,12 @@ export class GameScene extends Phaser.Scene {
 
     // Grounded enemies (ShieldTrooper & MechWalker) <-> solid ground, platforms, crates
     const isGroundedEnemy = (obj: unknown): boolean =>
-      obj instanceof ShieldTrooper || obj instanceof MechWalker;
+      obj instanceof ShieldTrooper ||
+      obj instanceof Rifleman ||
+      obj instanceof MechWalker;
+
+    const isInfantry = (obj: unknown): boolean =>
+      obj instanceof ShieldTrooper || obj instanceof Rifleman;
 
     this.physics.add.collider(
       this.groundGroup,
@@ -1444,13 +1475,13 @@ export class GameScene extends Phaser.Scene {
       this.enemies,
       this.oneWayPlatforms,
       undefined,
-      (a, b) => a instanceof ShieldTrooper || b instanceof ShieldTrooper
+      (a, b) => isInfantry(a) || isInfantry(b)
     );
     this.physics.add.collider(
       this.enemies,
       this.crates,
       undefined,
-      (a, b) => a instanceof ShieldTrooper || b instanceof ShieldTrooper
+      (a, b) => isInfantry(a) || isInfantry(b)
     );
 
     // Allies & Pickups <-> solid ground & one-way platforms
@@ -2206,6 +2237,110 @@ export class GameScene extends Phaser.Scene {
       // Cyan electric discharge at laser emitter
       this.laserSparkEmitter.emitParticleAt(x, y, 3);
     }
+  }
+
+  /**
+   * Auto-melee: strikes crates and light enemies within punch reach.
+   * Ignores riot shields; bosses and mechs are not punchable.
+   */
+  private handlePlayerMelee(event: PlayerMeleeEvent): boolean {
+    const reach = PLAYER_CONFIG.MELEE_RANGE;
+    const h = PLAYER_CONFIG.MELEE_HEIGHT;
+    const back = 6;
+    const left = event.facing === 1 ? event.x - back : event.x - reach;
+    const strike = new Phaser.Geom.Rectangle(left, event.y - h, reach + back, h);
+
+    const hitCrates: CrateObject[] = [];
+    for (const crate of this.crates.getChildren() as CrateObject[]) {
+      if (!crate.active) continue;
+      const b = crate.getBounds();
+      if (Phaser.Geom.Intersects.RectangleToRectangle(strike, b)) {
+        hitCrates.push(crate);
+      }
+    }
+
+    const hitEnemies: Enemy[] = [];
+    for (const enemy of this.enemies.getChildren() as Enemy[]) {
+      if (!enemy.active || enemy.getIsDead() || enemy.isRappelling()) continue;
+      if (
+        !(
+          enemy instanceof ShieldTrooper ||
+          enemy instanceof Rifleman ||
+          enemy instanceof SpiderDrone
+        )
+      ) {
+        continue;
+      }
+      const body = enemy.body as Phaser.Physics.Arcade.Body | null;
+      if (!body) continue;
+      const eb = new Phaser.Geom.Rectangle(body.x, body.y, body.width, body.height);
+      if (Phaser.Geom.Intersects.RectangleToRectangle(strike, eb)) {
+        hitEnemies.push(enemy);
+      }
+    }
+
+    if (hitCrates.length === 0 && hitEnemies.length === 0) return false;
+
+    soundManager.playMelee();
+    this.spawnMeleeSlash(event.x, event.y - h * 0.5, event.facing);
+
+    for (const crate of hitCrates) {
+      this.damageCrate(crate, PLAYER_CONFIG.MELEE_DAMAGE);
+    }
+    for (const enemy of hitEnemies) {
+      const ex = enemy.x;
+      const ey = getEntityCenterY(enemy);
+      const result = enemy.takeDamage(PLAYER_CONFIG.MELEE_DAMAGE, {
+        kind: 'melee',
+        hitX: ex,
+        hitY: ey,
+        vx: 0,
+      });
+      if (result === 'killed') {
+        this.score += PLAYER_CONFIG.MELEE_BONUS_SCORE;
+        this.spawnFloatingText(
+          ex,
+          ey - 22,
+          `MELEE +${PLAYER_CONFIG.MELEE_BONUS_SCORE}`,
+          '#f97316'
+        );
+        this.emitHudState();
+      } else if (result === 'damaged') {
+        this.sparkEmitter.emitParticleAt(ex, ey, 4);
+      }
+    }
+    return true;
+  }
+
+  private spawnMeleeSlash(x: number, y: number, facing: 1 | -1): void {
+    if (isRealAssetLoaded(ASSET_KEYS.FX_MELEE)) {
+      const fx = this.add
+        .sprite(x + facing * 20, y, ASSET_KEYS.FX_MELEE)
+        .setDepth(DEPTHS.PLAYER + 1)
+        .setFlipX(facing === -1);
+      fx.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => fx.destroy());
+      if (!safePlay(fx, ANIM_KEYS.FX_MELEE, false)) fx.destroy();
+      return;
+    }
+    const gfx = this.add.graphics().setDepth(DEPTHS.PLAYER + 1);
+    gfx.lineStyle(3, 0xffffff, 1);
+    gfx.beginPath();
+    gfx.arc(
+      x + facing * 12,
+      y,
+      18,
+      facing === 1 ? -Math.PI / 3 : Math.PI - Math.PI / 3,
+      facing === 1 ? Math.PI / 3 : Math.PI + Math.PI / 3,
+      false
+    );
+    gfx.strokePath();
+    this.tweens.add({
+      targets: gfx,
+      alpha: 0,
+      x: facing * 6,
+      duration: 140,
+      onComplete: () => gfx.destroy(),
+    });
   }
 
   private handlePlayerGrenade(event: PlayerGrenadeEvent): void {

@@ -89,8 +89,12 @@ export class ShieldTrooper extends Enemy {
   }
 
   protected override isHitBlocked(source: DamageSource): boolean {
-    // Explosions (grenades / rockets) and Laser always bypass the riot shield
-    if (source.kind === 'explosion' || source.kind === 'laser') {
+    // Explosions, Laser and melee strikes always bypass the riot shield
+    if (
+      source.kind === 'explosion' ||
+      source.kind === 'laser' ||
+      source.kind === 'melee'
+    ) {
       return false;
     }
 

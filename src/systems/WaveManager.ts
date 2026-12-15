@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Enemy } from '../entities/Enemy';
 
-export type WaveEnemyKind = 'SHIELD_TROOPER' | 'SPIDER_DRONE' | 'MECH_WALKER';
+export type WaveEnemyKind = 'SHIELD_TROOPER' | 'RIFLEMAN' | 'SPIDER_DRONE' | 'MECH_WALKER';
 
 export type ShieldTrooperVariant = 'standard' | 'thermal';
 

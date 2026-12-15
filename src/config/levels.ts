@@ -201,7 +201,9 @@ export const STAGE_1: StageConfig = {
     { x: 2114, y: 184 - CRATE_CONFIG.HEIGHT / 2, drop: 'EXTRA_LIFE' },
   ],
   roamingEnemies: [
+    { kind: 'RIFLEMAN', x: 330, y: GROUND_Y },
     { kind: 'SHIELD_TROOPER', x: 390, y: GROUND_Y },
+    { kind: 'RIFLEMAN', x: 1180, y: GROUND_Y },
     { kind: 'SPIDER_DRONE', x: 560, y: 118 },
   ],
   allies: [
@@ -219,6 +221,7 @@ export const STAGE_1: StageConfig = {
         [
           { kind: 'SHIELD_TROOPER', offsetX: 468, y: GROUND_Y },
           { kind: 'SPIDER_DRONE', offsetX: 460, y: 106, delayMs: 400 },
+          { kind: 'RIFLEMAN', offsetX: 20, y: GROUND_Y, delayMs: 900 },
         ],
         [
           { kind: 'SHIELD_TROOPER', offsetX: 468, y: GROUND_Y },
@@ -235,6 +238,7 @@ export const STAGE_1: StageConfig = {
           { kind: 'SHIELD_TROOPER', offsetX: 468, y: GROUND_Y },
           { kind: 'SPIDER_DRONE', offsetX: 458, y: 108, delayMs: 300 },
           { kind: 'SHIELD_TROOPER', offsetX: 18, y: GROUND_Y, delayMs: 750 },
+          { kind: 'RIFLEMAN', offsetX: 440, y: GROUND_Y, delayMs: 1100 },
         ],
       ],
     },
@@ -429,6 +433,7 @@ export const STAGE_2: StageConfig = {
             patrolMaxOffset: 308,
           },
           { kind: 'SPIDER_DRONE', offsetX: 452, y: 98, delayMs: 350 },
+          { kind: 'RIFLEMAN', offsetX: 440, y: 210, delayMs: 800 },
         ],
         [
           {

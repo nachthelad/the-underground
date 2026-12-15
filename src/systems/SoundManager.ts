@@ -624,6 +624,15 @@ export class SoundManager {
     );
   }
 
+  public playMelee(): void {
+    const ctx = this.getThrottledContext('melee', 80);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'sawtooth', 520, 140, 0.08, 0.09, now);
+    this.playTone(ctx, 'square', 120, 60, 0.07, 0.1, now + 0.03);
+  }
+
   public playShieldBlock(): void {
     const ctx = this.getThrottledContext('shield_block', 55);
     if (!ctx) return;

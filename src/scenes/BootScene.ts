@@ -136,6 +136,10 @@ export class BootScene extends Phaser.Scene {
       TEXTURE_KEYS.ENEMY_SHIELD_TROOPER
     );
     this.copyFallbackTexture(
+      ASSET_KEYS.RIFLEMAN_SHEET,
+      TEXTURE_KEYS.ENEMY_RIFLEMAN
+    );
+    this.copyFallbackTexture(
       ASSET_KEYS.DRONE_SHEET,
       TEXTURE_KEYS.ENEMY_SPIDER_DRONE
     );
@@ -482,6 +486,28 @@ export class BootScene extends Phaser.Scene {
       g.fillRect(26, 7, 2, 20); // bright reflective front shield edge
       g.fillStyle(0x0f172a, 1);
       g.fillRect(23, 10, 4, 3); // viewport slit
+    });
+
+    // Rifleman (30x32, unshielded grunt with pistol, facing right)
+    this.makeTexture(TEXTURE_KEYS.ENEMY_RIFLEMAN, 30, 32, (g) => {
+      g.fillStyle(0x18181b, 1);
+      g.fillRect(6, 28, 5, 4);
+      g.fillRect(14, 28, 5, 4);
+      g.fillStyle(0x475569, 1);
+      g.fillRect(7, 21, 4, 7);
+      g.fillRect(14, 21, 4, 7);
+      g.fillStyle(0x9a3412, 1);
+      g.fillRect(6, 11, 13, 11);
+      g.fillStyle(0x52525b, 1);
+      g.fillRect(6, 19, 13, 2);
+      g.fillStyle(0xfdba74, 1);
+      g.fillRect(8, 3, 9, 8);
+      g.fillStyle(0xb91c1c, 1);
+      g.fillRect(7, 2, 11, 3); // red bandana
+      g.fillStyle(0x0f172a, 1);
+      g.fillRect(14, 6, 2, 2);
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRect(19, 14, 9, 3); // pistol
     });
 
     // Thermal ShieldTrooper (Stage 2 volcanic variant, 30x32, higher HP)

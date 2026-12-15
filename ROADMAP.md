@@ -6,7 +6,7 @@ Ideas y features planificadas para futuras iteraciones (post-implementación de 
 
 ## 1. Jugabilidad y combate (alto impacto inmediato)
 
-- [ ] **Ataque cuerpo a cuerpo automático (cuchillo / patada)**: al disparar a muy corta distancia de infantería (`ShieldTrooper`) o cajas, ejecutar un golpe melee rápido que ignore escudos frontales y otorgue bonus de puntos.
+- [x] **Ataque cuerpo a cuerpo automático (puñetazo)**: al disparar a muy corta distancia de infantería (`ShieldTrooper`) o cajas, ejecutar un golpe melee rápido que ignore escudos frontales y otorgue bonus de puntos.
 - [ ] **Animaciones de combate faltantes y apuntado**:
   - `run_shoot` (correr disparando), `crouch_shoot` (agachado disparando), `hurt` / `death`.
   - Evaluar apuntado diagonal (8 direcciones) para mejorar el combate vertical.
