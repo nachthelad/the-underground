@@ -461,6 +461,16 @@ const TOUCH_STYLES = `
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(66px, 18.5vmin, 80px) + 14px);
 }
 
+#touch-controls .tc-btn-bomb.tc-bomb-in-gutter {
+  right: max(10px, env(safe-area-inset-right));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 94px);
+}
+
+.tc-btn-bomb:not(.tc-bomb-in-gutter):not(.is-pressed):not(:focus-visible) {
+  opacity: 0.48;
+  box-shadow: none;
+}
+
 .tc-btn-bomb.is-pressed {
   background: radial-gradient(circle at 35% 30%, #84cc16, #365314 82%);
   box-shadow: 0 0 18px rgba(163, 230, 53, 0.8), inset 0 2px 0 rgba(255, 255, 255, 0.42);
@@ -1341,7 +1351,21 @@ export class TouchControls {
     this.resizeRefreshTimer = window.setTimeout(() => {
       this.resizeRefreshTimer = null;
       this.game?.scale.refresh();
+      this.updateBombPlacement();
     }, 80);
+  }
+
+  private updateBombPlacement(): void {
+    if (!this.rootEl || !this.bombBtn || !this.game?.canvas || !this.gameplayVisible) return;
+
+    const width = this.bombBtn.offsetWidth;
+    if (!width) return;
+
+    const topBar = this.rootEl.querySelector<HTMLElement>('.tc-top-bar');
+    const inset = topBar ? parseFloat(getComputedStyle(topBar).right) || 10 : 10;
+    const gutter = this.rootEl.getBoundingClientRect().right -
+      this.game.canvas.getBoundingClientRect().right;
+    this.bombBtn.classList.toggle('tc-bomb-in-gutter', gutter >= width + inset + 6);
   }
 
   private bindGameEvents(game: Phaser.Game): void {
@@ -1877,6 +1901,7 @@ export class TouchControls {
       this.rootEl.classList.toggle('tc-enabled', enabled);
       this.rootEl.classList.toggle('tc-gameplay', this.gameplayVisible);
       this.rootEl.classList.toggle('tc-modal-open', this.modalOverlayOpen);
+      if (enabled && this.gameplayVisible) this.updateBombPlacement();
     }
     if (this.menuRootEl) {
       const showMenu =

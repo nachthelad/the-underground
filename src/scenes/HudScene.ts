@@ -1986,6 +1986,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private updateMuteLabel(_muted: boolean): void {
+    this.muteText.setVisible(!touchControls.isTouchEnabled());
     const sfxMuted = soundManager.isSfxMuted();
     const musicMuted = soundManager.isMusicMuted();
     if (sfxMuted && musicMuted) {

@@ -37,6 +37,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   public hp: number;
   public readonly maxHp: number;
   public readonly scoreValue: number;
+  public readonly dealsContactDamage: boolean = true;
 
   protected readonly callbacks: EnemyCallbacks;
   protected isActivated = false;
@@ -45,6 +46,7 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   protected waveOwned = false;
   protected clampToCamera = true;
   protected baseTint: number | null = null;
+  protected useDamageTint = true;
   private rappelling = false;
 
   constructor(
@@ -117,13 +119,14 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
       return 'killed';
     }
 
-    // Brief white damage flash
-    this.setTintFill(0xffffff);
-    this.scene.time.delayedCall(70, () => {
-      if (this.active && !this.isDead) {
-        this.restoreBaseTint();
-      }
-    });
+    if (this.useDamageTint) {
+      this.setTintFill(0xffffff);
+      this.scene.time.delayedCall(70, () => {
+        if (this.active && !this.isDead) {
+          this.restoreBaseTint();
+        }
+      });
+    }
 
     return 'damaged';
   }

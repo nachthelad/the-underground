@@ -444,6 +444,31 @@ def build_player_sheet() -> None:
     )
 
 
+def lift_infantry_contrast(frame: Image.Image) -> Image.Image:
+    src = frame.convert("RGBA")
+    out = src.copy()
+    original, lifted = src.load(), out.load()
+    width, height = src.size
+    for y in range(height):
+        for x in range(width):
+            red, green, blue, alpha = original[x, y]
+            if alpha < 128:
+                continue
+            luma = (54 * red + 183 * green + 19 * blue) / 256
+            edge = any(
+                nx < 0 or ny < 0 or original[nx, ny][3] < 96
+                for nx, ny in ((x - 1, y), (x, y - 1))
+            )
+            lift = max(0, round((145 - luma) * (0.29 if edge else 0.11)))
+            lifted[x, y] = (
+                min(255, red + lift),
+                min(255, green + lift),
+                min(255, blue + lift),
+                alpha,
+            )
+    return out
+
+
 def build_shield_trooper_sheet() -> None:
     src = find_raw_artifact("shield_trooper_raw")
     if not src:
@@ -460,7 +485,7 @@ def build_shield_trooper_sheet() -> None:
         bias = 3 if idx == 6 else 0  # compensar fogonazo en shoot frame 0
         cells.append(place_frame(f, 64, 64, scale, anchor="bottom", x_bias=bias))
 
-    out = pack_strip(cells, 64, 64)
+    out = pack_strip([lift_infantry_contrast(cell) for cell in cells], 64, 64)
     dst = ASSETS_DIR / "sprites/shield_trooper.png"
     out.save(dst, format="PNG", optimize=True)
     print(
