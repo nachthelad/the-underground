@@ -5,12 +5,13 @@ Arcade 2D run-and-gun inspired by *Metal Slug*, built with **Vite + TypeScript +
 **Play live:** https://the-underground.nachthelad.com.ar/
 
 ## Playable Features
-- **Character Select & 16-bit Pixel Art**: Play as **Nacho Cheese** (with 3 additional character slots ready for future characters), featuring dedicated 18-frame per-weapon sprite sheets (`idle`, `aim_up`, `run`, `jump`, `jump_up`, `jump_down`, `crouch`, `shoot`), custom projectiles, muzzle flashes, Neo Geo–style tiles, destructible crates, supply cages, and crisp bitmap `PixelFont` typography.
+- **Character Select & 16-bit Pixel Art**: Play as **Nacho Cheese** or **Ken Burgees**, with dedicated 20-frame per-weapon sprite sheets for movement, aiming, shooting, and melee, custom projectiles, muzzle flashes, Neo Geo–style tiles, destructible crates, supply cages, and crisp bitmap `PixelFont` typography.
 - **4-Directional Run-and-Gun Combat**: Left, Right, Up (grounded & mid-air `jump_up`), and mid-air Down shooting, crouching hitbox reduction, coyote time + jump buffer, one-way catwalk drop-through, and parabolic grenades.
 - **Arsenal**: Infinite Pistol, `[S]` Shotgun (5-pellet spread), `[R]` Rocket Launcher (accelerating smoke-trail splash rockets), and `[L]` Laser Gun (fast piercing wave beam). Weapons and remaining ammo are preserved across respawns.
-- **2-Stage Arcade Campaign**:
+- **3-Stage Arcade Campaign**:
   - **Stage 1-1 (Subterranean Sector)**: Wave combat arenas, `ShieldTrooper`, `SpiderDrone`, `MechWalker` mini-boss, rescuable `AllyNpc` operatives, 1UP crates, and the armored **TERRA-DREADNOUGHT MK-IV** boss.
-  - **Stage 2 (Molten Core)**: Volcanic platforms, lava hazards, thermal troopers, and the **MAGMA-CRUSHER "VULCAN-02"** final boss with hydraulic pincer claw, leading into the Victory / Epilogue sequence and persistent High Score leaderboard.
+  - **Stage 2 (Molten Core)**: Volcanic platforms, lava hazards, thermal troopers, and the **MAGMA-CRUSHER "VULCAN-02"** boss with hydraulic pincer claw.
+  - **Stage 3 (El Convoy)**: Ride a gold mine cart, fight beside an armored train, and dodge telegraphed bombs from jetpack troops. Jump toward a marked wagon to board and optionally rescue an operative. Attack the locomotive when its core opens; boarding is not required to win. A missed crossing returns you to your cart without a fall penalty.
 - **Desktop & Mobile Ready (PWA)**: Full keyboard/mouse support plus responsive multi-touch mobile controls (floating left thumbstick + 3 selectable right-side control schemes, dedicated Bomb and Fullscreen buttons, and a Stage 1 Practice mode), installable offline-capable PWA, pause menu, and Web Audio API procedural 16-bit SFX + BGM with split mute controls.
 
 ## Controls
@@ -42,7 +43,7 @@ Requires **Node.js >= 22.18** (see `.nvmrc`).
 
 ```bash
 npm install
-npm run dev               # Start Vite dev server (enables DEV-only shortcuts: F2 Stage 2, F3 Boss Arena, ?stage=2)
+npm run dev               # Start Vite dev server (enables DEV-only shortcuts: F2 Stage 2, F3 Boss Arena, F4 Stage 3, ?stage=2/3)
 npm run typecheck         # TypeScript check (tsc --noEmit)
 npm test                  # Deterministic unit tests (pause clock & boss timing)
 npm run build             # Typecheck + production bundle into dist/
@@ -50,7 +51,7 @@ npm run test:e2e          # Build + preview + Playwright E2E smoke & prod-guard 
 npm run assets:resize     # Process raw sheets from art-src/ & normalize public/assets/ via Python (Pillow)
 ```
 
-Raw high-res Nacho sprite sheets (`nacho_*_raw.png`, `nacho_shoot_up.png`) live in `art-src/` outside `public/` so they are not shipped in production builds. Debug shortcuts (`F2`, `F3`, `/?stage=2`) are active only in `npm run dev` (`import.meta.env.DEV`) and are ignored in production builds.
+Raw high-res Nacho sprite sheets (`nacho_*_raw.png`, `nacho_shoot_up.png`) live in `art-src/` outside `public/` so they are not shipped in production builds. Debug shortcuts (`F2`, `F3`, `F4`, `/?stage=2`, and `/?stage=3`) are active only in development. The `/?preview=convoy` shortcut works only in a build explicitly created with `VITE_CONVOY_PREVIEW=1`; leave it unset for normal deployments.
 
 ## Roadmap
 See [ROADMAP.md](./ROADMAP.md) for planned gameplay, content, and arcade polish additions.

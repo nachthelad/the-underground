@@ -56,7 +56,7 @@ test.describe('Production preview smoke & security checks', () => {
     expect(stored).toBe('12345');
   });
 
-  test('ignores ?stage=2, F2, and F3 debug shortcuts in production build', async ({
+  test('ignores stage query parameters and F2–F4 debug shortcuts in production build', async ({
     page,
   }) => {
     const pageErrors: Error[] = [];
@@ -64,6 +64,10 @@ test.describe('Production preview smoke & security checks', () => {
 
     // ?stage=2 must NOT bypass TitleScene or jump to Stage 2
     await page.goto('/?stage=2');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await page.goto('/?stage=3');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await page.goto('/?preview=convoy');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     // Enter Stage 1 normally
@@ -77,12 +81,13 @@ test.describe('Production preview smoke & security checks', () => {
     await expect(page.locator('html')).toHaveAttribute('data-stage', '1');
     await expect(page.locator('html')).toHaveAttribute('data-boss-arena', 'false');
 
-    // Pressing F2 (stage 2 skip) and F3 (boss warp) must do nothing in production
+    // Debug keys for Stage 2, boss arenas, and Convoy must do nothing in production
     await page.keyboard.press('F2');
     await page.waitForTimeout(250);
     await expect(page.locator('html')).toHaveAttribute('data-stage', '1');
 
     await page.keyboard.press('F3');
+    await page.keyboard.press('F4');
     await page.waitForTimeout(250);
     await expect(page.locator('html')).toHaveAttribute('data-stage', '1');
     await expect(page.locator('html')).toHaveAttribute('data-boss-arena', 'false');

@@ -158,6 +158,7 @@ export const SCENE_KEYS = {
   CONTROLS: 'ControlsScene',
   CHARACTER_SELECT: 'CharacterSelectScene',
   GAME: 'GameScene',
+  CONVOY: 'ConvoyScene',
   HUD: 'HudScene',
   VICTORY: 'VictoryScene',
 } as const;

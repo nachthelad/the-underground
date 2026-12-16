@@ -3,6 +3,7 @@ import { GAME_CONFIG } from './config/constants';
 import { BootScene } from './scenes/BootScene';
 import { CharacterSelectScene } from './scenes/CharacterSelectScene';
 import { ControlsScene } from './scenes/ControlsScene';
+import { ConvoyScene } from './scenes/ConvoyScene';
 import { GameScene } from './scenes/GameScene';
 import { HudScene } from './scenes/HudScene';
 import { TitleScene } from './scenes/TitleScene';
@@ -41,6 +42,7 @@ const config: Phaser.Types.Core.GameConfig = {
     ControlsScene,
     CharacterSelectScene,
     GameScene,
+    ConvoyScene,
     HudScene,
     VictoryScene,
   ],

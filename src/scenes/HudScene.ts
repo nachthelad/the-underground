@@ -47,6 +47,7 @@ const GAME_OVER_OPTIONS = ['RETRY STAGE 1', 'EXIT TO TITLE'] as const;
 
 export class HudScene extends Phaser.Scene {
   private characterId: CharacterId = DEFAULT_CHARACTER_ID;
+  private gameplaySceneKey: string = SCENE_KEYS.GAME;
   private isPractice = false;
   private practiceBadgeContainer!: Phaser.GameObjects.Container;
   private portraitImage!: Phaser.GameObjects.Image;
@@ -137,8 +138,13 @@ export class HudScene extends Phaser.Scene {
     super(SCENE_KEYS.HUD);
   }
 
-  public init(data?: { characterId?: CharacterId; practice?: boolean }): void {
+  public init(data?: {
+    characterId?: CharacterId;
+    practice?: boolean;
+    gameplaySceneKey?: string;
+  }): void {
     this.characterId = data?.characterId ?? DEFAULT_CHARACTER_ID;
+    this.gameplaySceneKey = data?.gameplaySceneKey ?? SCENE_KEYS.GAME;
     this.isPractice = Boolean(data?.practice);
   }
 
@@ -1284,7 +1290,7 @@ export class HudScene extends Phaser.Scene {
     this.cameras.main.once(
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
-        this.scene.stop(SCENE_KEYS.GAME);
+        this.scene.stop(this.gameplaySceneKey);
         this.scene.start(
           this.isPractice ? SCENE_KEYS.CONTROLS : SCENE_KEYS.TITLE
         );

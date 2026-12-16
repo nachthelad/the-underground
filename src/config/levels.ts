@@ -14,6 +14,7 @@ import type {
 } from '../systems/WaveManager';
 
 export type StageId = 1 | 2;
+export type CampaignNextStageId = 2 | 3;
 export type BossType = 'TERRA_DREADNOUGHT' | 'VULCAN_02';
 
 export interface CarryOverState {
@@ -129,7 +130,7 @@ export interface StageConfig {
   readonly worldWidth: number;
   readonly spawnX: number;
   readonly spawnY: number;
-  readonly nextStageId: StageId | null;
+  readonly nextStageId: CampaignNextStageId;
   readonly palette: StagePalette;
   readonly groundSegments: ReadonlyArray<GroundSegmentDef>;
   readonly lavaPits: ReadonlyArray<LavaPitDef>;
@@ -295,7 +296,7 @@ export const STAGE_2: StageConfig = {
   worldWidth: 3200,
   spawnX: 64,
   spawnY: 210,
-  nextStageId: null,
+  nextStageId: 3,
   palette: {
     bgFarKey: TEXTURE_KEYS.BG_FAR_VOLCANIC,
     bgMidKey: TEXTURE_KEYS.BG_MID_VOLCANIC,
@@ -528,18 +529,15 @@ export function getStageConfig(stageId?: number): StageConfig {
   return STAGE_1;
 }
 
-export function getInitialStageFromUrl(): StageId {
-  return hasStage2ShortcutFromUrl() ? 2 : 1;
-}
-
-export function hasStage2ShortcutFromUrl(): boolean {
-  if (!import.meta.env.DEV) return false;
-  if (typeof window === 'undefined') return false;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    return params.get('stage') === '2';
-  } catch {
-    // Ignore URL parsing errors in non-browser environments
-    return false;
+export function getInitialStageFromUrl(): 1 | CampaignNextStageId {
+  if (typeof window === 'undefined') return 1;
+  const params = new URLSearchParams(window.location.search);
+  if (import.meta.env.VITE_CONVOY_PREVIEW === '1' && params.get('preview') === 'convoy') {
+    return 3;
   }
+  if (!import.meta.env.DEV) return 1;
+  const stage = params.get('stage');
+  if (stage === '2') return 2;
+  if (stage === '3') return 3;
+  return 1;
 }

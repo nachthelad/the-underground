@@ -1,3 +1,5 @@
+import { SCENE_KEYS } from '../config/constants';
+
 export function registerServiceWorker(): void {
   if (!import.meta.env.PROD) return;
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -12,8 +14,10 @@ export function registerServiceWorker(): void {
     window.location.reload();
   };
 
-  const isInActiveGameplay = (): boolean =>
-    document.documentElement.dataset.scene === 'GameScene';
+  const isInActiveGameplay = (): boolean => {
+    const scene = document.documentElement.dataset.scene;
+    return scene === SCENE_KEYS.GAME || scene === SCENE_KEYS.CONVOY;
+  };
 
   const flushPendingReload = (): void => {
     if (!pendingReload || reloadTriggered) return;

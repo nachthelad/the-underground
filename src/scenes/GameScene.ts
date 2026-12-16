@@ -23,11 +23,11 @@ import {
 } from '../config/constants';
 import {
   getStageConfig,
+  type CampaignNextStageId,
   type CarryOverState,
   type GameSceneInitData,
   type MagmaHazardDef,
   type StageConfig,
-  type StageId,
 } from '../config/levels';
 import type {
   BossHpSnapshot,
@@ -36,7 +36,6 @@ import type {
   GameOverPayload,
   HudSnapshot,
   StageClearSnapshot,
-  VictorySceneData,
   WeaponConfig,
 } from '../config/weapons';
 import { AllyNpc } from '../entities/AllyNpc';
@@ -95,6 +94,7 @@ import {
 } from '../systems/WaveManager';
 import { touchControls } from '../ui/TouchControls';
 import { getEntityCenterY, safePlay } from '../utils/spriteHelpers';
+import type { ConvoySceneInitData } from './ConvoyScene';
 
 interface CrateObject extends Phaser.Physics.Arcade.Sprite {
   hp: number;
@@ -173,7 +173,7 @@ export class GameScene extends Phaser.Scene {
   private stageOtherScore = 0;
   private pendingStageTimeBonus = 0;
   private stageTimeBonusGuard: TimeBonusGuardState | null = null;
-  private pendingNextStageId: StageId | null = null;
+  private pendingNextStageId: CampaignNextStageId | null = null;
   private credits: number = GAME_CONFIG.INITIAL_CREDITS;
   private rescuedAllies = 0;
   private lastEmittedElapsedSeconds = 0;
@@ -386,11 +386,12 @@ export class GameScene extends Phaser.Scene {
   private setupDebugKeys(): void {
     if (!import.meta.env.DEV) return;
     const kb = this.input.keyboard!;
-    // Capture F2 & F3 so browser shortcuts don't hijack debug controls,
+    // Capture debug keys so browser shortcuts don't hijack them,
     // and bind event-driven listeners so even instantaneous taps always fire.
     kb.addCapture([
       Phaser.Input.Keyboard.KeyCodes.F2,
       Phaser.Input.Keyboard.KeyCodes.F3,
+      Phaser.Input.Keyboard.KeyCodes.F4,
     ]);
 
     const onF2 = (event: KeyboardEvent): void => {
@@ -422,11 +423,32 @@ export class GameScene extends Phaser.Scene {
       this.debugWarpToBossArena();
     };
 
+    const onF4 = (event: KeyboardEvent): void => {
+      event.preventDefault();
+      if (
+        this.runRules.isPractice ||
+        this.isPaused ||
+        this.isContinueActive ||
+        this.isTransitioning ||
+        this.isGameOver ||
+        this.isStageEnding
+      ) return;
+
+      const data: ConvoySceneInitData = {
+        characterId: this.characterId,
+        carryOverState: this.captureCarryOverState(),
+      };
+      this.scene.stop(SCENE_KEYS.HUD);
+      this.scene.start(SCENE_KEYS.CONVOY, data);
+    };
+
     kb.on('keydown-F2', onF2);
     kb.on('keydown-F3', onF3);
+    kb.on('keydown-F4', onF4);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       kb.off('keydown-F2', onF2);
       kb.off('keydown-F3', onF3);
+      kb.off('keydown-F4', onF4);
     });
   }
 
@@ -2622,18 +2644,9 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // Either advance to the next stage (Stage 1 -> Stage 2) or fade to VictoryScene
     const nextStageId = this.stageConfig.nextStageId;
-    if (nextStageId !== null) {
-      this.time.delayedCall(1600, () => {
-        this.presentStageClearTally(nextStageId);
-      });
-      return;
-    }
-
-    // Final stage completed -> smooth fade-out into VictoryScene (which tallies time bonus once)
-    this.stageTransitionTimer = this.time.delayedCall(1700, () => {
-      this.transitionToVictoryScene();
+    this.stageTransitionTimer = this.time.delayedCall(1600, () => {
+      this.presentStageClearTally(nextStageId);
     });
   }
 
@@ -2649,8 +2662,10 @@ export class GameScene extends Phaser.Scene {
     };
   }
 
-  private presentStageClearTally(nextStageId: StageId): void {
-    const nextStage = getStageConfig(nextStageId);
+  private presentStageClearTally(nextStageId: CampaignNextStageId): void {
+    const nextStageName = nextStageId === 3
+      ? 'STAGE 3-1 - BLINDADO EN MOVIMIENTO'
+      : `${getStageConfig(2).name} — ${getStageConfig(2).subtitle}`;
     const tally = buildStageTally(this.buildCurrentStageTallyInput());
 
     this.stageTimeBonusGuard = createTimeBonusGuard(this.score);
@@ -2663,7 +2678,7 @@ export class GameScene extends Phaser.Scene {
     const clearSummary: StageClearSnapshot = {
       stageName: this.stageConfig.name,
       bossName: this.stageConfig.boss.warningName,
-      nextStageName: `${nextStage.name} — ${nextStage.subtitle}`,
+      nextStageName,
       score: tally.totalScore,
       tally,
     };
@@ -2691,7 +2706,7 @@ export class GameScene extends Phaser.Scene {
     return added;
   }
 
-  private beginNextStageTransition(nextStageId: StageId): void {
+  private beginNextStageTransition(nextStageId: CampaignNextStageId): void {
     if (this.isTransitioning) return;
     this.isTransitioning = true;
     this.pendingNextStageId = null;
@@ -2707,6 +2722,15 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.once(
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
+        if (nextStageId === 3) {
+          const data: ConvoySceneInitData = {
+            characterId: this.characterId,
+            carryOverState,
+          };
+          this.scene.stop(SCENE_KEYS.HUD);
+          this.scene.start(SCENE_KEYS.CONVOY, data);
+          return;
+        }
         this.scene.restart({
           stageId: nextStageId,
           characterId: this.characterId,
@@ -2731,33 +2755,6 @@ export class GameScene extends Phaser.Scene {
       () => {
         this.scene.stop(SCENE_KEYS.HUD);
         this.scene.start(SCENE_KEYS.CONTROLS);
-      }
-    );
-  }
-
-  private transitionToVictoryScene(): void {
-    if (this.isTransitioning) return;
-    this.isTransitioning = true;
-    this.stageTransitionTimer?.remove(false);
-    this.stageTransitionTimer = null;
-
-    soundManager.stopMusic();
-    const victoryData: VictorySceneData = {
-      stageScore: this.score,
-      rescuedAllies: this.rescuedAllies,
-      livesRemaining: this.player.getLives(),
-      characterId: this.characterId,
-      stageTally: this.buildCurrentStageTallyInput(),
-    };
-
-    const hudScene = this.scene.get(SCENE_KEYS.HUD);
-    hudScene?.cameras?.main?.fadeOut(650, 0, 0, 0);
-    this.cameras.main.fadeOut(650, 0, 0, 0);
-    this.cameras.main.once(
-      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
-      () => {
-        this.scene.stop(SCENE_KEYS.HUD);
-        this.scene.start(SCENE_KEYS.VICTORY, victoryData);
       }
     );
   }

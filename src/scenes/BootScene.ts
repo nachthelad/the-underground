@@ -15,7 +15,7 @@ import {
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
-import { hasStage2ShortcutFromUrl } from '../config/levels';
+import { getInitialStageFromUrl } from '../config/levels';
 import { registerPixelFont } from '../systems/PixelFont';
 
 /**
@@ -85,7 +85,10 @@ export class BootScene extends Phaser.Scene {
       );
     }
 
-    if (hasStage2ShortcutFromUrl()) {
+    const initialStage = getInitialStageFromUrl();
+    if (initialStage === 3) {
+      this.scene.start(SCENE_KEYS.CONVOY);
+    } else if (initialStage === 2) {
       this.scene.start(SCENE_KEYS.GAME, { stageId: 2 });
     } else {
       this.scene.start(SCENE_KEYS.TITLE);
