@@ -127,6 +127,8 @@ export class BootScene extends Phaser.Scene {
 
   private ensureSpritesheetFallbacks(): void {
     this.copyFallbackTexture(ASSET_KEYS.UI_PORTRAIT_KEN, ASSET_KEYS.UI_PORTRAIT);
+    this.copyFallbackTexture(ASSET_KEYS.BG_VICTORY_KEN, ASSET_KEYS.BG_VICTORY);
+    this.copyFallbackTexture(ASSET_KEYS.BG_EPILOGUE_KEN, ASSET_KEYS.BG_EPILOGUE);
     this.copyFallbackTexture(ASSET_KEYS.NACHO_PISTOL, TEXTURE_KEYS.PLAYER_STAND);
     this.copyFallbackTexture(ASSET_KEYS.NACHO_SHOTGUN, TEXTURE_KEYS.PLAYER_STAND);
     this.copyFallbackTexture(ASSET_KEYS.NACHO_ROCKET, TEXTURE_KEYS.PLAYER_STAND);

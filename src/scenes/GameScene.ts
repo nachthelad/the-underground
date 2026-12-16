@@ -2680,6 +2680,7 @@ export class GameScene extends Phaser.Scene {
       stageScore: this.score,
       rescuedAllies: this.rescuedAllies,
       livesRemaining: this.player.getLives(),
+      characterId: this.characterId,
       stageTally: this.buildCurrentStageTallyInput(),
     };
 

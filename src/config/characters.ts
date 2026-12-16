@@ -44,6 +44,8 @@ export interface CharacterConfig {
   readonly codename: string;
   readonly unlocked: boolean;
   readonly portraitKey: string | null;
+  readonly victoryBgKey?: string;
+  readonly epilogueBgKey?: string;
   readonly weaponSheets: CharacterWeaponSheets | null;
   readonly muzzleAnchorOffset: MuzzleAnchorOffset;
   readonly weaponMuzzleOffsets?: Readonly<Record<WeaponId, MuzzleAnchorOffset>>;
@@ -193,6 +195,8 @@ export const CHARACTERS: ReadonlyArray<CharacterConfig> = [
     codename: 'HEAVY ASSAULT',
     unlocked: true,
     portraitKey: ASSET_KEYS.UI_PORTRAIT,
+    victoryBgKey: ASSET_KEYS.BG_VICTORY,
+    epilogueBgKey: ASSET_KEYS.BG_EPILOGUE,
     weaponSheets: {
       pistol: ASSET_KEYS.NACHO_PISTOL,
       shotgun: ASSET_KEYS.NACHO_SHOTGUN,
@@ -214,6 +218,8 @@ export const CHARACTERS: ReadonlyArray<CharacterConfig> = [
     codename: 'TECH SPECIALIST',
     unlocked: true,
     portraitKey: ASSET_KEYS.UI_PORTRAIT_KEN,
+    victoryBgKey: ASSET_KEYS.BG_VICTORY_KEN,
+    epilogueBgKey: ASSET_KEYS.BG_EPILOGUE_KEN,
     weaponSheets: {
       pistol: ASSET_KEYS.KEN_PISTOL,
       shotgun: ASSET_KEYS.KEN_SHOTGUN,

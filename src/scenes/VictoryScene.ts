@@ -1,6 +1,11 @@
 import Phaser from 'phaser';
 import { ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import {
+  DEFAULT_CHARACTER_ID,
+  getCharacterConfig,
+  type CharacterId,
+} from '../config/characters';
+import {
   GAME_CONFIG,
   HUD_EVENTS,
   SCENE_KEYS,
@@ -29,6 +34,7 @@ import { touchControls } from '../ui/TouchControls';
 type VictoryPhase = 'tally' | 'tally_done' | 'epilogue' | 'exiting';
 
 export class VictoryScene extends Phaser.Scene {
+  private characterId: CharacterId = DEFAULT_CHARACTER_ID;
   private stageScore = 0;
   private rescuedAllies = 0;
   private livesRemaining = 0;
@@ -67,6 +73,7 @@ export class VictoryScene extends Phaser.Scene {
   }
 
   public init(data?: VictorySceneData): void {
+    this.characterId = data?.characterId ?? DEFAULT_CHARACTER_ID;
     const preTimeStageScore = Math.max(0, Math.floor(data?.stageScore ?? 0));
     this.rescuedAllies = Math.max(0, Math.floor(data?.rescuedAllies ?? 0));
     this.livesRemaining = Math.max(0, Math.floor(data?.livesRemaining ?? 0));
@@ -217,15 +224,17 @@ export class VictoryScene extends Phaser.Scene {
   private drawIndustrialSunsetBackdrop(): void {
     const w = GAME_CONFIG.WIDTH;
     const h = GAME_CONFIG.HEIGHT;
+    const charCfg = getCharacterConfig(this.characterId);
+    const victoryBgKey = charCfg.victoryBgKey ?? ASSET_KEYS.BG_VICTORY;
 
-    // Displays real assets/ui/victory_bg.png if loaded, or BootScene's procedural sunset fallback
+    // Displays character-specific victory bg if loaded, or BootScene's procedural sunset fallback
     this.add
-      .image(0, 0, ASSET_KEYS.BG_VICTORY)
+      .image(0, 0, victoryBgKey)
       .setOrigin(0, 0)
       .setDisplaySize(w, h);
 
     // Hero silhouette standing over the liberated underground (fallback mode)
-    if (!isRealAssetLoaded(ASSET_KEYS.BG_VICTORY)) {
+    if (!isRealAssetLoaded(victoryBgKey)) {
       const hasRealHero =
         isRealAssetLoaded(ASSET_KEYS.NACHO_PISTOL) ||
         isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET);
@@ -456,12 +465,14 @@ export class VictoryScene extends Phaser.Scene {
     const cx = w / 2;
     const cy = h / 2;
 
-    const hasRealEpilogueBg = isRealAssetLoaded(ASSET_KEYS.BG_EPILOGUE);
+    const charCfg = getCharacterConfig(this.characterId);
+    const epilogueBgKey = charCfg.epilogueBgKey ?? ASSET_KEYS.BG_EPILOGUE;
+    const hasRealEpilogueBg = isRealAssetLoaded(epilogueBgKey);
     const items: Phaser.GameObjects.GameObject[] = [];
 
     if (hasRealEpilogueBg) {
       const epilogueBg = this.add
-        .image(0, 0, ASSET_KEYS.BG_EPILOGUE)
+        .image(0, 0, epilogueBgKey)
         .setOrigin(0, 0)
         .setDisplaySize(w, h);
       items.push(epilogueBg);

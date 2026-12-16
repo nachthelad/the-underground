@@ -193,6 +193,7 @@ export interface VictorySceneData {
   stageScore: number;
   rescuedAllies: number;
   livesRemaining: number;
+  characterId?: CharacterId;
   stageTally?: StageTallyInput;
   practice?: boolean;
 }

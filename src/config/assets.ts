@@ -5,6 +5,8 @@ export const ASSET_KEYS = {
   BG_TITLE: 'bg_title',
   BG_VICTORY: 'bg_victory',
   BG_EPILOGUE: 'bg_epilogue',
+  BG_VICTORY_KEN: 'bg_victory_ken',
+  BG_EPILOGUE_KEN: 'bg_epilogue_ken',
 
   // Parallax backgrounds (horizontally tileable)
   S1_BG_FAR: 's1_bg_far',
@@ -203,6 +205,20 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
   {
     key: ASSET_KEYS.BG_EPILOGUE,
     path: 'assets/ui/epilogue_bg.png',
+    width: 480,
+    height: 270,
+    category: 'ui',
+  },
+  {
+    key: ASSET_KEYS.BG_VICTORY_KEN,
+    path: 'assets/ui/victory_bg_ken.png',
+    width: 480,
+    height: 270,
+    category: 'ui',
+  },
+  {
+    key: ASSET_KEYS.BG_EPILOGUE_KEN,
+    path: 'assets/ui/epilogue_bg_ken.png',
     width: 480,
     height: 270,
     category: 'ui',

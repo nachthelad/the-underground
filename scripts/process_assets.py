@@ -44,6 +44,8 @@ STATIC_SPECS: tuple[StaticAssetSpec, ...] = (
     StaticAssetSpec("ui/title_bg.png", 480, 270, "exact"),
     StaticAssetSpec("ui/victory_bg.png", 480, 270, "exact"),
     StaticAssetSpec("ui/epilogue_bg.png", 480, 270, "exact"),
+    StaticAssetSpec("ui/victory_bg_ken.png", 480, 270, "exact"),
+    StaticAssetSpec("ui/epilogue_bg_ken.png", 480, 270, "exact"),
     # Fondos Parallax (tileables horizontalmente)
     StaticAssetSpec("backgrounds/stage1_far.png", 480, 270, "exact"),
     StaticAssetSpec("backgrounds/stage1_mid.png", 480, 270, "exact"),
@@ -1000,6 +1002,8 @@ def verify_all_outputs() -> None:
         "ui/title_bg.png": (480, 270),
         "ui/victory_bg.png": (480, 270),
         "ui/epilogue_bg.png": (480, 270),
+        "ui/victory_bg_ken.png": (480, 270),
+        "ui/epilogue_bg_ken.png": (480, 270),
         "backgrounds/stage1_far.png": (480, 270),
         "backgrounds/stage1_mid.png": (480, 270),
         "backgrounds/stage2_far.png": (480, 270),
