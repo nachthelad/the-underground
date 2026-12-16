@@ -1,6 +1,7 @@
 export const ASSET_KEYS = {
   // UI & Fullscreen screens
   UI_PORTRAIT: 'ui_portrait',
+  UI_PORTRAIT_KEN: 'ui_portrait_ken',
   BG_TITLE: 'bg_title',
   BG_VICTORY: 'bg_victory',
   BG_EPILOGUE: 'bg_epilogue',
@@ -17,6 +18,10 @@ export const ASSET_KEYS = {
   NACHO_SHOTGUN: 'nacho_shotgun',
   NACHO_ROCKET: 'nacho_rocket',
   NACHO_LASER: 'nacho_laser',
+  KEN_PISTOL: 'ken_pistol',
+  KEN_SHOTGUN: 'ken_shotgun',
+  KEN_ROCKET: 'ken_rocket',
+  KEN_LASER: 'ken_laser',
   TROOPER_SHEET: 'trooper_sheet',
   RIFLEMAN_SHEET: 'rifleman_sheet',
   DRONE_SHEET: 'drone_sheet',
@@ -170,6 +175,13 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
   {
     key: ASSET_KEYS.UI_PORTRAIT,
     path: 'assets/ui/portrait_1p.png',
+    width: 48,
+    height: 48,
+    category: 'ui',
+  },
+  {
+    key: ASSET_KEYS.UI_PORTRAIT_KEN,
+    path: 'assets/ui/portrait_ken.png',
     width: 48,
     height: 48,
     category: 'ui',
@@ -455,6 +467,22 @@ export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
   createCharacterWeaponSheetDef(
     ASSET_KEYS.NACHO_LASER,
     'assets/sprites/nacho_laser.png'
+  ),
+  createCharacterWeaponSheetDef(
+    ASSET_KEYS.KEN_PISTOL,
+    'assets/sprites/ken_pistol.png'
+  ),
+  createCharacterWeaponSheetDef(
+    ASSET_KEYS.KEN_SHOTGUN,
+    'assets/sprites/ken_shotgun.png'
+  ),
+  createCharacterWeaponSheetDef(
+    ASSET_KEYS.KEN_ROCKET,
+    'assets/sprites/ken_rocket.png'
+  ),
+  createCharacterWeaponSheetDef(
+    ASSET_KEYS.KEN_LASER,
+    'assets/sprites/ken_laser.png'
   ),
   {
     key: ASSET_KEYS.PLAYER_SHEET,

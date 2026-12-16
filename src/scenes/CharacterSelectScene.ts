@@ -522,7 +522,19 @@ export class CharacterSelectScene extends Phaser.Scene {
       this.detailNameText.setTint(0xfacc15);
       this.detailSubText.setText('READY FOR SUBTERRANEAN DEPLOYMENT');
       this.detailSubText.setTint(0x38bdf8);
-      this.detailHeroSprite?.setVisible(true);
+      if (this.detailHeroSprite) {
+        const previewSheetKey = current.weaponSheets?.pistol ?? ASSET_KEYS.NACHO_PISTOL;
+        const hasCharSheet = isRealAssetLoaded(previewSheetKey);
+        const sheetKey = hasCharSheet ? previewSheetKey : ASSET_KEYS.PLAYER_SHEET;
+        this.detailHeroSprite.setTexture(sheetKey);
+        safePlay(
+          this.detailHeroSprite,
+          hasCharSheet
+            ? getPlayerAnimKey(previewSheetKey, 'idle')
+            : ANIM_KEYS.PLAYER_IDLE
+        );
+        this.detailHeroSprite.setVisible(true);
+      }
 
       const vals = [
         current.stats?.firepower ?? 3,

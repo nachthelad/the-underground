@@ -40,6 +40,7 @@ class StaticAssetSpec:
 STATIC_SPECS: tuple[StaticAssetSpec, ...] = (
     # UI y Pantallas
     StaticAssetSpec("ui/portrait_1p.png", 48, 48, "exact"),
+    StaticAssetSpec("ui/portrait_ken.png", 48, 48, "exact"),
     StaticAssetSpec("ui/title_bg.png", 480, 270, "exact"),
     StaticAssetSpec("ui/victory_bg.png", 480, 270, "exact"),
     StaticAssetSpec("ui/epilogue_bg.png", 480, 270, "exact"),
@@ -806,23 +807,21 @@ def build_explosion_sheet() -> None:
     )
 
 
-def build_nacho_weapon_sheets() -> None:
+def build_character_weapon_sheets(
+    specs: list[tuple[str, str, set[int]]],
+    shoot_up_filename: str,
+) -> None:
     """
-    Procesa los 4 sprite sheets 4x4 de Nacho (pistol, shotgun, rocket, laser)
-    desde art-src/nacho_<weapon>_raw.png, anexa los 2 frames de
-    jump_up desde art-src/nacho_shoot_up.png (grilla 4x2) y
-    exporta las tiras horizontales 1152x64 (18 frames de 64x64) con NEAREST.
+    Procesa los 4 sprite sheets 4x4 de un personaje (pistol, shotgun, rocket, laser)
+    desde art-src/<raw_name>, anexa los 2 frames de jump_up desde
+    art-src/<shoot_up_filename> (grilla 4x2) y exporta las tiras horizontales
+    1152x64 (18 frames de 64x64) con NEAREST (luego build_new_sprites anexa melee
+    para completar los 20 frames / 1280x64).
 
     Mapa de frames (idéntico en los 4 sheets):
       0-1: idle | 2-3: aim_up | 4-7: run | 8-9: jump | 10-11: jump_down
       12-13: crouch | 14-15: shoot | 16-17: jump_up
     """
-    specs: list[tuple[str, str, set[int]]] = [
-        ("nacho_pistol_raw.png", "sprites/nacho_pistol.png", {3}),
-        ("nacho_shotgun_raw.png", "sprites/nacho_shotgun.png", set()),
-        ("nacho_rocket_raw.png", "sprites/nacho_rocket.png", set()),
-        ("nacho_laser_raw.png", "sprites/nacho_laser.png", set()),
-    ]
     jump_indices = {8, 9, 10, 11, 16, 17}
     alpha_threshold = 128
 
@@ -875,8 +874,8 @@ def build_nacho_weapon_sheets() -> None:
     if not extracted:
         return
 
-    # Cargar los 2 frames de jump_up por arma desde art-src/nacho_shoot_up.png (4 cols x 2 rows)
-    shoot_up_src = ART_SRC_DIR / "nacho_shoot_up.png"
+    # Cargar los 2 frames de jump_up por arma desde art-src/<shoot_up_filename> (4 cols x 2 rows)
+    shoot_up_src = ART_SRC_DIR / shoot_up_filename
     shoot_up_by_col: list[list[Image.Image]] = []
     shoot_up_max_w = 1
     shoot_up_max_h = 1
@@ -906,7 +905,7 @@ def build_nacho_weapon_sheets() -> None:
                     col_frames.append(trimmed)
                 shoot_up_by_col.append(col_frames)
     else:
-        print("[WARN]    art-src/nacho_shoot_up.png no encontrado; se omiten frames jump_up")
+        print(f"[WARN]    art-src/{shoot_up_filename} no encontrado; se omiten frames jump_up")
 
     # Escala proporcional uniforme entre los 4 sheets (deja 2px de margen superior para aim_up)
     scale = min(62 / global_max_w, 62 / global_max_h)
@@ -970,9 +969,34 @@ def build_nacho_weapon_sheets() -> None:
         )
 
 
+def build_nacho_weapon_sheets() -> None:
+    build_character_weapon_sheets(
+        [
+            ("nacho_pistol_raw.png", "sprites/nacho_pistol.png", {3}),
+            ("nacho_shotgun_raw.png", "sprites/nacho_shotgun.png", set()),
+            ("nacho_rocket_raw.png", "sprites/nacho_rocket.png", set()),
+            ("nacho_laser_raw.png", "sprites/nacho_laser.png", set()),
+        ],
+        "nacho_shoot_up.png",
+    )
+
+
+def build_ken_weapon_sheets() -> None:
+    build_character_weapon_sheets(
+        [
+            ("ken_pistol_raw.png", "sprites/ken_pistol.png", {3}),
+            ("ken_shotgun_raw.png", "sprites/ken_shotgun.png", set()),
+            ("ken_rocket_raw.png", "sprites/ken_rocket.png", set()),
+            ("ken_laser_raw.png", "sprites/ken_laser.png", set()),
+        ],
+        "ken_shoot_up.png",
+    )
+
+
 def verify_all_outputs() -> None:
     expected: dict[str, tuple[int, int]] = {
         "ui/portrait_1p.png": (48, 48),
+        "ui/portrait_ken.png": (48, 48),
         "ui/title_bg.png": (480, 270),
         "ui/victory_bg.png": (480, 270),
         "ui/epilogue_bg.png": (480, 270),
@@ -997,6 +1021,10 @@ def verify_all_outputs() -> None:
         "sprites/nacho_shotgun.png": (1280, 64),
         "sprites/nacho_rocket.png": (1280, 64),
         "sprites/nacho_laser.png": (1280, 64),
+        "sprites/ken_pistol.png": (1280, 64),
+        "sprites/ken_shotgun.png": (1280, 64),
+        "sprites/ken_rocket.png": (1280, 64),
+        "sprites/ken_laser.png": (1280, 64),
         "sprites/shield_trooper.png": (512, 64),
         "sprites/rifleman.png": (512, 64),
         "fx/melee_slash.png": (192, 48),
@@ -1066,6 +1094,7 @@ def main() -> None:
     print("\n=== 2. Procesando y ensamblando sprite sheets y jefes ===")
     build_boss_sprites()
     build_nacho_weapon_sheets()
+    build_ken_weapon_sheets()
     build_player_sheet()
     build_shield_trooper_sheet()
     build_spider_drone_sheet()

@@ -32,6 +32,7 @@ from process_assets import (
 )
 
 NACHO_SHEETS = ("nacho_pistol", "nacho_shotgun", "nacho_rocket", "nacho_laser")
+KEN_SHEETS = ("ken_pistol", "ken_shotgun", "ken_rocket", "ken_laser")
 BASE_FRAMES = 18
 
 
@@ -61,22 +62,22 @@ def build_rifleman() -> None:
     print(f"[SHEET]   sprites/rifleman.png  8 frames -> {out.width}x{out.height}")
 
 
-def build_nacho_melee() -> None:
-    src = find_raw("nacho_melee_raw")
+def build_character_melee(raw_stem: str, sheets: tuple[str, ...]) -> None:
+    src = find_raw(raw_stem)
     if not src:
-        print("[WARN]    nacho melee: falta art-src/nacho_melee_raw")
+        print(f"[WARN]    {raw_stem}: falta art-src/{raw_stem}")
         return
 
     frames = split_horizontal_frames(remove_magenta_background(Image.open(src)), 3)[:2]
 
     # Escala: igualar la altura de la pose de guardia (frame 0) con la altura del idle actual
-    ref_sheet = ASSETS_DIR / "sprites/nacho_pistol.png"
+    ref_sheet = ASSETS_DIR / f"sprites/{sheets[0]}.png"
     with Image.open(ref_sheet) as ref:
         idle_bbox = ref.crop((0, 0, 64, 64)).getbbox()
     idle_h = idle_bbox[3] - idle_bbox[1] if idle_bbox else 52
     scale = (idle_h * 0.95) / frames[0].height
 
-    target_cx = 30  # mismo centro de torso que build_nacho_weapon_sheets()
+    target_cx = 30  # mismo centro de torso que build_character_weapon_sheets()
 
     def hips_center(sprite: Image.Image) -> float:
         sw, sh = sprite.size
@@ -98,7 +99,7 @@ def build_nacho_melee() -> None:
         x_bias = round(target_cx - hips_center(resized)) - (64 - nw) // 2
         cells.append(place_frame(resized, 64, 64, 1.0, anchor="bottom", x_bias=x_bias))
 
-    for name in NACHO_SHEETS:
+    for name in sheets:
         dst = ASSETS_DIR / f"sprites/{name}.png"
         if not dst.is_file():
             print(f"[WARN]    {name}.png no existe")
@@ -112,6 +113,14 @@ def build_nacho_melee() -> None:
         )
         out.save(dst, format="PNG", optimize=True)
         print(f"[SHEET]   sprites/{name}.png  {BASE_FRAMES}+2 frames -> {out.width}x{out.height}")
+
+
+def build_nacho_melee() -> None:
+    build_character_melee("nacho_melee_raw", NACHO_SHEETS)
+
+
+def build_ken_melee() -> None:
+    build_character_melee("ken_melee_raw", KEN_SHEETS)
 
 
 def build_melee_slash_fx() -> None:
@@ -147,6 +156,7 @@ def build_melee_slash_fx() -> None:
 def main() -> None:
     build_rifleman()
     build_nacho_melee()
+    build_ken_melee()
     build_melee_slash_fx()
 
 

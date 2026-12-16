@@ -1,7 +1,7 @@
 import { ASSET_KEYS } from './assets';
 import type { WeaponId } from './weapons';
 
-export type CharacterId = 'nacho_cheese' | 'slot_2' | 'slot_3' | 'slot_4';
+export type CharacterId = 'nacho_cheese' | 'ken_burgees' | 'slot_3' | 'slot_4';
 
 export interface CharacterWeaponSheets {
   readonly pistol: string;
@@ -126,6 +126,65 @@ const NACHO_WEAPON_MUZZLE_OFFSETS: Readonly<Record<WeaponId, MuzzleAnchorOffset>
   },
 };
 
+const KEN_WEAPON_MUZZLE_OFFSETS: Readonly<Record<WeaponId, MuzzleAnchorOffset>> = {
+  PISTOL: {
+    standX: 22,
+    standY: -45,
+    crouchX: 21,
+    crouchY: -30,
+    jumpX: 24,
+    jumpY: -48,
+    upX: 7,
+    upY: -61,
+    jumpUpX: 1,
+    jumpUpY: -61,
+    downX: 6,
+    downY: -13,
+  },
+  SHOTGUN: {
+    standX: 29,
+    standY: -42,
+    crouchX: 24,
+    crouchY: -24,
+    jumpX: 25,
+    jumpY: -40,
+    upX: 4,
+    upY: -61,
+    jumpUpX: 3,
+    jumpUpY: -62,
+    downX: 7,
+    downY: -12,
+  },
+  ROCKET: {
+    standX: 22,
+    standY: -36,
+    crouchX: 21,
+    crouchY: -23,
+    jumpX: 22,
+    jumpY: -39,
+    upX: 0,
+    upY: -62,
+    jumpUpX: 2,
+    jumpUpY: -60,
+    downX: 4,
+    downY: -9,
+  },
+  LASER: {
+    standX: 22,
+    standY: -36,
+    crouchX: 21,
+    crouchY: -24,
+    jumpX: 22,
+    jumpY: -39,
+    upX: 0,
+    upY: -62,
+    jumpUpX: -1,
+    jumpUpY: -63,
+    downX: 4,
+    downY: -9,
+  },
+};
+
 export const CHARACTERS: ReadonlyArray<CharacterConfig> = [
   {
     id: 'nacho_cheese',
@@ -149,14 +208,25 @@ export const CHARACTERS: ReadonlyArray<CharacterConfig> = [
     },
   },
   {
-    id: 'slot_2',
-    name: 'SOON',
-    shortName: '???',
-    codename: 'CLASSIFIED',
-    unlocked: false,
-    portraitKey: null,
-    weaponSheets: null,
-    muzzleAnchorOffset: DEFAULT_MUZZLE_ANCHOR,
+    id: 'ken_burgees',
+    name: 'KEN BURGEES',
+    shortName: 'KEN',
+    codename: 'TECH SPECIALIST',
+    unlocked: true,
+    portraitKey: ASSET_KEYS.UI_PORTRAIT_KEN,
+    weaponSheets: {
+      pistol: ASSET_KEYS.KEN_PISTOL,
+      shotgun: ASSET_KEYS.KEN_SHOTGUN,
+      rocket: ASSET_KEYS.KEN_ROCKET,
+      laser: ASSET_KEYS.KEN_LASER,
+    },
+    muzzleAnchorOffset: KEN_WEAPON_MUZZLE_OFFSETS.PISTOL,
+    weaponMuzzleOffsets: KEN_WEAPON_MUZZLE_OFFSETS,
+    stats: {
+      firepower: 4,
+      speed: 5,
+      armor: 2,
+    },
   },
   {
     id: 'slot_3',
