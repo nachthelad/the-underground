@@ -124,6 +124,8 @@ export class GameScene extends Phaser.Scene {
   private player!: Player;
   private bgFar!: Phaser.GameObjects.TileSprite;
   private bgMid!: Phaser.GameObjects.TileSprite;
+  private openingShield: ShieldTrooper | null = null;
+  private meleeHint: Phaser.GameObjects.Container | null = null;
 
   private groundGroup!: Phaser.Physics.Arcade.StaticGroup;
   private oneWayPlatforms!: Phaser.Physics.Arcade.StaticGroup;
@@ -247,6 +249,8 @@ export class GameScene extends Phaser.Scene {
     this.supplyCageActive = false;
     this.lavaTiles = [];
     this.magmaHazards = [];
+    this.openingShield = null;
+    this.meleeHint = null;
     this.idleAdvanceX = this.stageConfig.spawnX;
     this.idleTimerMs = 0;
     this.lastSafePos = {
@@ -336,6 +340,7 @@ export class GameScene extends Phaser.Scene {
     this.updateLastSafePosition();
     this.waveManager.update(this.player.x);
     this.updateCamera();
+    this.updateMeleeHint();
     this.updateParallax();
     this.animateLavaSurface(delta);
 
@@ -480,6 +485,12 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0, 0)
       .setScrollFactor(0)
       .setDepth(DEPTHS.BG_MID);
+
+    this.add
+      .rectangle(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x080c14, 0.25)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(DEPTHS.BG_MID + 0.5);
 
     for (let x = 160; x < worldW; x += 400) {
       const meters = Math.round((x / worldW) * 1000);
@@ -650,6 +661,19 @@ export class GameScene extends Phaser.Scene {
     const pal = this.stageConfig.palette;
     this.groundGroup = this.physics.add.staticGroup();
     this.oneWayPlatforms = this.physics.add.staticGroup();
+    const surfaceEdges = this.add.graphics().setDepth(DEPTHS.PLATFORMS + 1);
+    const volcanic = this.stageConfig.id === 2;
+
+    const markWalkableEdge = (x: number, y: number, width: number): void => {
+      surfaceEdges.fillStyle(volcanic ? 0xfed7aa : 0xbae6fd, 0.9);
+      surfaceEdges.fillRect(x, y, width, 1);
+      surfaceEdges.fillStyle(volcanic ? 0x9a3412 : 0x1e3a52, 0.88);
+      surfaceEdges.fillRect(x, y + 1, width, 1);
+      surfaceEdges.fillStyle(volcanic ? 0xfb923c : 0x7dd3fc, 0.88);
+      for (let offset = 4; offset + 3 < width; offset += 16) {
+        surfaceEdges.fillRect(x + offset, y + 2, 3, 1);
+      }
+    };
 
     // Segmented ground floor blocks
     for (const seg of this.stageConfig.groundSegments) {
@@ -664,6 +688,7 @@ export class GameScene extends Phaser.Scene {
         .setOrigin(0, 0)
         .setDepth(DEPTHS.PLATFORMS);
 
+      markWalkableEdge(seg.x, GAME_CONFIG.GROUND_Y, seg.width);
       this.groundGroup.add(tile);
       const body = tile.body as Phaser.Physics.Arcade.StaticBody;
       body.updateFromGameObject();
@@ -676,6 +701,7 @@ export class GameScene extends Phaser.Scene {
         .setOrigin(0, 0)
         .setDepth(DEPTHS.PLATFORMS);
 
+      markWalkableEdge(def.x, def.y, def.width);
       if (def.solid) {
         this.groundGroup.add(tile);
         const body = tile.body as Phaser.Physics.Arcade.StaticBody;
@@ -908,11 +934,14 @@ export class GameScene extends Phaser.Scene {
           patrolMaxX: def.patrolMaxX,
         });
       } else {
-        enemy = new ShieldTrooper(this, def.x, def.y, this.enemyCallbacks, {
+        const trooper = new ShieldTrooper(this, def.x, def.y, this.enemyCallbacks, {
           variant: def.variant,
+          firstShotDelayMs: def.introducesMelee ? 2600 : undefined,
           patrolMinX: def.patrolMinX,
           patrolMaxX: def.patrolMaxX,
         });
+        if (def.introducesMelee) this.openingShield = trooper;
+        enemy = trooper;
       }
       this.enemies.add(enemy);
     }
@@ -937,6 +966,43 @@ export class GameScene extends Phaser.Scene {
       const pickup = new Pickup(this, spec.x, spec.y, spec.kind, false);
       this.pickups.add(pickup);
     }
+  }
+
+  private updateMeleeHint(): void {
+    const shield = this.openingShield;
+    if (!shield) return;
+
+    if (!shield.active || shield.getIsDead()) {
+      this.meleeHint?.destroy();
+      this.meleeHint = null;
+      this.openingShield = null;
+      return;
+    }
+
+    const distance = shield.x - this.player.x;
+    const relevant = !this.player.getIsDead() && distance >= -48 && distance <= 220;
+    if (!relevant || this.meleeHint) {
+      this.meleeHint?.setVisible(relevant);
+      return;
+    }
+
+    const touch = touchControls.isTouchEnabled();
+    const plate = this.add.rectangle(0, 0, 278, 31, 0x101722, 0.96)
+      .setStrokeStyle(1, 0xfbbf24);
+    const label = createPixelText(this, 0, -7, 'EL ESCUDO BLOQUEA DE FRENTE', 8, 0xfde68a)
+      .setOrigin(0.5);
+    const instruction = createPixelText(
+      this,
+      0,
+      6,
+      touch ? 'ACERCATE Y DISPARA PARA GOLPEAR' : 'ACERCATE Y USA J PARA GOLPEAR',
+      8,
+      0xe2e8f0
+    ).setOrigin(0.5);
+
+    this.meleeHint = this.add.container(GAME_CONFIG.WIDTH / 2, 99, [plate, label, instruction])
+      .setScrollFactor(0)
+      .setDepth(DEPTHS.FLOATING_TEXT - 1);
   }
 
   private createWaveManager(): void {
@@ -1777,7 +1843,7 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.player, this.enemies, (a, b) => {
       if (this.isGameOver || this.isStageEnding) return;
       const enemyObj = a instanceof Enemy ? a : b instanceof Enemy ? b : null;
-      if (!enemyObj || enemyObj.getIsDead()) return;
+      if (!enemyObj?.dealsContactDamage || enemyObj.getIsDead()) return;
       if (this.player.isInvulnerable(this.gameClock.now)) return;
       this.player.takeHit(this.gameClock.now, enemyObj.x);
     });

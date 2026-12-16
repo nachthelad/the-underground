@@ -74,6 +74,7 @@ export interface RoamingEnemyDef {
   readonly y: number;
   readonly patrolMinX?: number;
   readonly patrolMaxX?: number;
+  readonly introducesMelee?: boolean;
 }
 
 export interface AllySpawnDef {
@@ -203,10 +204,16 @@ export const STAGE_1: StageConfig = {
     { x: 2114, y: 184 - CRATE_CONFIG.HEIGHT / 2, drop: 'EXTRA_LIFE' },
   ],
   roamingEnemies: [
-    { kind: 'RIFLEMAN', x: 330, y: GROUND_Y },
-    { kind: 'SHIELD_TROOPER', x: 390, y: GROUND_Y },
+    {
+      kind: 'SHIELD_TROOPER',
+      x: 364,
+      y: GROUND_Y,
+      patrolMinX: 326,
+      introducesMelee: true,
+    },
+    { kind: 'RIFLEMAN', x: 644, y: GROUND_Y, patrolMinX: 612 },
+    { kind: 'SPIDER_DRONE', x: 760, y: 118 },
     { kind: 'RIFLEMAN', x: 1180, y: GROUND_Y },
-    { kind: 'SPIDER_DRONE', x: 560, y: 118 },
   ],
   allies: [
     { x: 256, y: 186, drop: 'SHOTGUN' },

@@ -196,14 +196,6 @@ export class VulcanBoss extends Enemy {
 
     this.bossCallbacks.onHpChanged(this.hp, this.maxHp, this.enraged);
 
-    // Damage flash
-    this.setTintFill(isCoreHit ? 0xfef08a : 0xffffff);
-    this.scene.time.delayedCall(65, () => {
-      if (this.active && !this.isDead) {
-        this.restoreBaseTint();
-      }
-    });
-
     return 'damaged';
   }
 

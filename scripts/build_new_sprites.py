@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw
 from process_assets import (
     ART_SRC_DIR,
     ASSETS_DIR,
+    lift_infantry_contrast,
     pack_strip,
     place_frame,
     remove_magenta_background,
@@ -56,7 +57,7 @@ def build_rifleman() -> None:
         place_frame(f, 64, 64, scale, anchor="bottom", x_bias=3 if i == 6 else 0)
         for i, f in enumerate(frames)
     ]
-    out = pack_strip(cells, 64, 64)
+    out = pack_strip([lift_infantry_contrast(cell) for cell in cells], 64, 64)
     dst = ASSETS_DIR / "sprites/rifleman.png"
     out.save(dst, format="PNG", optimize=True)
     print(f"[SHEET]   sprites/rifleman.png  8 frames -> {out.width}x{out.height}")

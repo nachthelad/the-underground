@@ -190,6 +190,50 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
     await context.close();
   });
 
+  test('keeps BOMB out of the canvas when possible without shrinking its touch target', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await tapCanvasGamePoint(page, cdp, 240, 222, 1);
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'ControlsScene');
+    await tapCanvasGamePoint(page, cdp, 343, 228, 2);
+    await expect(page.locator('html')).toHaveAttribute('data-practice', 'true');
+    const bomb = page.locator('#tc-btn-bomb');
+    const canvas = page.locator('canvas');
+    await expect(bomb).toHaveClass(/tc-bomb-in-gutter/);
+    await expect.poll(async () => {
+      const [frame, button] = await Promise.all([canvas.boundingBox(), bomb.boundingBox()]);
+      return button!.x - (frame!.x + frame!.width);
+    }).toBeGreaterThanOrEqual(6);
+
+    await page.evaluate(async () => {
+      if (document.fullscreenElement) await document.exitFullscreen();
+    });
+    await page.setViewportSize({ width: 700, height: 390 });
+    await expect(bomb).not.toHaveClass(/tc-bomb-in-gutter/);
+    const button = (await bomb.boundingBox())!;
+    expect(button.width).toBeGreaterThanOrEqual(48);
+    expect(button.height).toBeGreaterThanOrEqual(48);
+
+    const point = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ ...point, id: 3 }],
+    });
+    await expect(bomb).toHaveClass(/is-pressed/);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(bomb).not.toHaveClass(/is-pressed/);
+    await context.close();
+  });
+
   test('keeps desktop flow unchanged without touch controls or practice param', async ({
     page,
   }) => {

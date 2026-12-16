@@ -14,13 +14,16 @@ export interface ShieldTrooperOptions {
   patrolMinX?: number;
   patrolMaxX?: number;
   variant?: ShieldTrooperVariant;
+  firstShotDelayMs?: number;
 }
 
 export class ShieldTrooper extends Enemy {
   private readonly patrolMinX: number | null;
   private readonly patrolMaxX: number | null;
   private readonly usesRealSheet: boolean;
+  private readonly firstShotDelayMs: number;
   public readonly variant: ShieldTrooperVariant;
+  public override readonly dealsContactDamage = false;
 
   private burstRemaining = 0;
   private nextActionAt = 0;
@@ -56,6 +59,7 @@ export class ShieldTrooper extends Enemy {
     );
 
     this.usesRealSheet = usesRealSheet;
+    this.firstShotDelayMs = options?.firstShotDelayMs ?? 650;
     this.variant = variant;
     this.patrolMinX = options?.patrolMinX ?? null;
     this.patrolMaxX = options?.patrolMaxX ?? null;
@@ -85,7 +89,7 @@ export class ShieldTrooper extends Enemy {
   }
 
   protected override onActivated(time: number): void {
-    this.nextActionAt = time + 650;
+    this.nextActionAt = time + this.firstShotDelayMs;
   }
 
   protected override isHitBlocked(source: DamageSource): boolean {
