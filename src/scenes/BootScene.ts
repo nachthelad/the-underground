@@ -162,6 +162,25 @@ export class BootScene extends Phaser.Scene {
       ASSET_KEYS.PICKUP_SHEET,
       TEXTURE_KEYS.PICKUP_SHOTGUN
     );
+    this.copyFallbackTexture(ASSET_KEYS.S3_BG_FAR, ASSET_KEYS.S1_BG_FAR);
+    this.copyFallbackTexture(ASSET_KEYS.S3_BG_NEAR, ASSET_KEYS.S1_BG_MID);
+    this.copyFallbackTexture(
+      ASSET_KEYS.CONVOY_JET_TROOPER,
+      TEXTURE_KEYS.ENEMY_SPIDER_DRONE
+    );
+    this.copyFallbackTexture(
+      ASSET_KEYS.CONVOY_JET_SHEET,
+      TEXTURE_KEYS.ENEMY_SPIDER_DRONE
+    );
+    this.copyFallbackTexture(
+      ASSET_KEYS.CONVOY_RIFLEMAN_LEAP,
+      TEXTURE_KEYS.ENEMY_RIFLEMAN
+    );
+    this.copyFallbackTexture(
+      ASSET_KEYS.CONVOY_TROOPER_LEAP,
+      TEXTURE_KEYS.ENEMY_SHIELD_TROOPER
+    );
+    this.copyFallbackTexture(ASSET_KEYS.CONVOY_DECK_FIRE, TEXTURE_KEYS.VULCAN_FIREBALL);
   }
 
   private registerSpritesheetAnimations(): void {

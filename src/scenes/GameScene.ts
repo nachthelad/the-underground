@@ -93,7 +93,7 @@ import {
 } from '../systems/WaveManager';
 import { touchControls } from '../ui/TouchControls';
 import { spawnExplosionSprite, spawnMuzzleFlash } from '../utils/combatEffects';
-import { getEntityCenterY, safePlay } from '../utils/spriteHelpers';
+import { drawRappelRope, getEntityCenterY, safePlay } from '../utils/spriteHelpers';
 import type { ConvoySceneInitData } from './ConvoyScene';
 
 interface CrateObject extends Phaser.Physics.Arcade.Sprite {
@@ -1467,36 +1467,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     const ropeGfx = this.add.graphics().setDepth(DEPTHS.ENEMIES - 1);
-    const drawRope = (rx: number, bottomY: number): void => {
-      if (!ropeGfx.scene) return;
-      ropeGfx.clear();
-      const endY = Math.max(0, Math.round(bottomY));
-      if (endY <= 0) return;
-
-      if (heavyCable) {
-        // Dark steel cable for MechWalker
-        ropeGfx.fillStyle(0x141218, 1);
-        ropeGfx.fillRect(rx - 2, 0, 4, endY);
-        ropeGfx.fillStyle(0x64748b, 1);
-        ropeGfx.fillRect(rx - 1, 0, 2, endY);
-        for (let ry = 4; ry < endY; ry += 8) {
-          ropeGfx.fillStyle(0x94a3b8, 1);
-          ropeGfx.fillRect(rx - 1, ry, 2, 2);
-        }
-      } else {
-        // Braided tactical rappel rope for ShieldTrooper
-        ropeGfx.fillStyle(0x1e1814, 1);
-        ropeGfx.fillRect(rx - 2, 0, 4, endY);
-        ropeGfx.fillStyle(0xa8845a, 1);
-        ropeGfx.fillRect(rx - 1, 0, 2, endY);
-        for (let ry = 2; ry < endY; ry += 5) {
-          ropeGfx.fillStyle(0xd6b88d, 1);
-          ropeGfx.fillRect(rx - 1, ry, 1, 2);
-          ropeGfx.fillStyle(0x6b4f32, 1);
-          ropeGfx.fillRect(rx, ry + 2, 1, 2);
-        }
-      }
-    };
+    const drawRope = (x: number, y: number): void => drawRappelRope(ropeGfx, x, y, heavyCable);
 
     const anchorOffsetY = heavyCable ? 44 : 28;
     const ropeX = enemy.x;
@@ -2664,7 +2635,7 @@ export class GameScene extends Phaser.Scene {
 
   private presentStageClearTally(nextStageId: CampaignNextStageId): void {
     const nextStageName = nextStageId === 3
-      ? 'STAGE 3-1 - BLINDADO EN MOVIMIENTO'
+      ? 'STAGE 3-1 — ARMORED CONVOY'
       : `${getStageConfig(2).name} — ${getStageConfig(2).subtitle}`;
     const tally = buildStageTally(this.buildCurrentStageTallyInput());
 

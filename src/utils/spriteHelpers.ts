@@ -89,3 +89,40 @@ export function getEntityCenterY(
   }
   return sprite.y - sprite.displayHeight * 0.45;
 }
+
+/** Draws the same braided rope or steel cable used for vertical entries and exits. */
+export function drawRappelRope(
+  rope: Phaser.GameObjects.Graphics,
+  rx: number,
+  bottomY: number,
+  heavyCable = false
+): void {
+  if (!rope.scene) return;
+  rope.clear();
+  const endY = Math.max(0, Math.round(bottomY));
+  if (endY <= 0) return;
+
+  if (heavyCable) {
+    // Dark steel cable for MechWalker
+    rope.fillStyle(0x141218, 1);
+    rope.fillRect(rx - 2, 0, 4, endY);
+    rope.fillStyle(0x64748b, 1);
+    rope.fillRect(rx - 1, 0, 2, endY);
+    for (let ry = 4; ry < endY; ry += 8) {
+      rope.fillStyle(0x94a3b8, 1);
+      rope.fillRect(rx - 1, ry, 2, 2);
+    }
+  } else {
+    // Braided tactical rappel rope for ShieldTrooper
+    rope.fillStyle(0x1e1814, 1);
+    rope.fillRect(rx - 2, 0, 4, endY);
+    rope.fillStyle(0xa8845a, 1);
+    rope.fillRect(rx - 1, 0, 2, endY);
+    for (let ry = 2; ry < endY; ry += 5) {
+      rope.fillStyle(0xd6b88d, 1);
+      rope.fillRect(rx - 1, ry, 1, 2);
+      rope.fillStyle(0x6b4f32, 1);
+      rope.fillRect(rx, ry + 2, 1, 2);
+    }
+  }
+}

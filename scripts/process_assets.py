@@ -1062,6 +1062,7 @@ def verify_all_outputs() -> None:
         "sprites/ally_npc.png": (288, 48),
         "sprites/pickups.png": (96, 24),
         "fx/explosion.png": (512, 64),
+        "convoy/deck_fire.png": (120, 26),
     }
 
     print("\n=== 3. Verificación final de los 17 assets de ASSETS_GUIDE.md ===")

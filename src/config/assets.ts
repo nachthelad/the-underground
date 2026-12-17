@@ -13,6 +13,25 @@ export const ASSET_KEYS = {
   S1_BG_MID: 's1_bg_mid',
   S2_BG_FAR: 's2_bg_far',
   S2_BG_MID: 's2_bg_mid',
+  S3_BG_FAR: 'convoy_far',
+  S3_BG_NEAR: 'convoy_near',
+
+  // Stage 3 Convoy vehicles & enemies
+  CONVOY_CART_HOME: 'convoy_home',
+  CONVOY_WAGON_RESCUE: 'convoy_rescue',
+  CONVOY_WAGON_GUARD: 'convoy_guard',
+  CONVOY_LOCOMOTIVE_CLOSED: 'convoy_locomotive',
+  CONVOY_LOCOMOTIVE_OPEN: 'convoy_open',
+  CONVOY_JET_TROOPER: 'convoy_air',
+  CONVOY_RAIL_MAIN: 'convoy_rail_main',
+  CONVOY_RAIL_UPPER: 'convoy_rail_upper',
+  CONVOY_FG_PILLAR: 'convoy_fg_pillar',
+  CONVOY_PARACHUTE: 'convoy_parachute',
+  CONVOY_BOARD_ARROW: 'convoy_board_arrow',
+  CONVOY_JET_SHEET: 'convoy_jet_sheet',
+  CONVOY_RIFLEMAN_LEAP: 'convoy_rifleman_leap',
+  CONVOY_TROOPER_LEAP: 'convoy_trooper_leap',
+  CONVOY_DECK_FIRE: 'convoy_deck_fire',
 
   // Animated character & enemy sprite sheets
   PLAYER_SHEET: 'player_sheet',
@@ -111,6 +130,12 @@ export const ANIM_KEYS = {
 
   // Explosion FX (fx_explosion: 64x64)
   FX_EXPLOSION: 'fx_explosion_play',
+
+  // Stage 3 Convoy animations
+  CONVOY_JET_HOVER: 'convoy_jet_hover',
+  CONVOY_JET_DROP: 'convoy_jet_drop',
+  CONVOY_RIFLEMAN_LEAP: 'convoy_rifleman_leap_anim',
+  CONVOY_TROOPER_LEAP: 'convoy_trooper_leap_anim',
 } as const;
 
 export type AnimKey = (typeof ANIM_KEYS)[keyof typeof ANIM_KEYS];
@@ -256,6 +281,101 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
     height: 270,
     category: 'background',
     tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.S3_BG_FAR,
+    path: 'assets/convoy/far.png',
+    width: 480,
+    height: 270,
+    category: 'background',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.S3_BG_NEAR,
+    path: 'assets/convoy/near.png',
+    width: 480,
+    height: 270,
+    category: 'background',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.CONVOY_CART_HOME,
+    path: 'assets/convoy/player_cart.png',
+    width: 145,
+    height: 25,
+    category: 'tile',
+  },
+  {
+    key: ASSET_KEYS.CONVOY_WAGON_RESCUE,
+    path: 'assets/convoy/wagon_rescue.png',
+    width: 95,
+    height: 17,
+    category: 'tile',
+  },
+  {
+    key: ASSET_KEYS.CONVOY_WAGON_GUARD,
+    path: 'assets/convoy/wagon_guard.png',
+    width: 95,
+    height: 14,
+    category: 'tile',
+  },
+  {
+    key: ASSET_KEYS.CONVOY_LOCOMOTIVE_CLOSED,
+    path: 'assets/convoy/locomotive_closed.png',
+    width: 235,
+    height: 75,
+    category: 'boss',
+  },
+  {
+    key: ASSET_KEYS.CONVOY_LOCOMOTIVE_OPEN,
+    path: 'assets/convoy/locomotive.png',
+    width: 235,
+    height: 75,
+    category: 'boss',
+  },
+  {
+    key: ASSET_KEYS.CONVOY_JET_TROOPER,
+    path: 'assets/convoy/jet_trooper.png',
+    width: 48,
+    height: 48,
+    category: 'boss',
+  },
+  {
+    key: ASSET_KEYS.CONVOY_RAIL_MAIN,
+    path: 'assets/convoy/rail_main.png',
+    width: 64,
+    height: 36,
+    category: 'tile',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.CONVOY_RAIL_UPPER,
+    path: 'assets/convoy/rail_upper.png',
+    width: 64,
+    height: 18,
+    category: 'tile',
+    tileableX: true,
+  },
+  {
+    key: ASSET_KEYS.CONVOY_FG_PILLAR,
+    path: 'assets/convoy/fg_pillar.png',
+    width: 96,
+    height: 270,
+    category: 'background',
+  },
+  {
+    key: ASSET_KEYS.CONVOY_PARACHUTE,
+    path: 'assets/convoy/parachute.png',
+    width: 32,
+    height: 24,
+    category: 'ui',
+  },
+  {
+    key: ASSET_KEYS.CONVOY_BOARD_ARROW,
+    path: 'assets/convoy/board_arrow.png',
+    width: 24,
+    height: 24,
+    category: 'ui',
   },
 
   // Boss Base Sprites & Parts
@@ -639,6 +759,52 @@ export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
     expectedFrames: 4,
     category: 'sprite',
     bottomPad: 0,
+    animations: [],
+  },
+  {
+    key: ASSET_KEYS.CONVOY_JET_SHEET,
+    path: 'assets/convoy/jet_trooper_sheet.png',
+    frameWidth: 48,
+    frameHeight: 48,
+    expectedFrames: 6,
+    category: 'sprite',
+    animations: [
+      { key: ANIM_KEYS.CONVOY_JET_HOVER, start: 0, end: 3, frameRate: 12, repeat: -1 },
+      { key: ANIM_KEYS.CONVOY_JET_DROP, start: 4, end: 5, frameRate: 12, repeat: -1 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.CONVOY_RIFLEMAN_LEAP,
+    path: 'assets/convoy/rifleman_leap.png',
+    frameWidth: 64,
+    frameHeight: 64,
+    expectedFrames: 3,
+    category: 'sprite',
+    bottomPad: 0,
+    animations: [
+      { key: ANIM_KEYS.CONVOY_RIFLEMAN_LEAP, start: 0, end: 2, frameRate: 8, repeat: 0 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.CONVOY_TROOPER_LEAP,
+    path: 'assets/convoy/trooper_leap.png',
+    frameWidth: 64,
+    frameHeight: 64,
+    expectedFrames: 3,
+    category: 'sprite',
+    bottomPad: 0,
+    animations: [
+      { key: ANIM_KEYS.CONVOY_TROOPER_LEAP, start: 0, end: 2, frameRate: 8, repeat: 0 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.CONVOY_DECK_FIRE,
+    path: 'assets/convoy/deck_fire.png',
+    frameWidth: 20,
+    frameHeight: 26,
+    expectedFrames: 6,
+    category: 'sprite',
+    // The convoy gameplay clock selects the frame and offsets adjacent flames.
     animations: [],
   },
 ];

@@ -278,7 +278,6 @@ export class TitleScene extends Phaser.Scene {
         8,
         0xe2e8f0
       ).setOrigin(0.5);
-      createPixelText(this, cx, 258, 'CONVOY: ARRIBA + SALTO | ABAJO + SALTO PARA VOLVER', 8, 0x94a3b8).setOrigin(0.5);
     }
 
     // Bind keyboard & pointer inputs with strict cleanup on SHUTDOWN

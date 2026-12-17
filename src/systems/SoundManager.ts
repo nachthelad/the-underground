@@ -1,6 +1,6 @@
 import type { WeaponId } from '../config/weapons';
 
-export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'boss' | 'victory';
+export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'victory';
 
 interface MusicPattern {
   readonly bpm: number;
@@ -85,6 +85,34 @@ const MUSIC_PATTERNS: Record<MusicTrackId, MusicPattern> = {
     drums: [
       1, 3, 1, 3, 2, 3, 1, 3, 1, 3, 3, 1, 2, 3, 1, 3,
       1, 3, 1, 3, 2, 3, 1, 3, 1, 1, 2, 3, 2, 2, 1, 3,
+    ],
+  },
+
+  // Relentless runaway-train industrial chase (A minor, 160 BPM, 4-bar loop)
+  stage3: {
+    bpm: 160,
+    leadWave: 'square',
+    bassWave: 'triangle',
+    leadVol: 0.23,
+    bassVol: 0.44,
+    drumVol: 0.23,
+    lead: [
+      69, 0, 72, 0, 76, 0, 72, 69, 74, 0, 72, 0, 69, 0, 64, 0,
+      65, 0, 69, 0, 72, 0, 76, 74, 71, 0, 74, 0, 79, 0, 76, 0,
+      81, 0, 79, 76, 72, 0, 76, 0, 79, 0, 76, 72, 74, 0, 72, 0,
+      74, 0, 76, 74, 72, 0, 69, 0, 71, 0, 76, 0, 79, 76, 74, 71,
+    ],
+    bass: [
+      45, 45, 57, 45, 45, 45, 55, 45, 45, 45, 57, 45, 52, 0, 50, 48,
+      41, 41, 53, 41, 41, 41, 52, 41, 43, 43, 55, 43, 50, 0, 52, 43,
+      45, 45, 57, 45, 48, 48, 60, 48, 45, 45, 57, 45, 55, 0, 52, 48,
+      50, 50, 62, 50, 48, 48, 60, 48, 47, 47, 59, 47, 40, 44, 47, 52,
+    ],
+    drums: [
+      1, 3, 3, 1, 2, 3, 1, 3, 1, 3, 3, 1, 2, 3, 3, 3,
+      1, 3, 3, 1, 2, 3, 1, 3, 1, 3, 2, 3, 2, 3, 1, 3,
+      1, 3, 3, 1, 2, 3, 1, 3, 1, 3, 3, 1, 2, 3, 1, 3,
+      1, 3, 1, 3, 2, 3, 1, 3, 1, 2, 1, 2, 2, 2, 1, 3,
     ],
   },
 

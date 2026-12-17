@@ -1,16 +1,52 @@
 import Phaser from 'phaser';
-import { ANIM_KEYS, ASSET_KEYS, getPlayerAnimKey, type PlayerAnimState } from '../config/assets';
-import { DEFAULT_CHARACTER_ID, getCharacterConfig, getCharacterWeaponSheetKey, type CharacterId } from '../config/characters';
-import { ALLY_CONFIG, GAME_CONFIG, HUD_EVENTS, PLAYER_CONFIG, SCENE_KEYS, TEXTURE_KEYS } from '../config/constants';
-import type { CarryOverState } from '../config/levels';
-import { WEAPONS, type BossHpSnapshot, type HudSnapshot, type VictorySceneData } from '../config/weapons';
-import { AllyNpc } from '../entities/AllyNpc';
-import { ConvoyCombat, type ConvoyEvent } from '../systems/convoyCombat';
 import {
-  BOARDING_MS, CONVOY_RAIL_Y, CROSSING_MS, ENEMY_RAIL_Y, GUARD_BOARD_MS, GUARD_EXIT_MS,
-  JET_EXIT_MS, PURSUIT_MS, REINFORCEMENT_RAIL_Y, getBoardingTarget, getConvoyDecks, getConvoyGuardApproach,
-  getConvoyJetApproach, getCrossingLandingX, getLandingDeck,
-  type ConvoyDeck, type ConvoyDeckId,
+  ANIM_KEYS,
+  ASSET_KEYS,
+  getPlayerAnimKey,
+  isRealAssetLoaded,
+  type PlayerAnimState,
+} from '../config/assets';
+import {
+  DEFAULT_CHARACTER_ID,
+  getCharacterConfig,
+  getCharacterWeaponSheetKey,
+  type CharacterId,
+} from '../config/characters';
+import {
+  ALLY_CONFIG,
+  CAMERA_CONFIG,
+  CRATE_CONFIG,
+  DEPTHS,
+  GAME_CONFIG,
+  HUD_EVENTS,
+  PLAYER_CONFIG,
+  SCENE_KEYS,
+  TEXTURE_KEYS,
+} from '../config/constants';
+import type { CarryOverState } from '../config/levels';
+import {
+  WEAPONS,
+  type BossHpSnapshot,
+  type BossWarningPayload,
+  type HudSnapshot,
+  type VictorySceneData,
+  type WeaponId,
+} from '../config/weapons';
+import { AllyNpc } from '../entities/AllyNpc';
+import { ConvoyCombat, INCENDIARY_BURN_MS, type ConvoyEvent } from '../systems/convoyCombat';
+import {
+  BOARDING_MS,
+  CONVOY_RAIL_Y,
+  ENEMY_RAIL_Y,
+  GUARD_BOARD_MS,
+  JET_DROP_MS,
+  JET_EXIT_MS,
+  REINFORCEMENT_RAIL_Y,
+  getConvoyDecks,
+  getConvoyGuardApproach,
+  getConvoyJetApproach,
+  type ConvoyDeck,
+  type ConvoyDeckId,
 } from '../systems/convoyMotion';
 import { GameClock } from '../systems/GameClock';
 import { highScoreManager } from '../systems/HighScoreManager';
@@ -18,14 +54,19 @@ import { inputManager } from '../systems/InputManager';
 import { createPixelText } from '../systems/PixelFont';
 import { resolveRunMode, submitScoreForMode } from '../systems/runMode';
 import { soundManager } from '../systems/SoundManager';
-import { buildStageTally } from '../systems/stageTally';
 import { computeTimeBonus, getElapsedSeconds } from '../systems/stageTime';
-import { createWeaponInventory, depleteActiveWeapon, pickUpWeapon, type WeaponInventory } from '../systems/weaponStash';
+import {
+  createWeaponInventory,
+  depleteActiveWeapon,
+  pickUpWeapon,
+  type WeaponInventory,
+} from '../systems/weaponStash';
 import { touchControls } from '../ui/TouchControls';
 import { spawnExplosionSprite, spawnMuzzleFlash } from '../utils/combatEffects';
-import { safePlay } from '../utils/spriteHelpers';
+import { drawRappelRope, safePlay } from '../utils/spriteHelpers';
 
-export const CONVOY_SCENE_KEY = 'ConvoyScene';
+export const CONVOY_SCENE_KEY = SCENE_KEYS.CONVOY;
+
 export interface ConvoySceneInitData {
   characterId?: CharacterId;
   carryOverState?: CarryOverState;
@@ -34,25 +75,30 @@ export interface ConvoySceneInitData {
 
 const WIDTH = GAME_CONFIG.WIDTH;
 const HEIGHT = GAME_CONFIG.HEIGHT;
-const BOSS_NAME = 'LOCOMOTORA BLINDADA';
-const CORE_X = 361;
-const CORE_Y = ENEMY_RAIL_Y - 41;
+const STAGE_LABEL = 'STAGE 3-1';
+const BOSS_NAME = 'ARMORED LOCOMOTIVE';
+const BOSS_SCORE = 8500;
+const CORE_X = 338;
+const CORE_BASE_Y = ENEMY_RAIL_Y - 41;
 const LOCOMOTIVE_ROLL_IN_MS = 1_500;
 const LOCOMOTIVE_ENTRY_MS = 1_300 + LOCOMOTIVE_ROLL_IN_MS;
-const ASSETS = {
-  far: 'far.png',
-  near: 'near.png',
-  home: 'player_cart.png',
-  rescue: 'wagon_rescue.png',
-  guard: 'wagon_guard.png',
-  locomotive: 'locomotive_closed.png',
-  open: 'locomotive.png',
-  air: 'jet_trooper.png',
-} as const;
-type Art = keyof typeof ASSETS;
-const assetKey = (name: Art): string => 'convoy_' + name;
+const MIN_BOARDING_BEFORE_EARLY_BOSS_MS = 7_500;
+const SCREEN_JUMP_OUT_MS = 680;
+const SCREEN_JUMP_TOTAL_MS = 1_420;
+const SUPPLY_TOSS_MS = 470;
+const SUPPORT_ARRIVAL_MS = 800;
+const SUPPORT_EXIT_MS = 600;
+const SUPPORT_START_X = -54;
+const SUPPORT_STOP_X = 64;
+const SUPPORT_WEAPON_DROP_CHANCE = 0.15;
+type SupplyKind = Exclude<WeaponId, 'PISTOL'> | 'BOMB';
+
 type Spawn = Extract<ConvoyEvent, { type: 'spawn' }>;
-type Hazard = Extract<ConvoyEvent, { kind: 'bomb' | 'sweep' }>;
+type Hazard = Extract<ConvoyEvent, { type: 'telegraph' }>;
+
+const DECK_FIRE_FRAME_COUNT = 6;
+const DECK_FIRE_FRAME_MS = 84;
+
 interface Guard {
   kind: Spawn['kind'];
   sprite: Phaser.GameObjects.Sprite;
@@ -62,10 +108,15 @@ interface Guard {
   enteredAt: number;
   dropX: number;
   landed: boolean;
+  carrierDetached: boolean;
+  patrolOffset: number;
+  patrolDir: -1 | 1;
   flashUntil: number;
+  hitFlashUntil: number;
   carrier?: Phaser.GameObjects.Image;
-  side: Spawn['side'] | 'wagon';
+  side: Spawn['side'] | 'rescue' | 'guard';
 }
+
 interface Shot {
   sprite: Phaser.GameObjects.Sprite;
   vx: number;
@@ -81,12 +132,43 @@ interface Shot {
   nextSmokeAt?: number;
 }
 
+interface SupplyDrop {
+  sprite: Phaser.GameObjects.Sprite;
+  kind: SupplyKind;
+  deck: ConvoyDeckId;
+  deckOffsetX: number;
+  spawnedAt: number;
+  from?: { x: number; y: number };
+}
+
+interface WagonCrate {
+  sprite: Phaser.GameObjects.Image;
+  deck: ConvoyDeckId;
+  offsetX: number;
+  hp: number;
+  drop: 'BOMB' | 'ROCKET';
+}
+
+interface PassingAllyCart {
+  cart?: Phaser.GameObjects.Image;
+  ally: AllyNpc;
+  x: number;
+  vx: number;
+  freed: boolean;
+}
+
+interface ScreenTransition {
+  readonly targetSector: 2 | 3;
+  readonly startedAt: number;
+  switched: boolean;
+}
+
 function guardMuzzle(guard: Guard): { x: number; y: number } {
   const { sprite, kind } = guard;
   const facing = sprite.flipX ? -1 : 1;
   return {
-    x: sprite.x + facing * (kind === 'shield' ? 22 : 20) * sprite.scaleX,
-    y: sprite.y - (kind === 'shield' ? 33 : 27) * sprite.scaleY,
+    x: sprite.x + facing * (kind === 'shield' ? 22 : 20),
+    y: sprite.y - (kind === 'shield' ? 33 : 27),
   };
 }
 
@@ -97,18 +179,38 @@ export class ConvoyScene extends Phaser.Scene {
   private decks!: ConvoyDeck[];
   private inventory!: WeaponInventory;
   private char = getCharacterConfig(DEFAULT_CHARACTER_ID);
+
   private deck: ConvoyDeckId = 'home';
-  private crossing: { target: ConvoyDeckId; startX: number; startY: number; endX: number; at: number } | null = null;
   private grounded = true;
   private crouched = false;
   private playerX = 95;
   private playerY = 210;
   private playerVY = 0;
   private facing: -1 | 1 = 1;
+  private jumpBufferUntil = -Infinity;
+  private dropThroughUntil = -Infinity;
+  private wasDownHeld = false;
+  private lastDownTapAt = -Infinity;
   private protectedUntil = 0;
+  private hurtFlashUntil = 0;
   private nextShot = 0;
   private firingUntil = 0;
-  private bombs = 0;
+  private meleeAnimUntil = 0;
+  private hitstopRemainingMs = 0;
+
+  // Dynamic track elevation, cart accelerate/brake surge & screen-jump state
+  private sector: 1 | 2 | 3 = 1;
+  private sectorStartedAt = 0;
+  private screenTransition: ScreenTransition | null = null;
+  private transitionOffsetX = 0;
+  private trackElevY = 0;
+  private homeSurgeX = 0;
+  private homeSurgeVel = 0;
+  private railBumpY = 0;
+  private ambientWash!: Phaser.GameObjects.Rectangle;
+  private wipeOverlay!: Phaser.GameObjects.Rectangle;
+
+  private bombs: number = PLAYER_CONFIG.INITIAL_BOMBS;
   private lives: number = PLAYER_CONFIG.INITIAL_LIVES;
   private credits: number = GAME_CONFIG.INITIAL_CREDITS;
   private score = 0;
@@ -118,48 +220,82 @@ export class ConvoyScene extends Phaser.Scene {
   private otherScore = 0;
   private rescued = 0;
   private lastSeconds = -1;
-  private state: 'play' | 'continue' | 'over' | 'win' | 'transition' = 'play';
-  private section: 1 | 2 | 3 = 1;
-  private sectionStartedAt = 0;
-  private sectionClear: { next: 2 | 3; bonus: number; applied: boolean } | null = null;
+
+  private state: 'play' | 'continue' | 'over' | 'win' = 'play';
   private manualPause = false;
   private portraitPause = false;
   private boss = false;
   private bossStartedAt: number | null = null;
   private boardingStartedAt: number | null = null;
   private openVisual = false;
+  private coreHitFlashUntil = 0;
+  private nextSteamAt = 0;
+  private nextWheelSparkAt = 0;
+  private passingAllySpawned = false;
+  private passingAlly: PassingAllyCart | null = null;
+
   private captive: AllyNpc | null = null;
+  private wagonCrate: WagonCrate | null = null;
   private guards: Guard[] = [];
   private shots: Shot[] = [];
-  private warnings = new Map<number, Hazard & {
-    deck: ConvoyDeckId; offset: number; droppedAt: number; startY: number; sprite?: Phaser.GameObjects.Sprite;
-  }>();
-  private emptyCarriers: { x: number; exitX: number; departedAt: number; sprite?: Phaser.GameObjects.Image }[] = [];
+  private supplyDrops: SupplyDrop[] = [];
+  private warnings = new Map<
+    number,
+    Hazard & {
+      deck: ConvoyDeckId;
+      offset: number;
+      droppedAt: number;
+      startY: number;
+      sprite: Phaser.GameObjects.Sprite;
+    }
+  >();
+  private deckFire: {
+    startedAt: number;
+    nextEmbersAt: number;
+    flames: Phaser.GameObjects.Sprite[];
+  } | null = null;
+  private emptyCarriers: {
+    x: number;
+    exitX: number;
+    departedAt: number;
+    sprite?: Phaser.GameObjects.Image;
+    onEnemyRail?: boolean;
+  }[] = [];
   private lastGrenade = -Infinity;
+
+  // Parallax & 16-bit tiled rail layers
   private far!: Phaser.GameObjects.TileSprite;
   private near!: Phaser.GameObjects.TileSprite;
+  private railReinforceTile!: Phaser.GameObjects.TileSprite;
+  private railEnemyTile!: Phaser.GameObjects.TileSprite;
+  private railMainTile!: Phaser.GameObjects.TileSprite;
+  private fgPillar!: Phaser.GameObjects.Image;
+  private fgPillarX = WIDTH + 180;
   private carts!: Phaser.GameObjects.Graphics;
   private fx!: Phaser.GameObjects.Graphics;
-  private cartArt = new Map<Art, Phaser.GameObjects.Image>();
+  private cartArt = new Map<
+    'home' | 'rescue' | 'guard' | 'locomotive',
+    Phaser.GameObjects.Image
+  >();
   private hero!: Phaser.GameObjects.Sprite;
-  private hint!: Phaser.GameObjects.BitmapText;
-  private banner!: Phaser.GameObjects.Rectangle;
-  private boardingHintSeen = false;
-  private boardingHintVisible = false;
+  private boardingHint!: Phaser.GameObjects.Container;
+  private boardingHintUntil = 0;
+
+  private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private shieldSparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private laserSparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private smokeEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private debrisEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
 
   constructor() {
     super(CONVOY_SCENE_KEY);
   }
 
   public init(data: ConvoySceneInitData = {}): void {
-    this.settings = { ...data, carryOverState: data.carryOverState ? { ...data.carryOverState } : undefined };
-  }
-
-  public preload(): void {
-    for (const [name, file] of Object.entries(ASSETS) as [Art, string][]) {
-      const key = assetKey(name);
-      if (!this.textures.exists(key)) this.load.image(key, `assets/convoy/${file}`);
-    }
+    this.settings = {
+      ...data,
+      carryOverState: data.carryOverState ? { ...data.carryOverState } : undefined,
+    };
   }
 
   public create(): void {
@@ -167,8 +303,19 @@ export class ConvoyScene extends Phaser.Scene {
     this.char = getCharacterConfig(this.settings.characterId ?? carry?.characterId);
     this.clock.reset();
     this.combat = new ConvoyCombat();
-    this.decks = getConvoyDecks(null, null);
-    this.inventory = createWeaponInventory({ id: carry?.weaponId ?? 'PISTOL', ammo: carry?.ammo ?? null });
+    this.sector = 1;
+    this.sectorStartedAt = 0;
+    this.screenTransition = null;
+    this.transitionOffsetX = 0;
+    this.trackElevY = 0;
+    this.homeSurgeX = 0;
+    this.homeSurgeVel = 0;
+    this.railBumpY = 0;
+    this.decks = this.computeDynamicDecks(0, null, null);
+    this.inventory = createWeaponInventory({
+      id: carry?.weaponId ?? 'PISTOL',
+      ammo: carry?.ammo ?? null,
+    });
     this.inventory.stash = (carry?.weaponStash ?? []).map((slot) => ({ ...slot }));
     this.lives = carry?.lives ?? PLAYER_CONFIG.INITIAL_LIVES;
     this.credits = carry?.credits ?? GAME_CONFIG.INITIAL_CREDITS;
@@ -182,9 +329,20 @@ export class ConvoyScene extends Phaser.Scene {
     this.lastSeconds = -1;
     this.nextShot = 0;
     this.lastGrenade = -Infinity;
+    this.jumpBufferUntil = -Infinity;
+    this.dropThroughUntil = -Infinity;
+    this.wasDownHeld = false;
+    this.lastDownTapAt = -Infinity;
     this.firingUntil = 0;
-    this.boardingHintSeen = false;
-    this.boardingHintVisible = false;
+    this.meleeAnimUntil = 0;
+    this.hurtFlashUntil = 0;
+    this.coreHitFlashUntil = 0;
+    this.hitstopRemainingMs = 0;
+    this.nextSteamAt = 0;
+    this.nextWheelSparkAt = 0;
+    this.passingAllySpawned = false;
+    this.passingAlly = null;
+    this.boardingHintUntil = 0;
     this.manualPause = false;
     this.portraitPause = false;
     this.boss = false;
@@ -192,49 +350,123 @@ export class ConvoyScene extends Phaser.Scene {
     this.boardingStartedAt = null;
     this.openVisual = false;
     this.state = 'play';
-    this.section = 1;
-    this.sectionStartedAt = 0;
-    this.sectionClear = null;
     this.facing = 1;
     this.guards = [];
     this.shots = [];
+    this.supplyDrops = [];
+    this.wagonCrate = null;
     this.clearWarnings();
     this.emptyCarriers = [];
     this.cartArt.clear();
+    this.tweens.timeScale = 1;
+    this.time.paused = false;
     this.returnToCart(0);
 
-    const bgFar = this.textures.exists(assetKey('far')) ? assetKey('far') : ASSET_KEYS.S1_BG_FAR;
-    const bgNear = this.textures.exists(assetKey('near')) ? assetKey('near') : ASSET_KEYS.S1_BG_MID;
-    this.far = this.add.tileSprite(0, 0, WIDTH, HEIGHT, bgFar).setOrigin(0);
-    this.near = this.add.tileSprite(0, 0, WIDTH, HEIGHT, bgNear).setOrigin(0).setDepth(1);
-    this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x0b1220, 0.15).setOrigin(0).setDepth(2);
-    this.carts = this.add.graphics().setDepth(3);
-    for (const name of ['home', 'rescue', 'guard', 'locomotive'] as const) {
-      if (this.textures.exists(assetKey(name))) {
-        this.cartArt.set(name, this.add.image(0, CONVOY_RAIL_Y, assetKey(name)).setOrigin(0, 1).setDepth(4));
+    // Backgrounds
+    const bgFar = this.textures.exists(ASSET_KEYS.S3_BG_FAR)
+      ? ASSET_KEYS.S3_BG_FAR
+      : ASSET_KEYS.S1_BG_FAR;
+    const bgNear = this.textures.exists(ASSET_KEYS.S3_BG_NEAR)
+      ? ASSET_KEYS.S3_BG_NEAR
+      : ASSET_KEYS.S1_BG_MID;
+    this.far = this.add.tileSprite(0, 0, WIDTH, HEIGHT, bgFar).setOrigin(0).setDepth(DEPTHS.BG_FAR);
+    this.near = this.add.tileSprite(0, 0, WIDTH, HEIGHT, bgNear).setOrigin(0).setDepth(DEPTHS.BG_MID);
+    this.ambientWash = this.add
+      .rectangle(0, 0, WIDTH, HEIGHT, 0x0b1220, 0.14)
+      .setOrigin(0)
+      .setDepth(DEPTHS.BG_MID + 1);
+
+    // 16-bit tiled steel rails & viaduct beds
+    const upperKey = isRealAssetLoaded(ASSET_KEYS.CONVOY_RAIL_UPPER)
+      ? ASSET_KEYS.CONVOY_RAIL_UPPER
+      : TEXTURE_KEYS.PLATFORM_TILE;
+    const mainKey = isRealAssetLoaded(ASSET_KEYS.CONVOY_RAIL_MAIN)
+      ? ASSET_KEYS.CONVOY_RAIL_MAIN
+      : TEXTURE_KEYS.GROUND_TILE;
+
+    this.railReinforceTile = this.add
+      .tileSprite(0, REINFORCEMENT_RAIL_Y, WIDTH, 18, upperKey)
+      .setOrigin(0, 0)
+      .setDepth(DEPTHS.PLATFORMS - 4)
+      .setTint(0xb4b8c4);
+    this.railEnemyTile = this.add
+      .tileSprite(0, ENEMY_RAIL_Y, WIDTH, 18, upperKey)
+      .setOrigin(0, 0)
+      .setDepth(DEPTHS.PLATFORMS - 3);
+    this.railMainTile = this.add
+      .tileSprite(0, CONVOY_RAIL_Y, WIDTH, 36, mainKey)
+      .setOrigin(0, 0)
+      .setDepth(DEPTHS.PLATFORMS - 1);
+
+    this.carts = this.add.graphics().setDepth(DEPTHS.PLATFORMS - 2);
+    const cartSpecs: readonly [
+      'home' | 'rescue' | 'guard' | 'locomotive',
+      string,
+    ][] = [
+      ['home', ASSET_KEYS.CONVOY_CART_HOME],
+      ['rescue', ASSET_KEYS.CONVOY_WAGON_RESCUE],
+      ['guard', ASSET_KEYS.CONVOY_WAGON_GUARD],
+      ['locomotive', ASSET_KEYS.CONVOY_LOCOMOTIVE_CLOSED],
+    ];
+    for (const [name, key] of cartSpecs) {
+      if (isRealAssetLoaded(key) && this.textures.exists(key)) {
+        this.cartArt.set(
+          name,
+          this.add.image(0, CONVOY_RAIL_Y, key).setOrigin(0, 1).setDepth(DEPTHS.PLATFORMS)
+        );
       }
     }
-    this.fx = this.add.graphics().setDepth(16);
-    this.hero = this.add.sprite(this.playerX, this.playerY, this.playerTexture()).setOrigin(0.5, 1).setDepth(8);
-    this.captive = new AllyNpc(this, this.decks[1].x + 60, this.decks[1].y, 'SHOTGUN', {
-      onRescued: () => {
-        this.rescued += 1;
-        this.otherScore += ALLY_CONFIG.RESCUE_SCORE;
-        this.score += ALLY_CONFIG.RESCUE_SCORE;
-        this.inventory = pickUpWeapon(this.inventory, 'SHOTGUN', WEAPONS.SHOTGUN.defaultAmmo);
-        soundManager.playAllyRescue();
-        if (this.captive) this.impact(this.captive.x, this.captive.y - 20, 18, 0xfde68a);
-        this.emitHud();
+
+    this.fx = this.add.graphics().setDepth(DEPTHS.FX - 2);
+    this.createParticleEmitters();
+
+    // Fast foreground tunnel girder
+    this.fgPillarX = WIDTH + 220;
+    this.fgPillar = this.add
+      .image(this.fgPillarX, 0, ASSET_KEYS.CONVOY_FG_PILLAR)
+      .setOrigin(0, 0)
+      .setDepth(DEPTHS.FX + 2)
+      .setAlpha(0.32)
+      .setVisible(isRealAssetLoaded(ASSET_KEYS.CONVOY_FG_PILLAR));
+
+    // Tunnel transition flash overlay
+    this.wipeOverlay = this.add
+      .rectangle(0, 0, WIDTH, HEIGHT, 0x05070c, 0)
+      .setOrigin(0)
+      .setDepth(DEPTHS.FLOATING_TEXT + 5);
+
+    this.hero = this.add
+      .sprite(this.playerX, this.playerY, this.playerTexture())
+      .setOrigin(0.5, 1)
+      .setDepth(DEPTHS.PLAYER);
+
+    this.captive = new AllyNpc(this, this.decks[2].x + 56, this.decks[2].y, 'SHOTGUN', {
+      onRescued: (ally) => {
+        const wagon = this.decks[2];
+        this.spawnSupplyDrop('SHOTGUN', 'guard', ally.x - wagon.x, this.clock.now);
+        this.extractAlly(ally);
       },
     });
     (this.captive.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
-    this.captive.setDepth(7);
+    this.captive.setDepth(DEPTHS.ALLIES);
 
-    this.banner = this.add.rectangle(0, 0, 124, 16, 0x101724, 0.93).setDepth(17);
-    this.hint = createPixelText(this, 0, 0, 'Podés abordar', 8, 0xfde68a).setOrigin(0.5).setDepth(18);
+    // Brief contextual platforming hint when Convoy arrives
+    const title = createPixelText(this, 0, -12, 'CONVOY ALCANZADO', 8, 0xfde68a).setOrigin(0.5);
+    const board = createPixelText(this, 0, 0, 'SALTA PARA ABORDAR', 8, 0xe2e8f0).setOrigin(0.5);
+    const drop = createPixelText(this, 0, 12, 'ABAJO + SALTO PARA BAJAR', 8, 0xe2e8f0).setOrigin(0.5);
+    const plateWidth = Math.ceil(Math.max(title.width, board.width, drop.width)) + 24;
+    const plate = this.add
+      .rectangle(0, 0, plateWidth, 42, 0x101722, 0.92)
+      .setStrokeStyle(1, 0xfbbf24);
+    this.boardingHint = this.add
+      .container(WIDTH / 2, 98, [plate, title, board, drop])
+      .setDepth(DEPTHS.FLOATING_TEXT - 1)
+      .setVisible(false);
+
     inputManager.attachScene(this);
     inputManager.reset();
     this.bindHud();
+    this.setupDebugKeys();
 
     document.documentElement.dataset.scene = CONVOY_SCENE_KEY;
     document.documentElement.dataset.stage = '3';
@@ -243,157 +475,835 @@ export class ConvoyScene extends Phaser.Scene {
     else delete document.documentElement.dataset.practice;
     touchControls.setGameplayVisible(true);
     this.portraitPause = touchControls.isPortraitLocked();
+
     soundManager.bindAutoUnlock();
-    soundManager.playMusic('stage2');
-    this.cameras.main.fadeIn(300);
+    soundManager.playMusic('stage3');
+    this.cameras.main.fadeIn(320, 0, 0, 0);
+    this.spawnFloatingText(WIDTH / 2, 82, 'SECTOR 1 - VIADUCTO', '#fde047');
     this.emitHud();
     this.render(0);
   }
 
+  private createParticleEmitters(): void {
+    this.sparkEmitter = this.add
+      .particles(0, 0, TEXTURE_KEYS.PARTICLE_SPARK, {
+        speed: { min: 45, max: 145 },
+        angle: { min: 0, max: 360 },
+        lifespan: { min: 140, max: 280 },
+        scale: { start: 1.0, end: 0 },
+        emitting: false,
+      })
+      .setDepth(DEPTHS.FX);
+
+    this.shieldSparkEmitter = this.add
+      .particles(0, 0, TEXTURE_KEYS.PARTICLE_SHIELD_SPARK, {
+        speed: { min: 65, max: 165 },
+        angle: { min: 0, max: 360 },
+        lifespan: { min: 130, max: 240 },
+        scale: { start: 1.1, end: 0 },
+        emitting: false,
+      })
+      .setDepth(DEPTHS.FX);
+
+    this.laserSparkEmitter = this.add
+      .particles(0, 0, TEXTURE_KEYS.PARTICLE_LASER_SPARK, {
+        speed: { min: 55, max: 155 },
+        angle: { min: 0, max: 360 },
+        lifespan: { min: 120, max: 220 },
+        scale: { start: 1.0, end: 0 },
+        blendMode: Phaser.BlendModes.ADD,
+        emitting: false,
+      })
+      .setDepth(DEPTHS.FX);
+
+    this.smokeEmitter = this.add
+      .particles(0, 0, TEXTURE_KEYS.PARTICLE_SMOKE, {
+        speedX: { min: -75, max: -28 },
+        speedY: { min: -36, max: -12 },
+        lifespan: { min: 240, max: 480 },
+        scale: { start: 0.9, end: 2.0 },
+        alpha: { start: 0.55, end: 0 },
+        emitting: false,
+      })
+      .setDepth(DEPTHS.FX - 3);
+
+    this.debrisEmitter = this.add
+      .particles(0, 0, TEXTURE_KEYS.DEBRIS_WOOD, {
+        speed: { min: 55, max: 150 },
+        angle: { min: 195, max: 345 },
+        gravityY: 420,
+        lifespan: { min: 280, max: 520 },
+        rotate: { min: 0, max: 360 },
+        emitting: false,
+      })
+      .setDepth(DEPTHS.FX);
+  }
+
+  /** Computes dynamic track elevation grades, accelerate/brake left-right cart surge, and rail bumps */
+  private computeDynamicDecks(
+    now: number,
+    boardingElapsed: number | null,
+    bossElapsed: number | null
+  ): ConvoyDeck[] {
+    const base = getConvoyDecks(boardingElapsed, bossElapsed);
+
+    this.trackElevY = Math.round(Math.sin(now * 0.00045) * 8);
+
+    // During Pursuit (Sectors 1 & 2): bold accelerate-right -> brake-left camera inertia cycle!
+    // Base home.x is 34 (width 145); surging 0..+164 sweeps the cart cleanly from left (x~26) to right (x~198).
+    const prevSurge = this.homeSurgeX;
+    if (boardingElapsed === null) {
+      // Asymmetric throttle/brake wave: brisk surge forward, steady coast, sharper brake back
+      const phase = (now * 0.00052) % (Math.PI * 2);
+      const raw = 0.5 - 0.5 * Math.cos(phase) + 0.14 * Math.sin(phase * 2);
+      const clamped = Phaser.Math.Clamp(raw, -0.06, 1.05);
+      this.homeSurgeX = Math.round(clamped * 160);
+    } else {
+      // Smoothly settle back into the left-center combat lane for Boarding & Boss
+      this.homeSurgeX = Math.round(Math.sin(now * 0.00085) * 10);
+    }
+    this.homeSurgeVel = this.homeSurgeX - prevSurge;
+
+    const jointPhase = (now % 920) / 920;
+    this.railBumpY = jointPhase < 0.07 ? -1 : 0;
+
+    return base.map((d) => {
+      if (d.id === 'home') {
+        return {
+          ...d,
+          x: d.x + this.homeSurgeX + this.transitionOffsetX,
+          y: d.y + this.trackElevY + this.railBumpY,
+          railY: d.railY + this.trackElevY,
+        };
+      }
+      if (d.id === 'rescue' && bossElapsed !== null) {
+        const jockey = Math.round(Math.sin(bossElapsed * 0.0009) * 8);
+        return {
+          ...d,
+          x: 137 + jockey,
+          y: d.y + Math.round(this.trackElevY * 0.65),
+          railY: d.railY + Math.round(this.trackElevY * 0.65),
+          aligned: true,
+        };
+      }
+      return {
+        ...d,
+        y: d.y + Math.round(this.trackElevY * 0.65),
+        railY: d.railY + Math.round(this.trackElevY * 0.65),
+      };
+    });
+  }
+
+  private getCoreY(): number {
+    return CORE_BASE_Y + Math.round(this.trackElevY * 0.65);
+  }
+
   public override update(_time: number, delta: number): void {
     if (this.state !== 'play' || this.manualPause || this.portraitPause) return;
+
+    if (this.hitstopRemainingMs > 0) {
+      this.hitstopRemainingMs = Math.max(0, this.hitstopRemainingMs - delta);
+      if (this.hitstopRemainingMs <= 0) {
+        this.tweens.timeScale = 1;
+      }
+      return;
+    }
+
     const frame = Math.min(delta, 40);
     const now = this.clock.advance(frame);
     const dt = frame / 1000;
-    if (this.boardingStartedAt === null && now >= PURSUIT_MS && this.combat.isPursuitComplete() && this.guards.length === 0) {
-      if (this.grounded) {
-        this.clearSection(2);
-        return;
-      }
-    }
-    const boardingElapsed = this.boardingStartedAt === null ? null : now - this.boardingStartedAt;
-    if (!this.boss && boardingElapsed !== null && boardingElapsed >= BOARDING_MS && this.grounded && this.deck !== 'guard') {
-      this.clearSection(3);
+
+    // Handle high-speed screen-jump transition between sectors!
+    if (this.screenTransition) {
+      this.updateScreenTransition(now, dt);
       return;
     }
-    const prior = this.decks;
-    this.decks = getConvoyDecks(boardingElapsed, this.bossStartedAt === null ? null : now - this.bossStartedAt);
-    const input = inputManager.poll();
-    this.movePlayer(input, prior, now, dt);
-    this.crouched = this.grounded && input.down;
-    if (boardingElapsed === null || this.boss) {
-      for (const event of this.combat.advance(now, Math.min(1, now / 30_000), 0, this.playerX, this.guards.length)) this.handleEvent(event, now);
+
+    const sectorElapsed = now - this.sectorStartedAt;
+
+    // Passing captive ally flatcar in Sector 1 and Sector 2
+    if ((this.sector === 1 || this.sector === 2) && !this.passingAllySpawned && sectorElapsed >= 9_500) {
+      this.passingAllySpawned = true;
+      this.spawnPassingAlly();
     }
+
+    // Sector 1 cleared -> Screen Jump to Sector 2 (Deep Foundry Tunnels)
+    if (
+      this.sector === 1 &&
+      this.combat.isSectorComplete() &&
+      this.guards.length === 0
+    ) {
+      this.startScreenTransition(2, now);
+      return;
+    }
+
+    // Sector 2 cleared -> Screen Jump to Sector 3 (Convoy Intercept)
+    if (
+      this.sector === 2 &&
+      this.combat.isPursuitComplete() &&
+      this.guards.length === 0
+    ) {
+      this.startScreenTransition(3, now);
+      return;
+    }
+
+    const boardingElapsed =
+      this.boardingStartedAt === null ? null : now - this.boardingStartedAt;
+
+    // Sector 3 Boarding -> Armored Locomotive Boss
+    const earlyBoardingDone =
+      boardingElapsed !== null &&
+      boardingElapsed >= MIN_BOARDING_BEFORE_EARLY_BOSS_MS &&
+      this.guards.length === 0 &&
+      Boolean(this.captive?.isRescued());
+    if (
+      this.sector === 3 &&
+      !this.boss &&
+      boardingElapsed !== null &&
+      (boardingElapsed >= BOARDING_MS || earlyBoardingDone)
+    ) {
+      if (this.deck === 'guard') {
+        // Gently hop player back to rescue wagon as guard wagon decouples
+        const rescue = this.decks[1];
+        this.deck = 'rescue';
+        this.playerX = rescue.x + rescue.width - 20;
+        this.playerY = rescue.y - 4;
+        this.playerVY = -160;
+        this.grounded = false;
+        this.protectedUntil = Math.max(this.protectedUntil, now + 900);
+      }
+      this.beginLocomotive(now);
+    }
+
+    const prior = this.decks;
+    this.decks = this.computeDynamicDecks(
+      now,
+      boardingElapsed,
+      this.bossStartedAt === null ? null : now - this.bossStartedAt
+    );
+
+    const input = inputManager.poll();
+    if (input.jumpJustPressed) {
+      this.jumpBufferUntil = now + PLAYER_CONFIG.JUMP_BUFFER_MS;
+    }
+
+    this.movePlayer(input, prior, now, dt);
+    this.crouched = this.grounded && input.down && !input.up;
+
+    if (this.sector === 1 || this.sector === 2 || this.boss) {
+      const progress = Math.min(1, sectorElapsed / 24_000);
+      for (const event of this.combat.advance(now, progress, 0, this.playerX, this.guards.length)) {
+        this.handleEvent(event, now);
+      }
+    }
+    this.updateDeckFire(now);
+
+    this.updatePassingAlly(dt);
     this.updateCaptive();
-    this.updateGuards(now);
-    if (input.shoot && now >= this.nextShot) this.shoot(input, now);
-    if (input.bombJustPressed && this.bombs > 0 && now - this.lastGrenade >= PLAYER_CONFIG.GRENADE_COOLDOWN_MS) {
+    this.updateWagonCrate();
+    this.updateSupplyDrops(now);
+    this.updateGuards(now, dt);
+
+    if (input.shoot && now >= this.nextShot) {
+      this.shoot(input, now);
+    }
+    if (
+      input.bombJustPressed &&
+      this.bombs > 0 &&
+      now - this.lastGrenade >= PLAYER_CONFIG.GRENADE_COOLDOWN_MS
+    ) {
       this.throwBomb(now, input.up);
     }
+
     this.updateShots(now, dt);
     if (this.state !== 'play') return;
-    const seconds = getElapsedSeconds(now - this.sectionStartedAt);
+
+    const seconds = getElapsedSeconds(now);
     if (seconds !== this.lastSeconds) {
       this.lastSeconds = seconds;
       this.emitHud();
     }
+
     this.animateHero(input, now);
+    this.updateAmbientConvoyFx(now, dt);
     this.render(now);
   }
 
-  private movePlayer(input: ReturnType<typeof inputManager.poll>, prior: readonly ConvoyDeck[], now: number, dt: number): void {
-    const deck = this.decks.find((item) => item.id === this.deck)!;
-    const previous = prior.find((item) => item.id === this.deck)!;
-    const direction = Number(input.right) - Number(input.left);
-    if (direction !== 0) this.facing = direction > 0 ? 1 : -1;
-    if (this.crossing) {
-      this.advanceCrossing(input, now);
-      return;
-    }
-    this.playerX += deck.x - previous.x;
-    if (this.grounded) {
-      this.playerY = deck.y;
-      if (!input.jumpJustPressed) {
-        const speed = input.down ? 68 : this.char.id === 'ken_burgees' ? 150 : 135;
-        this.playerX = Phaser.Math.Clamp(this.playerX + direction * speed * dt, deck.x + 9, deck.x + deck.width - 9);
-        return;
+  private startScreenTransition(targetSector: 2 | 3, now: number): void {
+    this.screenTransition = { targetSector, startedAt: now, switched: false };
+    this.clearWarnings();
+    for (const shot of this.shots) shot.sprite.destroy();
+    this.shots = [];
+    soundManager.playGoAlert();
+    this.game.events.emit(HUD_EVENTS.GO_PROMPT);
+    this.cameras.main.shake(140, 0.006);
+  }
+
+  private updateScreenTransition(now: number, dt: number): void {
+    const tr = this.screenTransition!;
+    const elapsed = now - tr.startedAt;
+
+    if (elapsed < SCREEN_JUMP_OUT_MS) {
+      // Phase 1: Player cart rockets off the right side of the screen!
+      const t = elapsed / SCREEN_JUMP_OUT_MS;
+      const eased = t * t;
+      this.transitionOffsetX = Math.round(eased * (WIDTH + 60));
+      const alpha = Math.max(0, (t - 0.65) / 0.35);
+      this.wipeOverlay.setAlpha(alpha * 0.92);
+    } else if (!tr.switched) {
+      // Midpoint: Switch to the new screen / tunnel sector!
+      tr.switched = true;
+      this.sector = tr.targetSector;
+      this.sectorStartedAt = now;
+      this.passingAllySpawned = false;
+      if (this.passingAlly) {
+        this.passingAlly.cart?.destroy();
+        if (this.passingAlly.ally.active && !this.passingAlly.freed) this.passingAlly.ally.destroy();
+        this.passingAlly = null;
       }
-      const targetId = getBoardingTarget(this.decks, this.deck, this.playerX, input.up, input.down);
-      this.grounded = false;
-      if (targetId) {
-        const target = this.decks.find((item) => item.id === targetId)!;
-        this.crossing = { target: targetId, startX: this.playerX, startY: this.playerY, endX: getCrossingLandingX(target, this.deck), at: now };
-        return;
+      for (const drop of this.supplyDrops) {
+        drop.sprite.destroy();
       }
-      this.playerVY = -205;
+      this.supplyDrops = [];
+      this.clearCombatObjects();
+
+      if (tr.targetSector === 2) {
+        this.combat.startSector2(now);
+        this.ambientWash.setFillStyle(0x261012, 0.22);
+        this.far.setTint(0xe8b8a8);
+        this.near.setTint(0xf2c6b4);
+      } else {
+        this.ambientWash.setFillStyle(0x141824, 0.16);
+        this.far.clearTint();
+        this.near.clearTint();
+        this.beginBoarding(now);
+      }
+      this.transitionOffsetX = -210;
+    } else if (elapsed < SCREEN_JUMP_TOTAL_MS) {
+      // Phase 2: Cart rockets in from the left onto the new screen!
+      const t = (elapsed - SCREEN_JUMP_OUT_MS) / (SCREEN_JUMP_TOTAL_MS - SCREEN_JUMP_OUT_MS);
+      const eased = 1 - (1 - t) * (1 - t);
+      this.transitionOffsetX = Math.round(-210 * (1 - eased));
+      this.wipeOverlay.setAlpha(Math.max(0, (1 - t * 2.2) * 0.92));
+    } else {
+      // Complete!
+      this.transitionOffsetX = 0;
+      this.wipeOverlay.setAlpha(0);
+      this.screenTransition = null;
+      this.spawnFloatingText(
+        WIDTH / 2,
+        78,
+        tr.targetSector === 2 ? 'SECTOR 2 - FUNDICION' : 'SECTOR 3 - CONVOY BLINDADO',
+        '#fde047'
+      );
     }
 
-    this.playerX = Phaser.Math.Clamp(this.playerX + direction * 155 * dt, deck.x + 9, deck.x + deck.width - 9);
-    const before = this.playerY;
-    this.playerVY += (input.jump && this.playerVY < 0 ? 515 : 735) * dt;
-    this.playerY += this.playerVY * dt;
-    const landing = getLandingDeck(this.decks, this.deck, this.playerX, before, this.playerY);
-    if (landing) {
-      this.deck = landing.id;
-      this.playerY = landing.y;
-      this.grounded = true;
-      this.playerVY = 0;
+    // Keep player riding cleanly on home cart during the screen jump
+    const boardingElapsed =
+      this.boardingStartedAt === null ? null : now - this.boardingStartedAt;
+    const prior = this.decks;
+    this.decks = this.computeDynamicDecks(now, boardingElapsed, null);
+    const home = this.decks[0];
+    const prevHome = prior[0];
+    this.deck = 'home';
+    this.grounded = true;
+    this.playerVY = 0;
+    this.playerX = Phaser.Math.Clamp(
+      this.playerX + (home.x - prevHome.x),
+      home.x + 14,
+      home.x + home.width - 14
+    );
+    this.playerY = home.y;
+
+    this.animateHero(
+      {
+        left: false,
+        right: false,
+        up: false,
+        down: false,
+        jump: false,
+        jumpJustPressed: false,
+        shoot: false,
+        bomb: false,
+        bombJustPressed: false,
+        pause: false,
+        pauseJustPressed: false,
+      },
+      now
+    );
+    this.updateAmbientConvoyFx(now, dt * 2.6);
+    this.render(now);
+  }
+
+  private spawnPassingAlly(): void {
+    const startX = WIDTH + 48;
+    const railY = ENEMY_RAIL_Y + Math.round(this.trackElevY * 0.65);
+    const cart = isRealAssetLoaded(ASSET_KEYS.CONVOY_WAGON_RESCUE)
+      ? this.add
+          .image(startX, railY, ASSET_KEYS.CONVOY_WAGON_RESCUE)
+          .setOrigin(0.5, 1)
+          .setDepth(DEPTHS.PLATFORMS)
+          .setScale(0.72, 1)
+      : undefined;
+    const reward = this.sector === 1
+      ? Phaser.Utils.Array.GetRandom<SupplyKind>(['SHOTGUN', 'ROCKET', 'LASER'])
+      : 'LASER';
+    const ally = new AllyNpc(this, startX, railY - 11, reward, {
+      onRescued: (rescuedAlly) => {
+        const home = this.decks[0];
+        const landingOffset = Phaser.Math.Clamp(rescuedAlly.x - home.x, 16, home.width - 16);
+        this.spawnSupplyDrop(
+          reward, 'home', landingOffset, this.clock.now, { x: rescuedAlly.x, y: rescuedAlly.y - 14 }
+        );
+        this.extractAlly(rescuedAlly);
+      },
+    });
+    (ally.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+    ally.setDepth(DEPTHS.ALLIES);
+    this.passingAlly = { cart, ally, x: startX, vx: -42, freed: false };
+    this.spawnFloatingText(WIDTH - 86, railY - 48, 'ALLY PASSING!', '#fde047');
+  }
+
+  private updatePassingAlly(dt: number): void {
+    if (!this.passingAlly) return;
+    const p = this.passingAlly;
+    p.x += p.vx * dt;
+    const railY = ENEMY_RAIL_Y + Math.round(this.trackElevY * 0.65);
+    p.cart?.setPosition(Math.round(p.x), railY);
+
+    if (p.ally.active && !p.freed) {
+      p.ally.setPosition(Math.round(p.x), railY - 11);
+      (p.ally.body as Phaser.Physics.Arcade.Body).reset(p.ally.x, p.ally.y);
+    }
+
+    if (p.x < -70) {
+      p.cart?.destroy();
+      if (p.ally.active && !p.freed) p.ally.destroy();
+      this.passingAlly = null;
     }
   }
 
-  private advanceCrossing(input: ReturnType<typeof inputManager.poll>, now: number): void {
-    const jump = this.crossing!;
-    const target = this.decks.find((deck) => deck.id === jump.target)!;
-    const progress = Math.min(1, (now - jump.at) / CROSSING_MS);
-    this.playerX = Phaser.Math.Linear(jump.startX, jump.endX, progress);
-    this.playerY = Phaser.Math.Linear(jump.startY, target.y, progress) - Math.sin(Math.PI * progress) * 36;
-    const turnedBack = this.deck === 'guard' ? input.up : input.down && !input.up;
-    const reachesDeck = this.playerX >= target.x + 6 && this.playerX <= target.x + target.width - 6;
-    if (target.id !== 'home' && (turnedBack || progress === 1 && !reachesDeck)) {
-      const home = this.decks[0];
-      this.crossing = { target: 'home', startX: this.playerX, startY: this.playerY, endX: home.x + 64, at: now };
-      this.protectedUntil = now + CROSSING_MS + 550;
+  private extractAlly(ally: AllyNpc): void {
+    this.rescued += 1;
+    this.otherScore += ALLY_CONFIG.RESCUE_SCORE;
+    this.score += ALLY_CONFIG.RESCUE_SCORE;
+    soundManager.playAllyRescue();
+    this.sparkEmitter.emitParticleAt(ally.x, ally.y - 20, 10);
+    this.spawnFloatingText(ally.x, ally.y - 45, `RESCUE +${ALLY_CONFIG.RESCUE_SCORE}`, '#fde047');
+    this.emitHud();
+
+    const handOffsetX = 12;
+    const handOffsetY = 43;
+    const ropeX = Math.round(ally.x + handOffsetX);
+    const rope = this.add.graphics().setDepth(DEPTHS.ALLIES - 1);
+    const line = { y: 0 };
+    this.tweens.add({
+      targets: line,
+      y: ally.y - handOffsetY,
+      duration: 190,
+      onUpdate: () => drawRappelRope(rope, ropeX, line.y),
+      onComplete: () => {
+        this.tweens.add({
+          targets: ally,
+          y: -10,
+          duration: 950,
+          ease: 'Quad.easeIn',
+          onUpdate: () => drawRappelRope(rope, ropeX, ally.y - handOffsetY),
+          onComplete: () => {
+            rope.destroy();
+            ally.destroy();
+          },
+        });
+      },
+    });
+  }
+
+  private beginBoarding(now: number): void {
+    this.boardingStartedAt = now;
+    this.boardingHintUntil = now + 5_500;
+    this.spawnWagonDefenders(now);
+    this.spawnWagonCrate();
+  }
+
+  private spawnWagonDefenders(now: number): void {
+    const rifleTex = this.textures.exists(ASSET_KEYS.RIFLEMAN_SHEET)
+      ? ASSET_KEYS.RIFLEMAN_SHEET
+      : TEXTURE_KEYS.ENEMY_RIFLEMAN;
+    const rifleSprite = this.add
+      .sprite(WIDTH + 50, ENEMY_RAIL_Y, rifleTex)
+      .setOrigin(0.5, 1)
+      .setDepth(DEPTHS.ENEMIES);
+    safePlay(rifleSprite, ANIM_KEYS.RIFLEMAN_IDLE);
+    this.guards.push({
+      kind: 'rifleman',
+      side: 'rescue',
+      sprite: rifleSprite,
+      hp: 3,
+      dropX: 0,
+      landed: true,
+      carrierDetached: true,
+      patrolOffset: 0,
+      patrolDir: -1,
+      flashUntil: 0,
+      hitFlashUntil: 0,
+      enteredAt: now,
+      nextShot: Infinity,
+      retireAt: Infinity,
+    });
+
+    const shieldTex = this.textures.exists(ASSET_KEYS.TROOPER_SHEET)
+      ? ASSET_KEYS.TROOPER_SHEET
+      : TEXTURE_KEYS.ENEMY_SHIELD_TROOPER;
+    const shieldSprite = this.add
+      .sprite(WIDTH + 160, ENEMY_RAIL_Y, shieldTex)
+      .setOrigin(0.5, 1)
+      .setDepth(DEPTHS.ENEMIES);
+    safePlay(shieldSprite, ANIM_KEYS.TROOPER_IDLE);
+    this.guards.push({
+      kind: 'shield',
+      side: 'guard',
+      sprite: shieldSprite,
+      hp: 6,
+      dropX: 0,
+      landed: true,
+      carrierDetached: true,
+      patrolOffset: 0,
+      patrolDir: 1,
+      flashUntil: 0,
+      hitFlashUntil: 0,
+      enteredAt: now,
+      nextShot: Infinity,
+      retireAt: Infinity,
+    });
+  }
+
+  private spawnWagonCrate(): void {
+    const tex = this.textures.exists(ASSET_KEYS.CRATE) ? ASSET_KEYS.CRATE : TEXTURE_KEYS.CRATE;
+    const wagon = this.decks[1];
+    const offsetX = 28;
+    const sprite = this.add
+      .image(wagon.x + offsetX, wagon.y - CRATE_CONFIG.HEIGHT / 2, tex)
+      .setDepth(DEPTHS.CRATES);
+    this.wagonCrate = {
+      sprite,
+      deck: 'rescue',
+      offsetX,
+      hp: CRATE_CONFIG.MAX_HP,
+      drop: this.inventory.active.id === 'ROCKET' ? 'BOMB' : 'ROCKET',
+    };
+  }
+
+  private updateWagonCrate(): void {
+    if (!this.wagonCrate) return;
+    const deck = this.decks.find((d) => d.id === this.wagonCrate!.deck);
+    if (!deck) return;
+    this.wagonCrate.sprite
+      .setPosition(deck.x + this.wagonCrate.offsetX, deck.y - CRATE_CONFIG.HEIGHT / 2)
+      .setVisible(deck.x < WIDTH);
+  }
+
+  private damageWagonCrate(damage: number, now: number): void {
+    if (!this.wagonCrate) return;
+    this.wagonCrate.hp -= damage;
+    const { sprite, deck, offsetX, drop } = this.wagonCrate;
+    this.debrisEmitter.emitParticleAt(sprite.x, sprite.y, 4);
+    if (this.wagonCrate.hp > 0) {
+      if (this.wagonCrate.hp === 1 && this.textures.exists(ASSET_KEYS.CRATE_DAMAGED)) {
+        sprite.setTexture(ASSET_KEYS.CRATE_DAMAGED);
+      }
+      this.cameras.main.shake(
+        CAMERA_CONFIG.CRATE_SHAKE_DURATION_MS,
+        CAMERA_CONFIG.CRATE_SHAKE_INTENSITY
+      );
       return;
     }
-    if (progress < 1) return;
-    this.crossing = null;
-    this.deck = target.id;
-    this.grounded = true;
-    this.playerVY = 0;
-    this.impact(this.playerX, this.playerY, 10, 0xc2a475);
+
+    const cx = sprite.x;
+    const cy = sprite.y;
+    sprite.destroy();
+    this.wagonCrate = null;
+    this.debrisEmitter.emitParticleAt(cx, cy, 10);
+    soundManager.playExplosion(false);
+    this.otherScore += CRATE_CONFIG.SCORE_VALUE;
+    this.score += CRATE_CONFIG.SCORE_VALUE;
+    this.spawnFloatingText(cx, cy - 14, `+${CRATE_CONFIG.SCORE_VALUE}`, '#fde047');
+    this.spawnSupplyDrop(drop, deck, offsetX, now);
+    this.emitHud();
+  }
+
+  private spawnSupplyDrop(
+    kind: SupplyKind,
+    deckId: ConvoyDeckId,
+    offsetX: number,
+    now: number,
+    from?: { x: number; y: number }
+  ): void {
+    const deck = this.decks.find((item) => item.id === deckId)!;
+    const x = from?.x ?? deck.x + offsetX;
+    const y = from?.y ?? deck.y - 10;
+    const frameMap: Record<SupplyKind, number> = { SHOTGUN: 0, ROCKET: 1, LASER: 2, BOMB: 3 };
+    const fallbackMap: Record<SupplyKind, string> = {
+      SHOTGUN: TEXTURE_KEYS.PICKUP_SHOTGUN,
+      ROCKET: TEXTURE_KEYS.PICKUP_ROCKET,
+      LASER: TEXTURE_KEYS.PICKUP_LASER,
+      BOMB: TEXTURE_KEYS.PICKUP_BOMB,
+    };
+    const sprite = isRealAssetLoaded(ASSET_KEYS.PICKUP_SHEET)
+      ? this.add.sprite(x, y, ASSET_KEYS.PICKUP_SHEET, frameMap[kind])
+      : this.add.sprite(x, y, fallbackMap[kind]);
+    sprite.setDepth(DEPTHS.PICKUPS);
+    this.supplyDrops.push({ sprite, kind, deck: deckId, deckOffsetX: offsetX, spawnedAt: now, from });
+  }
+
+  private updateSupplyDrops(now: number): void {
+    this.supplyDrops = this.supplyDrops.filter((drop) => {
+      if (!drop.sprite.active) return false;
+      const deck = this.decks.find((item) => item.id === drop.deck)!;
+      const x = deck.x + drop.deckOffsetX;
+      const y = deck.y - 10;
+      const elapsed = now - drop.spawnedAt;
+      if (drop.from && elapsed < SUPPLY_TOSS_MS) {
+        const t = elapsed / SUPPLY_TOSS_MS;
+        drop.sprite.setPosition(
+          Math.round(Phaser.Math.Linear(drop.from.x, x, t)),
+          Math.round(Phaser.Math.Linear(drop.from.y, y, t) - Math.sin(Math.PI * t) * 24)
+        );
+        return true;
+      }
+
+      drop.sprite.setPosition(Math.round(x), Math.round(y + Math.sin(elapsed * 0.008) * 2));
+      if (Math.abs(this.playerX - x) >= 20 || Math.abs(this.playerY - 16 - y) >= 26) return true;
+
+      soundManager.playPickup();
+      this.sparkEmitter.emitParticleAt(x, y, 5);
+      if (drop.kind === 'BOMB') {
+        this.bombs += PLAYER_CONFIG.BOMB_PICKUP_AMOUNT;
+        this.spawnFloatingText(x, y - 16, `BOMBS +${PLAYER_CONFIG.BOMB_PICKUP_AMOUNT}`, '#fb923c');
+      } else {
+        const weapon = WEAPONS[drop.kind];
+        this.inventory = pickUpWeapon(this.inventory, weapon.id, weapon.defaultAmmo);
+        this.spawnFloatingText(x, y - 16, `${weapon.shortLabel}!`, '#38bdf8');
+      }
+      drop.sprite.destroy();
+      this.emitHud();
+      return false;
+    });
+  }
+
+  /**
+   * Natural Stage 1 & 2 one-way platforming across all visible railcars!
+   * - Normal JUMP from anywhere arcs up and lands freely on upper wagons.
+   * - DOWN + JUMP (or double-tap DOWN) drops through an upper wagon back down to `home`.
+   * - Walking off the edge of an upper wagon naturally falls onto the deck below.
+   */
+  private movePlayer(
+    input: ReturnType<typeof inputManager.poll>,
+    prior: readonly ConvoyDeck[],
+    now: number,
+    dt: number
+  ): void {
+    const currentDeck = this.decks.find((item) => item.id === this.deck)!;
+    const previousDeck = prior.find((item) => item.id === this.deck)!;
+    const direction = Number(input.right) - Number(input.left);
+    if (direction !== 0) this.facing = direction > 0 ? 1 : -1;
+
+    // Double-tap Down to drop through upper wagons (matches Player.ts)
+    const downJustPressed = input.down && !this.wasDownHeld;
+    this.wasDownHeld = input.down;
+    let triggerDoubleTapDrop = false;
+    if (downJustPressed) {
+      if (this.grounded && this.deck !== 'home' && now - this.lastDownTapAt <= 260) {
+        triggerDoubleTapDrop = true;
+        this.lastDownTapAt = -Infinity;
+      } else {
+        this.lastDownTapAt = now;
+      }
+    }
+
+    const activeUpperDecks = this.decks.filter(
+      (d) =>
+        d.id !== 'home' &&
+        d.x < WIDTH - 10 &&
+        !(this.boss && d.id === 'guard')
+    );
+    const hasUpperDecks = activeUpperDecks.length > 0;
+    const maxAirX = this.boss
+      ? CORE_X - 96
+      : hasUpperDecks
+        ? Math.min(WIDTH - 14, Math.max(...activeUpperDecks.map((d) => d.x + d.width - 8)))
+        : this.decks[0].x + this.decks[0].width - 9;
+    const minAirX = Math.max(12, this.decks[0].x + 9);
+
+    if (this.grounded) {
+      // Ride smoothly with the current railcar
+      this.playerX += currentDeck.x - previousDeck.x;
+      this.playerY = currentDeck.y;
+
+      const wantsJump = now <= this.jumpBufferUntil;
+      const wantsDrop =
+        this.deck !== 'home' &&
+        (triggerDoubleTapDrop || (wantsJump && input.down && !input.up));
+
+      if (wantsDrop) {
+        this.jumpBufferUntil = -Infinity;
+        this.dropThroughUntil = now + 240;
+        this.grounded = false;
+        this.playerY += 4;
+        this.playerVY = 75;
+      } else if (wantsJump) {
+        this.jumpBufferUntil = -Infinity;
+        this.grounded = false;
+        this.playerVY = -312;
+      } else {
+        const speed = input.down
+          ? PLAYER_CONFIG.CROUCH_MOVE_SPEED
+          : PLAYER_CONFIG.MOVE_SPEED;
+        this.playerX += direction * speed * dt;
+
+        if (this.deck === 'home') {
+          this.playerX = Phaser.Math.Clamp(
+            this.playerX,
+            currentDeck.x + 9,
+            currentDeck.x + currentDeck.width - 9
+          );
+          return;
+        }
+
+        // On an upper wagon: walking past its edge lets you naturally step off & fall!
+        if (
+          this.playerX < currentDeck.x + 4 ||
+          this.playerX > currentDeck.x + currentDeck.width - 4
+        ) {
+          this.grounded = false;
+          this.playerVY = 20;
+        } else {
+          return;
+        }
+      }
+    }
+
+    // Airborne movement: free horizontal steering across railcars
+    this.playerX = Phaser.Math.Clamp(
+      this.playerX + direction * (PLAYER_CONFIG.MOVE_SPEED + 15) * dt,
+      minAirX,
+      maxAirX
+    );
+
+    const beforeY = this.playerY;
+    this.playerVY += (input.jump && this.playerVY < 0 ? 540 : 800) * dt;
+    this.playerY += this.playerVY * dt;
+
+    // One-way platform landing check when descending
+    if (this.playerVY >= 0) {
+      const candidates = [
+        ...(now >= this.dropThroughUntil ? activeUpperDecks : []),
+        this.decks[0],
+      ];
+      const landing = candidates.find(
+        (d) =>
+          this.playerX >= d.x + 2 &&
+          this.playerX <= d.x + d.width - 2 &&
+          beforeY <= d.y + 4 &&
+          this.playerY >= d.y
+      );
+      if (landing) {
+        this.deck = landing.id;
+        this.playerY = landing.y;
+        this.grounded = true;
+        this.playerVY = 0;
+        return;
+      }
+    }
+
+    // Safety net: if player somehow falls past home rail height, snap safely onto home cart
+    const home = this.decks[0];
+    if (this.playerY >= home.y + 26) {
+      this.deck = 'home';
+      this.playerX = Phaser.Math.Clamp(this.playerX, home.x + 12, home.x + home.width - 12);
+      this.playerY = home.y;
+      this.grounded = true;
+      this.playerVY = 0;
+    }
   }
 
   private returnToCart(now: number): void {
     this.deck = 'home';
     this.grounded = true;
     this.crouched = false;
-    this.playerX = 97;
+    this.playerX = this.decks[0].x + 63;
     this.playerY = this.decks[0].y;
     this.playerVY = 0;
-    this.crossing = null;
     this.protectedUntil = now + 950;
   }
 
   private playerTexture(): string {
     const key = getCharacterWeaponSheetKey(this.char, this.inventory.active.id);
-    return key && this.textures.exists(key) ? key : TEXTURE_KEYS.PLAYER_STAND;
+    return key && isRealAssetLoaded(key) && this.textures.exists(key)
+      ? key
+      : TEXTURE_KEYS.PLAYER_STAND;
   }
 
   private animateHero(input: ReturnType<typeof inputManager.poll>, now: number): void {
     const key = this.playerTexture();
     if (this.hero.texture.key !== key) this.hero.setTexture(key);
+
     const moving = input.left !== input.right;
-    const state: PlayerAnimState = this.grounded
-      ? input.down ? 'crouch' : input.up ? 'aim_up' : moving ? 'run' : now < this.firingUntil ? 'shoot' : 'idle'
-      : input.up ? 'jump_up' : input.down ? 'jump_down' : 'jump';
-    safePlay(this.hero, getPlayerAnimKey(key, state));
-    this.hero.setPosition(Math.round(this.playerX), Math.round(this.playerY)).setFlipX(this.facing === -1);
-    this.hero.setAlpha(now < this.protectedUntil && Math.floor(now / 125) % 2 === 0 ? 0.48 : 1);
+    const state: PlayerAnimState =
+      now < this.meleeAnimUntil
+        ? 'melee'
+        : this.grounded
+          ? input.down && !input.up
+            ? 'crouch'
+            : input.up
+              ? 'aim_up'
+              : moving
+                ? 'run'
+                : now < this.firingUntil
+                  ? 'shoot'
+                  : 'idle'
+          : input.up
+            ? 'jump_up'
+            : input.down
+              ? 'jump_down'
+              : 'jump';
+
+    if (key !== TEXTURE_KEYS.PLAYER_STAND) {
+      safePlay(this.hero, getPlayerAnimKey(key, state));
+    }
+
+    this.hero
+      .setPosition(Math.round(this.playerX), Math.round(this.playerY))
+      .setFlipX(this.facing === -1);
+
+    if (now < this.hurtFlashUntil) {
+      this.hero.setTintFill(0xffffff);
+    } else {
+      this.hero.clearTint();
+    }
+
+    if (now < this.protectedUntil) {
+      const blinkOn = Math.floor(now / 75) % 2 === 0;
+      this.hero.setAlpha(blinkOn ? 0.28 : 1);
+    } else if (this.hero.alpha !== 1) {
+      this.hero.setAlpha(1);
+    }
   }
 
   private updateCaptive(): void {
-    if (!this.captive?.active) return;
+    if (!this.captive?.active || this.captive.isRescued()) return;
     const captive = this.captive;
-    if (captive.isRescued()) {
-      captive.updateAlly(0);
-      return;
-    }
     const wagon = this.decks[2];
     captive.setVisible(wagon.x < WIDTH);
-    captive.setPosition(wagon.x + 54, wagon.y);
+    captive.setPosition(wagon.x + 62, wagon.y);
     const body = captive.body as Phaser.Physics.Arcade.Body;
     body.reset(captive.x, captive.y);
-    if (this.deck === 'guard' && this.grounded && Math.abs(this.playerX - captive.x) < 17) captive.rescue(this.playerX);
+    if (
+      this.deck === 'guard' &&
+      this.grounded &&
+      Math.abs(this.playerX - captive.x) < 22
+    ) {
+      captive.rescue(this.playerX, 'hoist');
+    }
   }
 
   private beginLocomotive(now: number): void {
@@ -402,63 +1312,15 @@ export class ConvoyScene extends Phaser.Scene {
     this.clearWarnings();
     this.clearCombatObjects();
     this.combat.startLocomotive(now + LOCOMOTIVE_ENTRY_MS, CORE_X);
+
     soundManager.playMusic('boss');
     soundManager.playBossWarning();
+    this.cameras.main.shake(260, 0.01);
+
+    const payload: BossWarningPayload = { name: BOSS_NAME };
+    this.game.events.emit(HUD_EVENTS.BOSS_WARNING, payload);
+
     document.documentElement.dataset.bossArena = 'true';
-    this.emitHud();
-  }
-
-  private clearSection(next: 2 | 3): void {
-    this.state = 'transition';
-    this.clearCombatObjects();
-    this.clearWarnings();
-    this.render(this.clock.now);
-    const elapsed = this.clock.now - this.sectionStartedAt;
-    const tally = buildStageTally({
-      startScore: this.startScore, killsCount: this.killsCount, killsScore: this.killsScore,
-      bossScore: 0, otherScore: this.otherScore, elapsedSeconds: getElapsedSeconds(elapsed),
-      timeBonus: computeTimeBonus(elapsed),
-    });
-    this.sectionClear = { next, bonus: tally.timeBonus, applied: false };
-    soundManager.stopMusic();
-    soundManager.playStageClear();
-    this.game.events.emit(HUD_EVENTS.STAGE_CLEAR, {
-      stageName: `STAGE 3-${this.section}`, bossName: '',
-      completionText: next === 2 ? 'PERSECUCION COMPLETADA' : 'CONVOY ALCANZADO',
-      nextStageName: next === 2 ? 'STAGE 3-2 - ABORDAJE' : 'STAGE 3-3 - LOCOMOTORA',
-      score: tally.totalScore, tally,
-    });
-  }
-
-  private applySectionBonus(): void {
-    if (!this.sectionClear || this.sectionClear.applied) return;
-    this.sectionClear.applied = true;
-    this.score += this.sectionClear.bonus;
-    this.emitHud();
-  }
-
-  private advanceSection(): void {
-    if (!this.sectionClear) return;
-    this.applySectionBonus();
-    this.section = this.sectionClear.next;
-    this.sectionClear = null;
-    this.sectionStartedAt = this.clock.now;
-    this.startScore = this.score;
-    this.killsScore = 0;
-    this.killsCount = 0;
-    this.otherScore = 0;
-    this.lastSeconds = -1;
-    this.state = 'play';
-    inputManager.reset();
-    this.game.events.emit(HUD_EVENTS.GAME_RESET);
-    this.cameras.main.fadeIn(360, 0, 0, 0);
-    if (this.section === 2) {
-      this.boardingStartedAt = this.clock.now;
-      soundManager.playMusic('stage2');
-      this.spawnWagonSentry();
-    } else {
-      this.beginLocomotive(this.clock.now);
-    }
     this.emitHud();
   }
 
@@ -468,34 +1330,60 @@ export class ConvoyScene extends Phaser.Scene {
         this.spawnGuard(event, now);
         break;
       case 'telegraph': {
-        const wagon = this.decks.find((item) => item.id === this.deck)!;
+        const incendiary = event.kind === 'incendiary';
+        const wagon = this.decks.find((item) => item.id === (incendiary ? 'rescue' : this.deck))!;
         const jet = !this.boss && this.guards.find((guard) => guard.kind === 'bombardier');
-        const offset = Phaser.Math.Clamp((jet ? jet.dropX : this.playerX) - wagon.x, 10, wagon.width - 10);
-        const startY = jet ? jet.sprite.y : wagon.y - 90;
-        const sprite = event.kind === 'bomb'
-          ? this.add.sprite(wagon.x + offset, startY, TEXTURE_KEYS.BOSS_MORTAR).setDepth(12)
-          : undefined;
-        this.warnings.set(event.id, { ...event, deck: wagon.id, offset, droppedAt: now, startY, sprite });
-        soundManager.playBossLaserCharge();
+        const offset = incendiary ? wagon.width / 2 : Phaser.Math.Clamp(
+          (jet ? jet.dropX : this.playerX) - wagon.x,
+          10,
+          wagon.width - 10
+        );
+        const startY = incendiary ? wagon.railY - 67 : jet ? jet.sprite.y : wagon.y - 94;
+        const sprite = this.add.sprite(
+          incendiary ? CORE_X + 68 : wagon.x + offset,
+          startY,
+          incendiary ? TEXTURE_KEYS.VULCAN_FIREBALL : TEXTURE_KEYS.BOSS_MORTAR
+        ).setDepth(DEPTHS.PROJECTILES);
+        this.warnings.set(event.id, {
+          ...event,
+          radius: incendiary ? wagon.width / 2 : event.radius,
+          deck: wagon.id,
+          offset,
+          droppedAt: now,
+          startY,
+          sprite,
+        });
+        soundManager.playBossMortar();
         break;
       }
       case 'impact': {
         const cue = this.warnings.get(event.id);
         this.warnings.delete(event.id);
         if (!cue) break;
-        cue.sprite?.destroy();
+        cue.sprite.destroy();
         const wagon = this.decks.find((item) => item.id === cue.deck)!;
         const x = wagon.x + cue.offset;
         const floor = wagon.y;
-        this.explode(x, floor, event.radius);
-        soundManager.playExplosion();
-        if (Math.abs(this.playerX - x) < event.radius && Math.abs(this.playerY - floor) < 27) this.takeHit(now);
+
+        if (cue.kind === 'incendiary') {
+          this.igniteUpperDeck(wagon, now);
+          break;
+        }
+
+        this.explode(x, floor, event.radius, false);
+        if (
+          Math.abs(this.playerX - x) < event.radius &&
+          Math.abs(this.playerY - floor) < 27
+        ) {
+          this.takeHit(now);
+        }
         break;
       }
       case 'coreOpen':
         this.openVisual = true;
-        this.impact(CORE_X, CORE_Y, 18, 0xfde68a);
-        soundManager.playBossLaserFire();
+        this.sparkEmitter.emitParticleAt(CORE_X, this.getCoreY(), 12);
+        soundManager.playGoAlert();
+        this.spawnFloatingText(CORE_X, this.getCoreY() - 26, 'CORE OPEN!', '#fde047');
         this.emitHud();
         break;
       case 'coreClosed':
@@ -505,37 +1393,141 @@ export class ConvoyScene extends Phaser.Scene {
     }
   }
 
-  private spawnGuard(event: Spawn, now: number): void {
-    const airArt = event.kind === 'bombardier' && this.textures.exists(assetKey('air'));
-    const texture = event.kind === 'bombardier' ? airArt ? assetKey('air') : ASSET_KEYS.DRONE_SHEET : event.kind === 'shield' ? ASSET_KEYS.TROOPER_SHEET : ASSET_KEYS.RIFLEMAN_SHEET;
-    const fallback = event.kind === 'bombardier' ? TEXTURE_KEYS.ENEMY_SPIDER_DRONE : event.kind === 'shield' ? TEXTURE_KEYS.ENEMY_SHIELD_TROOPER : TEXTURE_KEYS.ENEMY_RIFLEMAN;
-    const dropX = Phaser.Math.Clamp(event.x - 35, 44, 169);
-    const air = event.side === 'above';
-    const { x, y } = event.side === 'above'
-      ? getConvoyJetApproach(0, dropX)
-      : getConvoyGuardApproach(0, event.side, this.decks[0].y);
-    const sprite = this.add.sprite(x, y, this.textures.exists(texture) ? texture : fallback)
-      .setOrigin(0.5, 1).setDepth(7).setScale(event.kind === 'bombardier' ? 0.8 : 0.87);
-    if (!airArt) safePlay(sprite, event.kind === 'bombardier' ? ANIM_KEYS.DRONE_HOVER : event.kind === 'shield' ? ANIM_KEYS.TROOPER_IDLE : ANIM_KEYS.RIFLEMAN_IDLE);
-    const carrier = !air && this.textures.exists(assetKey('guard'))
-      ? this.add.image(x, REINFORCEMENT_RAIL_Y, assetKey('guard')).setOrigin(0.5, 1).setDepth(4).setScale(0.68, 1)
-      : undefined;
-    this.guards.push({ kind: event.kind, side: event.side, sprite, carrier, hp: event.kind === 'shield' ? 6 : 3,
-      dropX, landed: false, flashUntil: 0, enteredAt: now, nextShot: now + GUARD_BOARD_MS + 720,
-      retireAt: now + (air ? JET_EXIT_MS : GUARD_EXIT_MS) });
+  private igniteUpperDeck(wagon: ConvoyDeck, now: number): void {
+    this.clearDeckFire();
+    this.explode(wagon.x + wagon.width / 2, wagon.y - 7, 37, true);
+    const flames = Array.from({ length: 8 }, () => this.add.sprite(
+      wagon.x, wagon.y, ASSET_KEYS.CONVOY_DECK_FIRE
+    ).setOrigin(0.5, 1).setDepth(DEPTHS.PLAYER + 1));
+    this.deckFire = { startedAt: now, nextEmbersAt: now, flames };
   }
 
-  private spawnWagonSentry(): void {
-    const texture = this.textures.exists(ASSET_KEYS.RIFLEMAN_SHEET)
-      ? ASSET_KEYS.RIFLEMAN_SHEET : TEXTURE_KEYS.ENEMY_RIFLEMAN;
-    const sprite = this.add.sprite(WIDTH + 50, ENEMY_RAIL_Y, texture).setOrigin(0.5, 1).setDepth(7).setScale(0.87);
+  private updateDeckFire(now: number): void {
+    const fire = this.deckFire;
+    if (!fire) return;
+    const elapsed = now - fire.startedAt;
+    if (elapsed >= INCENDIARY_BURN_MS) {
+      this.clearDeckFire();
+      return;
+    }
+
+    const wagon = this.decks[1];
+    const x = this.playerX;
+    // Use the player's feet. Dropping through the wagon leaves the fire plane
+    // immediately, even while the last grounded deck still points to the wagon.
+    if (x >= wagon.x && x <= wagon.x + wagon.width
+      && this.playerY >= wagon.y - 10 && this.playerY < wagon.y + 4) {
+      this.takeHit(now);
+    }
+
+    if (now >= fire.nextEmbersAt) {
+      fire.nextEmbersAt = now + 100;
+      const offset = wagon.width * (0.15 + 0.7 * ((Math.floor(elapsed / 100) % 5) / 4));
+      const emberX = wagon.x + offset;
+      this.sparkEmitter.emitParticleAt(emberX, wagon.y - 8, 2);
+      this.smokeEmitter.emitParticleAt(emberX, wagon.y - 17, 1);
+    }
+  }
+
+  private renderDeckFire(now: number): void {
+    const fire = this.deckFire;
+    if (!fire) return;
+    const wagon = this.decks[1];
+    const elapsed = now - fire.startedAt;
+    const realArt = isRealAssetLoaded(ASSET_KEYS.CONVOY_DECK_FIRE);
+    const fade = Phaser.Math.Clamp((INCENDIARY_BURN_MS - elapsed) / 360, 0, 1);
+    const depth = this.playerY > wagon.y + 6 ? DEPTHS.PLAYER - 1 : DEPTHS.PLAYER + 1;
+    for (const [index, flame] of fire.flames.entries()) {
+      const x = wagon.x + wagon.width * (index + 0.5) / fire.flames.length;
+      const frame = Math.floor(elapsed / DECK_FIRE_FRAME_MS);
+      flame.setPosition(Math.round(x), wagon.y + 3).setAlpha(0.48 + fade * 0.52).setDepth(depth);
+      flame.setScale(0.86, (0.72 + index % 3 * 0.14) * (0.68 + fade * 0.32));
+      if (realArt) flame.setFrame((frame + index * 2) % DECK_FIRE_FRAME_COUNT);
+    }
+  }
+
+  private clearDeckFire(): void {
+    for (const flame of this.deckFire?.flames ?? []) flame.destroy();
+    this.deckFire = null;
+  }
+
+  private spawnGuard(event: Spawn, now: number): void {
+    const useJetSheet =
+      event.kind === 'bombardier' && isRealAssetLoaded(ASSET_KEYS.CONVOY_JET_SHEET);
+    const texture =
+      event.kind === 'bombardier'
+        ? useJetSheet
+          ? ASSET_KEYS.CONVOY_JET_SHEET
+          : ASSET_KEYS.DRONE_SHEET
+        : event.kind === 'shield'
+          ? ASSET_KEYS.TROOPER_SHEET
+          : ASSET_KEYS.RIFLEMAN_SHEET;
+    const fallback =
+      event.kind === 'bombardier'
+        ? TEXTURE_KEYS.ENEMY_SPIDER_DRONE
+        : event.kind === 'shield'
+          ? TEXTURE_KEYS.ENEMY_SHIELD_TROOPER
+          : TEXTURE_KEYS.ENEMY_RIFLEMAN;
+    const home = this.decks[0];
+    const dropX = Phaser.Math.Clamp(this.playerX, home.x + 16, home.x + home.width - 16);
+    const air = event.side === 'above';
+    const support = event.side === 'support';
+    const { x, y } =
+      event.side === 'above'
+        ? getConvoyJetApproach(0, dropX)
+        : event.side === 'support'
+          ? { x: SUPPORT_START_X, y: this.decks[1].y }
+          : getConvoyGuardApproach(0, event.side, home.y);
+
+    const sprite = this.add
+      .sprite(x, y, this.textures.exists(texture) ? texture : fallback)
+      .setOrigin(0.5, 1)
+      .setDepth(DEPTHS.ENEMIES);
+
+    if (useJetSheet) {
+      safePlay(sprite, ANIM_KEYS.CONVOY_JET_HOVER);
+    } else {
+      safePlay(
+        sprite,
+        event.kind === 'bombardier'
+          ? ANIM_KEYS.DRONE_HOVER
+          : event.kind === 'shield'
+            ? ANIM_KEYS.TROOPER_IDLE
+            : ANIM_KEYS.RIFLEMAN_IDLE
+      );
+    }
+
+    const carrier =
+      !air && isRealAssetLoaded(ASSET_KEYS.CONVOY_WAGON_GUARD)
+        ? this.add
+            .image(x, support ? this.decks[1].railY : REINFORCEMENT_RAIL_Y, ASSET_KEYS.CONVOY_WAGON_GUARD)
+            .setOrigin(0.5, 1)
+            .setDepth(DEPTHS.PLATFORMS)
+            .setScale(0.68, 1)
+        : undefined;
+
     this.guards.push({
-      kind: 'rifleman', side: 'wagon', sprite, hp: 3, dropX: 0, landed: true,
-      flashUntil: 0, enteredAt: this.clock.now, nextShot: Infinity, retireAt: Infinity,
+      kind: event.kind,
+      side: event.side,
+      sprite,
+      carrier,
+      hp: event.kind === 'shield' ? 6 : 3,
+      dropX,
+      landed: false,
+      carrierDetached: air,
+      patrolOffset: 0,
+      patrolDir: event.side === 'left' ? 1 : -1,
+      flashUntil: 0,
+      hitFlashUntil: 0,
+      enteredAt: now,
+      nextShot: now + (support ? SUPPORT_ARRIVAL_MS + 570 : GUARD_BOARD_MS + 680),
+      retireAt: support ? now + INCENDIARY_BURN_MS + SUPPORT_EXIT_MS : air ? now + JET_EXIT_MS : Infinity,
     });
   }
 
-  private updateGuards(now: number): void {
+  private updateGuards(now: number, dt: number): void {
+    const upperOffset = Math.round(this.trackElevY * 0.5);
+
     this.guards = this.guards.filter((guard) => {
       const s = guard.sprite;
       if (guard.retireAt <= now) {
@@ -543,213 +1535,631 @@ export class ConvoyScene extends Phaser.Scene {
         s.destroy();
         return false;
       }
+
+      if (now < guard.hitFlashUntil) {
+        s.setTintFill(0xffffff);
+      } else {
+        s.clearTint();
+      }
+
       const elapsed = now - guard.enteredAt;
       if (guard.side === 'above') {
         const { x, y } = getConvoyJetApproach(elapsed, guard.dropX);
-        s.setPosition(x, y);
-        s.setFlipX(true);
+        const bob = Math.sin(now * 0.012) * 3;
+        s.setPosition(Math.round(x), Math.round(y + bob));
+        s.setFlipX(false);
+        if (isRealAssetLoaded(ASSET_KEYS.CONVOY_JET_SHEET)) {
+          const dropping = elapsed >= JET_DROP_MS - 350 && elapsed <= JET_DROP_MS + 400;
+          safePlay(s, dropping ? ANIM_KEYS.CONVOY_JET_DROP : ANIM_KEYS.CONVOY_JET_HOVER);
+        }
+        if (Math.floor(now / 55) !== Math.floor((now - 16) / 55)) {
+          this.smokeEmitter.emitParticleAt(x + 15, y + bob - 14, 1);
+        }
         return true;
       }
-      const wagon = this.decks[1];
+
       const side = guard.side;
-      const onWagon = side === 'wagon';
-      const { x, y, canAttack, carrierX } = side === 'wagon'
-        ? { x: wagon.x + 70, y: wagon.y, carrierX: wagon.x, canAttack: this.deck !== 'home' && this.grounded && wagon.aligned }
-        : getConvoyGuardApproach(elapsed, side, this.decks[0].y);
-      guard.carrier?.setX(carrierX);
-      if (onWagon) {
-        if (!canAttack) guard.nextShot = Infinity;
-        else if (!Number.isFinite(guard.nextShot)) guard.nextShot = now + 850;
+      const isWagon = side === 'rescue' || side === 'guard';
+      let x: number;
+      let y: number;
+      let canAttack: boolean;
+      let airborne = false;
+      let walking = false;
+
+      if (side === 'support') {
+        const railY = this.decks[1].railY;
+        const approach = Phaser.Math.Clamp(elapsed / SUPPORT_ARRIVAL_MS, 0, 1);
+        const retreat = Phaser.Math.Clamp((elapsed - INCENDIARY_BURN_MS) / SUPPORT_EXIT_MS, 0, 1);
+        x = Phaser.Math.Linear(SUPPORT_START_X, SUPPORT_STOP_X, approach * (1 - retreat));
+        y = railY - 11;
+        guard.carrier?.setPosition(Math.round(x), railY);
+        canAttack = elapsed >= SUPPORT_ARRIVAL_MS && elapsed < INCENDIARY_BURN_MS;
+      } else if (side === 'rescue') {
+        const wagon = this.decks[1];
+        guard.patrolOffset += guard.patrolDir * 24 * dt;
+        if (guard.patrolOffset > 14) {
+          guard.patrolOffset = 14;
+          guard.patrolDir = -1;
+        } else if (guard.patrolOffset < -16) {
+          guard.patrolOffset = -16;
+          guard.patrolDir = 1;
+        }
+        x = wagon.x + 64 + guard.patrolOffset;
+        y = wagon.y;
+        canAttack = wagon.aligned && wagon.x < WIDTH - 12;
+        walking = wagon.aligned && now >= guard.flashUntil;
+      } else if (side === 'guard') {
+        const wagon = this.decks[2];
+        guard.patrolOffset += guard.patrolDir * 18 * dt;
+        if (guard.patrolOffset > 12) {
+          guard.patrolOffset = 12;
+          guard.patrolDir = -1;
+        } else if (guard.patrolOffset < -10) {
+          guard.patrolOffset = -10;
+          guard.patrolDir = 1;
+        }
+        x = wagon.x + 28 + guard.patrolOffset;
+        y = wagon.y;
+        canAttack = wagon.aligned && this.deck !== 'home' && wagon.x < WIDTH - 12;
+        walking = wagon.aligned && now >= guard.flashUntil;
+      } else {
+        const home = this.decks[0];
+        // Clamp approach elapsed to GUARD_BOARD_MS so ground soldiers STAY on your cart forever!
+        const boardElapsed = Math.min(elapsed, GUARD_BOARD_MS);
+        const approach = getConvoyGuardApproach(boardElapsed, side, home.y);
+        canAttack = elapsed >= GUARD_BOARD_MS;
+        airborne = elapsed >= 1_650 && elapsed < GUARD_BOARD_MS;
+
+        if (canAttack) {
+          // Detach empty reinforcement car once the soldier has landed
+          if (!guard.carrierDetached) {
+            guard.carrierDetached = true;
+            if (guard.carrier) {
+              this.emptyCarriers.push({
+                x: approach.carrierX,
+                exitX: side === 'left' ? -55 : 535,
+                departedAt: now,
+                sprite: guard.carrier,
+              });
+              guard.carrier = undefined;
+            }
+          }
+
+          // Actively patrol & pressure player along the cart deck
+          const stepSpeed = guard.kind === 'shield' ? 24 : 30;
+          guard.patrolOffset += guard.patrolDir * stepSpeed * dt;
+          if (guard.patrolOffset > 22) {
+            guard.patrolOffset = 22;
+            guard.patrolDir = -1;
+          } else if (guard.patrolOffset < -22) {
+            guard.patrolOffset = -22;
+            guard.patrolDir = 1;
+          }
+          x = Phaser.Math.Clamp(
+            approach.x + this.homeSurgeX + guard.patrolOffset,
+            home.x + 12,
+            home.x + home.width - 12
+          );
+          y = home.y;
+          walking = now >= guard.flashUntil;
+        } else {
+          const leapT = Phaser.Math.Clamp((elapsed - 1_650) / (GUARD_BOARD_MS - 1_650), 0, 1);
+          x = approach.x + this.homeSurgeX * leapT;
+          y = approach.y + (elapsed < 1_650 ? upperOffset : 0);
+          guard.carrier?.setPosition(approach.carrierX, REINFORCEMENT_RAIL_Y + upperOffset);
+        }
       }
-      s.setPosition(x, y);
+
+      if (isWagon) {
+        if (!canAttack) guard.nextShot = Infinity;
+        else if (!Number.isFinite(guard.nextShot)) guard.nextShot = now + 900;
+      }
+
+      s.setPosition(Math.round(x), Math.round(y));
       s.setFlipX(s.x > this.playerX);
+
       if (canAttack && !guard.landed) {
         guard.landed = true;
-        this.impact(x, y, 12, 0xc2a475);
+        this.sparkEmitter.emitParticleAt(x, y, 6);
+        this.smokeEmitter.emitParticleAt(x, y - 2, 2);
       }
+
       if (now >= guard.nextShot && canAttack) {
         const dir = s.x > this.playerX ? -1 : 1;
         const muzzle = guardMuzzle(guard);
-        const sprite = this.add.sprite(muzzle.x, muzzle.y, TEXTURE_KEYS.ENEMY_BULLET)
-          .setRotation(dir === 1 ? 0 : Math.PI).setDepth(12);
-        this.shots.push({ sprite, vx: dir * 122, vy: 0, expires: now + 2900, damage: 1, radius: 0, hostile: true });
-        guard.flashUntil = now + 110;
+        const angle =
+          side === 'support' || (isWagon && this.deck === 'home')
+            ? Math.atan2(this.playerY - 20 - muzzle.y, this.playerX - muzzle.x)
+            : dir === 1
+              ? 0
+              : Math.PI;
+        const speed = 140;
+        const sprite = this.add
+          .sprite(muzzle.x, muzzle.y, TEXTURE_KEYS.ENEMY_BULLET)
+          .setRotation(angle)
+          .setDepth(DEPTHS.PROJECTILES);
+        this.shots.push({
+          sprite,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          expires: now + 2900,
+          damage: 1,
+          radius: 0,
+          hostile: true,
+        });
+        guard.flashUntil = now + 130;
         soundManager.playWeaponFire('PISTOL');
-        guard.nextShot = now + (guard.kind === 'shield' ? 2110 : 1950);
+        guard.nextShot = now + (guard.kind === 'shield' ? 2100 : 1900);
       }
+
       const shield = guard.kind === 'shield';
-      safePlay(s, now < guard.flashUntil
-        ? shield ? ANIM_KEYS.TROOPER_SHOOT : ANIM_KEYS.RIFLEMAN_SHOOT
-        : shield ? ANIM_KEYS.TROOPER_IDLE : ANIM_KEYS.RIFLEMAN_IDLE);
+      const leapKey = shield
+        ? ASSET_KEYS.CONVOY_TROOPER_LEAP
+        : ASSET_KEYS.CONVOY_RIFLEMAN_LEAP;
+      const baseKey = shield ? ASSET_KEYS.TROOPER_SHEET : ASSET_KEYS.RIFLEMAN_SHEET;
+
+      if (airborne && isRealAssetLoaded(leapKey)) {
+        if (s.texture.key !== leapKey) s.setTexture(leapKey);
+        const leapAnim = shield
+          ? ANIM_KEYS.CONVOY_TROOPER_LEAP
+          : ANIM_KEYS.CONVOY_RIFLEMAN_LEAP;
+        safePlay(s, leapAnim);
+      } else {
+        if (s.texture.key !== baseKey && this.textures.exists(baseKey)) {
+          s.setTexture(baseKey);
+        }
+        const anim =
+          now < guard.flashUntil
+            ? shield
+              ? ANIM_KEYS.TROOPER_SHOOT
+              : ANIM_KEYS.RIFLEMAN_SHOOT
+            : walking
+              ? shield
+                ? ANIM_KEYS.TROOPER_WALK
+                : ANIM_KEYS.RIFLEMAN_WALK
+              : shield
+                ? ANIM_KEYS.TROOPER_IDLE
+                : ANIM_KEYS.RIFLEMAN_IDLE;
+        safePlay(s, anim);
+      }
       return true;
     });
   }
 
   private shoot(input: ReturnType<typeof inputManager.poll>, now: number): void {
     const cfg = WEAPONS[this.inventory.active.id];
-    const vertical = input.up || input.down && !this.grounded;
-    const nearby = this.guards.find((guard) => !vertical && guard.kind !== 'bombardier'
-      && Math.abs(guard.sprite.x - this.playerX) < 31 && Math.abs(guard.sprite.y - this.playerY) < 20
-      && (guard.sprite.x - this.playerX) * this.facing >= -3);
-    this.nextShot = now + cfg.fireRateMs;
-    this.firingUntil = now + 120;
-    if (nearby) {
+    const vertical = input.up || (input.down && !this.grounded);
+
+    const nearbyGuard = this.guards.find(
+      (guard) =>
+        !vertical &&
+        guard.kind !== 'bombardier' &&
+        Math.abs(guard.sprite.x - this.playerX) <= PLAYER_CONFIG.MELEE_RANGE + 4 &&
+        Math.abs(guard.sprite.y - this.playerY) < 24 &&
+        (guard.sprite.x - this.playerX) * this.facing >= -6
+    );
+    const nearbyCrate =
+      !vertical &&
+      this.wagonCrate &&
+      Math.abs(this.wagonCrate.sprite.x - this.playerX) <= PLAYER_CONFIG.MELEE_RANGE + 6 &&
+      Math.abs(this.wagonCrate.sprite.y + CRATE_CONFIG.HEIGHT / 2 - this.playerY) < 24 &&
+      (this.wagonCrate.sprite.x - this.playerX) * this.facing >= -6;
+
+    if (nearbyGuard || nearbyCrate) {
       soundManager.playMelee();
-      this.damageGuard(nearby, PLAYER_CONFIG.MELEE_DAMAGE, true);
-      this.impact(nearby.sprite.x, this.playerY - 24, 12, 0xfbbf24);
+      this.meleeAnimUntil = now + 200;
       this.nextShot = now + PLAYER_CONFIG.MELEE_COOLDOWN_MS;
+      this.spawnMeleeSlash(this.playerX, this.playerY - 22, this.facing);
+      if (nearbyGuard) {
+        const killed = this.damageGuard(nearbyGuard, PLAYER_CONFIG.MELEE_DAMAGE, true, now);
+        if (killed) {
+          this.score += PLAYER_CONFIG.MELEE_BONUS_SCORE;
+          this.otherScore += PLAYER_CONFIG.MELEE_BONUS_SCORE;
+          this.spawnFloatingText(
+            nearbyGuard.sprite.x,
+            this.playerY - 46,
+            `MELEE +${PLAYER_CONFIG.MELEE_BONUS_SCORE}`,
+            '#f97316'
+          );
+          this.emitHud();
+        }
+      }
+      if (nearbyCrate) {
+        this.damageWagonCrate(PLAYER_CONFIG.MELEE_DAMAGE, now);
+      }
       return;
     }
+
+    this.nextShot = now + cfg.fireRateMs;
+    this.firingUntil = now + 120;
     soundManager.playWeaponFire(cfg.id);
+
     const off = this.char.weaponMuzzleOffsets?.[cfg.id] ?? this.char.muzzleAnchorOffset;
-    const ox = input.up ? this.grounded ? off.upX : off.jumpUpX ?? off.upX : vertical ? off.downX
-      : this.crouched ? off.crouchX : this.grounded ? off.standX : off.jumpX;
-    const oy = input.up ? this.grounded ? off.upY : off.jumpUpY ?? off.upY : vertical ? off.downY
-      : this.crouched ? off.crouchY : this.grounded ? off.standY : off.jumpY;
+    const ox = input.up
+      ? this.grounded
+        ? off.upX
+        : (off.jumpUpX ?? off.upX)
+      : vertical
+        ? off.downX
+        : this.crouched
+          ? off.crouchX
+          : this.grounded
+            ? off.standX
+            : off.jumpX;
+    const oy = input.up
+      ? this.grounded
+        ? off.upY
+        : (off.jumpUpY ?? off.upY)
+      : vertical
+        ? off.downY
+        : this.crouched
+          ? off.crouchY
+          : this.grounded
+            ? off.standY
+            : off.jumpY;
+
     const real = this.playerTexture() !== TEXTURE_KEYS.PLAYER_STAND;
     const x = this.playerX + this.facing * ox * (real ? 1 : 0.65);
     const y = this.playerY + oy * (real ? 1 : 0.62);
-    const angle = input.up ? -Math.PI / 2 : vertical ? Math.PI / 2
-      : this.facing === -1 ? Math.PI
-      : this.boss ? Math.atan2(CORE_Y - y, CORE_X - x) : 0;
+
+    // Pure arcade horizontal/vertical firing (matching Stage 1 & 2 — jump onto the upper rail to hit the Locomotive core!)
+    const angle = input.up
+      ? -Math.PI / 2
+      : vertical
+        ? Math.PI / 2
+        : this.facing === -1
+          ? Math.PI
+          : 0;
+
     spawnMuzzleFlash(this, x, y, angle, cfg);
+    if (cfg.behavior === 'bullet' || cfg.behavior === 'pellet') {
+      this.spawnShellCasing(
+        this.playerX + this.facing * 4,
+        this.playerY - (this.crouched ? 21 : 31),
+        this.facing
+      );
+    }
+    if (cfg.behavior === 'pellet') {
+      this.sparkEmitter.emitParticleAt(x, y, 6);
+    } else if (cfg.behavior === 'rocket') {
+      this.smokeEmitter.emitParticleAt(
+        x - Math.cos(angle) * 12,
+        y - Math.sin(angle) * 12,
+        3
+      );
+    } else if (cfg.behavior === 'laser') {
+      this.laserSparkEmitter.emitParticleAt(x, y, 3);
+    }
+
     for (let i = 0; i < cfg.pellets; i++) {
-      const spread = cfg.pellets === 1 ? 0 : (i / (cfg.pellets - 1) - 0.5) * Phaser.Math.DegToRad(cfg.spreadDeg);
+      const spread =
+        cfg.pellets === 1
+          ? 0
+          : (i / (cfg.pellets - 1) - 0.5) * Phaser.Math.DegToRad(cfg.spreadDeg);
       const a = angle + spread;
-      const sprite = this.add.sprite(x, y, cfg.textureKey).setRotation(a).setDepth(12);
+      const sprite = this.add
+        .sprite(x, y, cfg.textureKey)
+        .setRotation(a)
+        .setDepth(DEPTHS.PROJECTILES);
       if (cfg.behavior === 'laser') {
         sprite.setBlendMode(Phaser.BlendModes.ADD);
         safePlay(sprite, ANIM_KEYS.PROJ_LASER_WAVE);
       }
-      this.shots.push({ sprite, vx: Math.cos(a) * cfg.projectileSpeed, vy: Math.sin(a) * cfg.projectileSpeed, expires: now + cfg.lifespanMs,
-        damage: cfg.damage, radius: cfg.explosiveRadius, hostile: false, weapon: cfg,
-        hitGuards: cfg.piercing ? new Set() : undefined });
+      this.shots.push({
+        sprite,
+        vx: Math.cos(a) * cfg.projectileSpeed,
+        vy: Math.sin(a) * cfg.projectileSpeed,
+        expires: now + cfg.lifespanMs,
+        damage: cfg.damage,
+        radius: cfg.explosiveRadius,
+        hostile: false,
+        weapon: cfg,
+        hitGuards: cfg.piercing ? new Set() : undefined,
+      });
     }
+
     const ammo = this.inventory.active.ammo;
     if (ammo !== null) {
       this.inventory.active.ammo = Math.max(0, ammo - 1);
-      if (ammo <= 1) this.inventory = depleteActiveWeapon(this.inventory, { id: 'PISTOL', ammo: null });
+      if (ammo <= 1) {
+        this.inventory = depleteActiveWeapon(this.inventory, { id: 'PISTOL', ammo: null });
+      }
       this.emitHud();
     }
+  }
+
+  private spawnMeleeSlash(x: number, y: number, facing: 1 | -1): void {
+    if (isRealAssetLoaded(ASSET_KEYS.FX_MELEE)) {
+      const fx = this.add
+        .sprite(x + facing * 20, y, ASSET_KEYS.FX_MELEE)
+        .setDepth(DEPTHS.PLAYER + 1)
+        .setFlipX(facing === -1);
+      fx.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => fx.destroy());
+      if (!safePlay(fx, ANIM_KEYS.FX_MELEE, false)) fx.destroy();
+      return;
+    }
+    const gfx = this.add.graphics().setDepth(DEPTHS.PLAYER + 1);
+    gfx.lineStyle(3, 0xffffff, 1);
+    gfx.beginPath();
+    gfx.arc(
+      x + facing * 12,
+      y,
+      18,
+      facing === 1 ? -Math.PI / 3 : Math.PI - Math.PI / 3,
+      facing === 1 ? Math.PI / 3 : Math.PI + Math.PI / 3,
+      false
+    );
+    gfx.strokePath();
+    this.tweens.add({
+      targets: gfx,
+      alpha: 0,
+      x: facing * 6,
+      duration: 140,
+      onComplete: () => gfx.destroy(),
+    });
+  }
+
+  private spawnShellCasing(x: number, y: number, facing: 1 | -1): void {
+    const shell = this.add
+      .image(x, y, TEXTURE_KEYS.SHELL_CASING)
+      .setDepth(DEPTHS.SHELLS);
+    this.tweens.add({
+      targets: shell,
+      x: x - facing * Phaser.Math.Between(14, 24) - 18,
+      y: y + Phaser.Math.Between(12, 22),
+      angle: Phaser.Math.Between(180, 420) * -facing,
+      alpha: 0,
+      duration: 320,
+      ease: 'Quad.easeIn',
+      onComplete: () => shell.destroy(),
+    });
   }
 
   private throwBomb(now: number, aimingUp: boolean): void {
     this.lastGrenade = now;
     this.bombs -= 1;
-    const sprite = this.add.sprite(this.playerX + this.facing * 10, this.playerY - 29, TEXTURE_KEYS.GRENADE).setDepth(12);
+    const sprite = this.add
+      .sprite(this.playerX + this.facing * 10, this.playerY - 29, TEXTURE_KEYS.GRENADE)
+      .setDepth(DEPTHS.PROJECTILES);
     this.shots.push({
-      sprite, vx: this.facing * PLAYER_CONFIG.GRENADE_VELOCITY_X * (aimingUp ? 0.6 : 1),
-      vy: PLAYER_CONFIG.GRENADE_VELOCITY_Y * (aimingUp ? 1.18 : 1), expires: now + 1600,
-      damage: PLAYER_CONFIG.GRENADE_DAMAGE, radius: PLAYER_CONFIG.GRENADE_BLAST_RADIUS,
-      hostile: false, grenade: true, direction: this.facing,
+      sprite,
+      vx: this.facing * PLAYER_CONFIG.GRENADE_VELOCITY_X * (aimingUp ? 0.6 : 1),
+      vy: PLAYER_CONFIG.GRENADE_VELOCITY_Y * (aimingUp ? 1.18 : 1),
+      expires: now + 1600,
+      damage: PLAYER_CONFIG.GRENADE_DAMAGE,
+      radius: PLAYER_CONFIG.GRENADE_BLAST_RADIUS,
+      hostile: false,
+      grenade: true,
+      direction: this.facing,
     });
     this.emitHud();
   }
 
   private updateShots(now: number, dt: number): void {
-    const coreInPlace = this.bossStartedAt !== null && now - this.bossStartedAt >= LOCOMOTIVE_ENTRY_MS;
+    const coreInPlace =
+      this.bossStartedAt !== null && now - this.bossStartedAt >= LOCOMOTIVE_ENTRY_MS;
+    const coreY = this.getCoreY();
     const pending = this.shots;
     this.shots = [];
+
     for (const shot of pending) {
       if (this.state !== 'play' || !shot.sprite.active) {
         shot.sprite.destroy();
         continue;
       }
+
       const prevX = shot.sprite.x;
       const prevY = shot.sprite.y;
       shot.sprite.x += shot.vx * dt;
       shot.sprite.y += shot.vy * dt;
+
       if (shot.weapon?.acceleration) {
         shot.vx += Math.cos(shot.sprite.rotation) * shot.weapon.acceleration * dt;
         shot.vy += Math.sin(shot.sprite.rotation) * shot.weapon.acceleration * dt;
       }
       if (shot.weapon?.smokeTrail && now >= (shot.nextSmokeAt ?? 0)) {
         shot.nextSmokeAt = now + 55;
-        const smoke = this.add.image(prevX, prevY, TEXTURE_KEYS.PARTICLE_SMOKE).setAlpha(0.55).setDepth(11);
-        this.tweens.add({ targets: smoke, alpha: 0, scale: 1.7, duration: 240, onComplete: () => smoke.destroy() });
+        this.smokeEmitter.emitParticleAt(prevX, prevY, 1);
       }
       if (shot.grenade) {
         shot.vy += PLAYER_CONFIG.GRENADE_GRAVITY * dt;
         shot.sprite.angle += (shot.direction ?? 1) * 540 * dt;
       }
+
       const { x, y } = shot.sprite;
       const crosses = (center: number, radius: number): boolean =>
         Math.min(prevX, x) <= center + radius && Math.max(prevX, x) >= center - radius;
-      let remove = shot.expires <= now || x < -20 || x > WIDTH + 28 || y < -25 || y > HEIGHT + 28;
+      let remove =
+        shot.expires <= now || x < -20 || x > WIDTH + 28 || y < -25 || y > HEIGHT + 28;
+
       if (shot.hostile) {
-        if (crosses(this.playerX, 9) && y > this.playerY - (this.crouched ? 20 : 33) && y < this.playerY - 3) {
+        if (
+          crosses(this.playerX, 9) &&
+          y > this.playerY - (this.crouched ? 20 : 33) &&
+          y < this.playerY - 3
+        ) {
           this.takeHit(now);
           remove = true;
         }
       } else if (shot.grenade) {
-        const lands = this.decks.some((deck) => x >= deck.x && x <= deck.x + deck.width && prevY <= deck.y && y >= deck.y)
-          || y >= CONVOY_RAIL_Y || shot.expires <= now ||
-          (coreInPlace && crosses(CORE_X, 16) && Math.abs(CORE_Y - y) < 26);
+        const lands =
+          this.decks.some(
+            (deck) =>
+              x >= deck.x && x <= deck.x + deck.width && prevY <= deck.y && y >= deck.y
+          ) ||
+          y >= CONVOY_RAIL_Y + this.trackElevY ||
+          shot.expires <= now ||
+          (coreInPlace && crosses(CORE_X, 18) && Math.abs(coreY - y) < 28);
         if (lands) this.blast(x, y, shot.radius, shot.damage, now);
         remove ||= lands;
       } else {
-        const guard = this.guards.find((item) => item.sprite.active && !shot.hitGuards?.has(item) && crosses(item.sprite.x, 11)
-          && Math.min(y, prevY) <= item.sprite.y - 2 && Math.max(y, prevY) >= item.sprite.y - 49);
-        if (guard) {
-          if (shot.radius > 0) this.blast(x, y, shot.radius, shot.damage, now);
-          else this.damageGuard(guard, shot.damage, false);
-          shot.hitGuards?.add(guard);
+        if (
+          this.passingAlly &&
+          !this.passingAlly.freed &&
+          this.passingAlly.ally.active &&
+          this.passingAlly.ally.x >= 12 && this.passingAlly.ally.x <= WIDTH - 12 &&
+          crosses(this.passingAlly.ally.x, 14) &&
+          y <= this.passingAlly.ally.y &&
+          y >= this.passingAlly.ally.y - 42
+        ) {
+          this.passingAlly.freed = true;
+          this.passingAlly.ally.rescue(this.playerX, 'hoist');
           remove ||= !shot.weapon?.piercing;
-        } else if (coreInPlace && crosses(CORE_X, 13)
-          && Math.min(y, prevY) <= CORE_Y + 13 && Math.max(y, prevY) >= CORE_Y - 18) {
-          this.damageCore(now, shot.damage);
-          remove = true;
+        } else {
+          const guard = this.guards.find(
+            (item) =>
+              item.sprite.active &&
+              !shot.hitGuards?.has(item) &&
+              crosses(item.sprite.x, 13) &&
+              Math.min(y, prevY) <= item.sprite.y - 2 &&
+              Math.max(y, prevY) >= item.sprite.y - 52
+          );
+          if (guard) {
+            if (shot.radius > 0) {
+              this.blast(x, y, shot.radius, shot.damage, now);
+            } else {
+              const bypass = this.doesShotBypassShield(guard, shot, x, y);
+              this.damageGuard(guard, shot.damage, bypass, now);
+            }
+            shot.hitGuards?.add(guard);
+            remove ||= !shot.weapon?.piercing;
+          } else if (
+            this.wagonCrate &&
+            this.wagonCrate.sprite.visible &&
+            crosses(this.wagonCrate.sprite.x, CRATE_CONFIG.WIDTH / 2) &&
+            Math.abs(y - this.wagonCrate.sprite.y) <= CRATE_CONFIG.HEIGHT / 2 + 4
+          ) {
+            if (shot.radius > 0) {
+              this.blast(x, y, shot.radius, shot.damage, now);
+            } else {
+              this.damageWagonCrate(shot.damage, now);
+            }
+            remove ||= !shot.weapon?.piercing;
+          } else if (
+            coreInPlace &&
+            crosses(CORE_X, 18) &&
+            Math.min(y, prevY) <= coreY + 18 &&
+            Math.max(y, prevY) >= coreY - 22
+          ) {
+            if (shot.radius > 0) {
+              this.blast(x, y, shot.radius, shot.damage, now);
+            } else {
+              this.damageCore(now, shot.damage);
+            }
+            remove = true;
+          }
         }
       }
+
       if (remove || this.state !== 'play') shot.sprite.destroy();
       else this.shots.push(shot);
     }
   }
 
-  private damageGuard(guard: Guard, damage: number, bypassShield: boolean): void {
-    if (!guard.sprite.active) return;
+  private doesShotBypassShield(guard: Guard, shot: Shot, hitX: number, hitY: number): boolean {
+    if (guard.kind !== 'shield') return true;
+    if (shot.weapon?.behavior === 'laser' || shot.radius > 0) return true;
+    if (shot.vy > 60 || hitY < guard.sprite.y - 36) return true;
+    const guardFacing = guard.sprite.flipX ? -1 : 1;
+    if (guardFacing === -1) return shot.vx < 0 || (shot.vx === 0 && hitX > guard.sprite.x);
+    return shot.vx > 0 || (shot.vx === 0 && hitX < guard.sprite.x);
+  }
+
+  private damageGuard(
+    guard: Guard,
+    damage: number,
+    bypassShield: boolean,
+    now: number
+  ): boolean {
+    if (!guard.sprite.active) return false;
+
     if (guard.kind === 'shield' && !bypassShield) {
-      this.impact(guard.sprite.x - 8, guard.sprite.y - 23, 8, 0x7dd3fc);
-      return;
+      soundManager.playShieldBlock();
+      const bx = guard.sprite.x + (guard.sprite.flipX ? -10 : 10);
+      const by = guard.sprite.y - 26;
+      this.shieldSparkEmitter.emitParticleAt(bx, by, 7);
+      this.spawnFloatingText(bx, by - 12, 'BLOCK', '#7dd3fc');
+      return false;
     }
+
     guard.hp -= damage;
+    guard.hitFlashUntil = now + 75;
     if (guard.hp > 0) {
-      this.impact(guard.sprite.x, guard.sprite.y - 23, 7, 0xfbbf24);
-      return;
+      this.sparkEmitter.emitParticleAt(guard.sprite.x, guard.sprite.y - 24, 5);
+      return false;
     }
-    this.impact(guard.sprite.x, guard.sprite.y - 22, 15, 0xfbbf24);
+
+    const gx = guard.sprite.x;
+    const gy = guard.sprite.y - 22;
+    this.explode(gx, gy, 24, false);
+
     if (guard.kind === 'bombardier') this.combat.cancelBombardierDrop();
-    if (guard.side === 'left' || guard.side === 'right') {
-      const now = this.clock.now;
-      const { carrierX } = getConvoyGuardApproach(now - guard.enteredAt, guard.side, this.decks[0].y);
-      this.emptyCarriers.push({ x: carrierX, exitX: guard.side === 'left' ? -55 : 535, departedAt: now, sprite: guard.carrier });
+    if (guard.side === 'support' && Math.random() < SUPPORT_WEAPON_DROP_CHANCE) {
+      const home = this.decks[0];
+      const reward = Phaser.Utils.Array.GetRandom<SupplyKind>(['SHOTGUN', 'ROCKET', 'LASER']);
+      this.spawnSupplyDrop(
+        reward, 'home', Phaser.Math.Clamp(gx - home.x, 16, home.width - 16), now,
+        { x: gx, y: gy }
+      );
     }
+    if (guard.carrier) {
+      this.emptyCarriers.push({
+        x: guard.carrier.x,
+        exitX: guard.side === 'right' ? 535 : -55,
+        departedAt: now,
+        sprite: guard.carrier,
+        onEnemyRail: guard.side === 'support',
+      });
+    }
+
     guard.sprite.destroy();
     this.guards = this.guards.filter((item) => item !== guard);
+
     const points = guard.kind === 'rifleman' ? 300 : 500;
     this.killsCount += 1;
     this.killsScore += points;
     this.score += points;
+    this.spawnFloatingText(gx, gy - 12, `+${points}`, '#fde047');
     this.emitHud();
+    return true;
   }
 
   private blast(x: number, y: number, radius: number, damage: number, now: number): void {
-    this.explode(x, y, radius);
-    soundManager.playExplosion();
+    this.explode(x, y, radius, radius >= 40);
     for (const guard of [...this.guards]) {
-      if (Phaser.Math.Distance.Between(x, y, guard.sprite.x, guard.sprite.y - 17) <= radius) this.damageGuard(guard, damage, true);
+      if (Phaser.Math.Distance.Between(x, y, guard.sprite.x, guard.sprite.y - 17) <= radius) {
+        this.damageGuard(guard, damage, true, now);
+      }
     }
-    if (this.bossStartedAt !== null && now - this.bossStartedAt >= LOCOMOTIVE_ENTRY_MS
-      && Phaser.Math.Distance.Between(x, y, CORE_X, CORE_Y) <= radius + 10) this.damageCore(now, damage);
+    if (
+      this.wagonCrate &&
+      Phaser.Math.Distance.Between(x, y, this.wagonCrate.sprite.x, this.wagonCrate.sprite.y) <=
+        radius + 10
+    ) {
+      this.damageWagonCrate(damage, now);
+    }
+    if (
+      this.bossStartedAt !== null &&
+      now - this.bossStartedAt >= LOCOMOTIVE_ENTRY_MS &&
+      Phaser.Math.Distance.Between(x, y, CORE_X, this.getCoreY()) <= radius + 14
+    ) {
+      this.damageCore(now, damage);
+    }
   }
 
   private damageCore(now: number, damage: number): void {
+    const coreY = this.getCoreY();
     const result = this.combat.hitCore(now, damage);
     if (!result.accepted) {
-      this.impact(CORE_X - 10, CORE_Y, 7, 0x7dd3fc);
+      soundManager.playShieldBlock();
+      this.shieldSparkEmitter.emitParticleAt(CORE_X - 10, coreY, 7);
+      this.spawnFloatingText(CORE_X - 8, coreY - 16, 'ARMOR', '#7dd3fc');
       return;
     }
-    this.impact(CORE_X, CORE_Y, 14, 0xfde68a);
+
+    this.coreHitFlashUntil = now + 80;
+    this.sparkEmitter.emitParticleAt(CORE_X, coreY, 8);
+    this.cameras.main.shake(70, 0.005);
     this.emitHud();
     if (result.defeated) this.finish(now);
   }
@@ -757,16 +2167,32 @@ export class ConvoyScene extends Phaser.Scene {
   private takeHit(now: number): void {
     if (now < this.protectedUntil || this.state !== 'play') return;
     soundManager.playPlayerHurt();
-    this.impact(this.playerX, this.playerY - 15, 14, 0xfb7185);
+    this.cameras.main.shake(
+      CAMERA_CONFIG.HURT_SHAKE_DURATION_MS,
+      CAMERA_CONFIG.HURT_SHAKE_INTENSITY
+    );
+    this.sparkEmitter.emitParticleAt(this.playerX, this.playerY - 18, 10);
+
     if (!this.settings.practice) this.lives -= 1;
-    this.returnToCart(now);
-    this.protectedUntil = now + 1400;
+    this.hurtFlashUntil = now + 95;
+    this.protectedUntil = now + PLAYER_CONFIG.INVULNERABILITY_MS;
+
+    if (this.grounded) {
+      this.grounded = false;
+      this.playerVY = -135;
+    }
+
     if (this.lives <= 0) {
       if (this.credits > 0) {
         this.state = 'continue';
         soundManager.pauseMusic();
-        this.game.events.emit(HUD_EVENTS.CONTINUE_PROMPT, { credits: this.credits, score: this.score });
-      } else this.gameOver();
+        this.game.events.emit(HUD_EVENTS.CONTINUE_PROMPT, {
+          credits: this.credits,
+          score: this.score,
+        });
+      } else {
+        this.gameOver();
+      }
     }
     this.emitHud();
   }
@@ -787,8 +2213,16 @@ export class ConvoyScene extends Phaser.Scene {
     this.state = 'over';
     soundManager.stopMusic();
     soundManager.playGameOver();
-    const isNewHighScore = submitScoreForMode(resolveRunMode(this.settings.practice), this.score, highScoreManager);
-    this.game.events.emit(HUD_EVENTS.GAME_OVER, { finalScore: this.score, highScore: highScoreManager.getHighScore(), isNewHighScore });
+    const isNewHighScore = submitScoreForMode(
+      resolveRunMode(this.settings.practice),
+      this.score,
+      highScoreManager
+    );
+    this.game.events.emit(HUD_EVENTS.GAME_OVER, {
+      finalScore: this.score,
+      highScore: highScoreManager.getHighScore(),
+      isNewHighScore,
+    });
     this.emitHud();
   }
 
@@ -796,12 +2230,40 @@ export class ConvoyScene extends Phaser.Scene {
     if (this.state === 'win') return;
     this.state = 'win';
     this.clearWarnings();
-    const bossScore = 8500;
-    this.score += bossScore;
-    soundManager.playStageClear();
+    for (const shot of this.shots) shot.sprite.destroy();
+    this.shots = [];
+
+    const coreY = this.getCoreY();
+    this.score += BOSS_SCORE;
+    this.spawnFloatingText(CORE_X, coreY - 28, `BOSS +${BOSS_SCORE}`, '#fde047');
+
+    soundManager.stopMusic();
+    soundManager.playMissionComplete();
+    this.triggerHitstop(GAME_CONFIG.BOSS_HITSTOP_MS);
+
     this.render(now);
     this.emitHud();
-    this.explode(CORE_X, CORE_Y, 36);
+
+    const blasts = [
+      { dx: 0, dy: 0, delay: 0, radius: 46 },
+      { dx: -48, dy: -10, delay: 160, radius: 42 },
+      { dx: 42, dy: 8, delay: 320, radius: 44 },
+      { dx: -22, dy: -22, delay: 480, radius: 50 },
+      { dx: 24, dy: -16, delay: 660, radius: 48 },
+      { dx: -60, dy: 10, delay: 840, radius: 46 },
+      { dx: 52, dy: -18, delay: 1020, radius: 54 },
+      { dx: 0, dy: -8, delay: 1220, radius: 68 },
+    ];
+    for (const b of blasts) {
+      this.time.delayedCall(b.delay, () => {
+        soundManager.playExplosion(true);
+        spawnExplosionSprite(this, CORE_X + b.dx, coreY + b.dy, b.radius);
+        this.sparkEmitter.emitParticleAt(CORE_X + b.dx, coreY + b.dy, 12);
+        this.cameras.main.shake(180, 0.018);
+      });
+    }
+
+    const elapsedMs = now;
     const data: VictorySceneData = {
       characterId: this.char.id,
       stageScore: this.score,
@@ -809,15 +2271,68 @@ export class ConvoyScene extends Phaser.Scene {
       livesRemaining: this.lives,
       practice: this.settings.practice,
       stageTally: {
-        startScore: this.startScore, killsCount: this.killsCount, killsScore: this.killsScore, bossScore,
-        otherScore: this.otherScore, elapsedSeconds: getElapsedSeconds(now - this.sectionStartedAt),
-        timeBonus: computeTimeBonus(now - this.sectionStartedAt),
+        startScore: this.startScore,
+        killsCount: this.killsCount,
+        killsScore: this.killsScore,
+        bossScore: BOSS_SCORE,
+        otherScore: this.otherScore,
+        elapsedSeconds: getElapsedSeconds(elapsedMs),
+        timeBonus: computeTimeBonus(elapsedMs),
       },
     };
-    this.time.delayedCall(1250, () => {
-      this.scene.stop(SCENE_KEYS.HUD);
-      this.scene.start(SCENE_KEYS.VICTORY, data);
+
+    this.time.delayedCall(1750, () => {
+      const hudScene = this.scene.get(SCENE_KEYS.HUD);
+      hudScene?.cameras?.main?.fadeOut(450, 0, 0, 0);
+      this.cameras.main.fadeOut(450, 0, 0, 0);
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+        this.scene.stop(SCENE_KEYS.HUD);
+        this.scene.start(SCENE_KEYS.VICTORY, data);
+      });
     });
+  }
+
+  private triggerHitstop(durationMs: number): void {
+    if (this.manualPause || this.portraitPause) return;
+    this.hitstopRemainingMs = Math.max(this.hitstopRemainingMs, durationMs);
+    this.tweens.timeScale = 0.05;
+  }
+
+  private setupDebugKeys(): void {
+    if (!import.meta.env.DEV) return;
+    const kb = this.input.keyboard!;
+    kb.addCapture([Phaser.Input.Keyboard.KeyCodes.F3]);
+
+    const onF3 = (event: KeyboardEvent): void => {
+      event.preventDefault();
+      if (this.state !== 'play' || this.manualPause || this.portraitPause || this.boss) {
+        return;
+      }
+      const now = this.clock.now;
+      this.screenTransition = null;
+      this.transitionOffsetX = 0;
+      this.wipeOverlay.setAlpha(0);
+      this.sector = 3;
+      if (this.boardingStartedAt === null) {
+        this.boardingStartedAt = Math.max(0, now - BOARDING_MS);
+      }
+      this.beginLocomotive(now);
+    };
+
+    kb.on('keydown-F3', onF3);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      kb.off('keydown-F3', onF3);
+    });
+  }
+
+  private setSimulationPaused(paused: boolean): void {
+    if (paused) {
+      this.tweens.pauseAll();
+      this.time.paused = true;
+    } else {
+      this.tweens.resumeAll();
+      this.time.paused = false;
+    }
   }
 
   private bindHud(): void {
@@ -828,30 +2343,45 @@ export class ConvoyScene extends Phaser.Scene {
       if (req) req.accepted = true;
       this.manualPause = true;
       inputManager.reset();
+      this.setSimulationPaused(true);
       soundManager.pauseMusic();
     };
     const resume = (): void => {
       this.manualPause = false;
       inputManager.reset();
-      if (!this.portraitPause) soundManager.resumeMusic();
+      if (!this.portraitPause) {
+        this.setSimulationPaused(false);
+        soundManager.resumeMusic();
+      }
     };
     const orientation = (locked: boolean): void => {
       this.portraitPause = locked;
       inputManager.reset();
-      if (locked) soundManager.pauseMusic();
-      else if (!this.manualPause && this.state === 'play') soundManager.resumeMusic();
+      if (locked) {
+        this.setSimulationPaused(true);
+        soundManager.pauseMusic();
+      } else if (!this.manualPause && this.state === 'play') {
+        this.setSimulationPaused(false);
+        soundManager.resumeMusic();
+      }
     };
     const restartStage = (): void => {
+      this.setSimulationPaused(false);
       this.scene.stop(SCENE_KEYS.HUD);
       this.scene.restart(this.settings);
     };
     const restartRun = (): void => {
+      this.setSimulationPaused(false);
       this.scene.stop(SCENE_KEYS.HUD);
       this.scene.start(SCENE_KEYS.GAME, { stageId: 1, characterId: this.char.id });
     };
     const continueRun = (): void => {
       if (this.state !== 'continue') return;
-      submitScoreForMode(resolveRunMode(this.settings.practice), this.score, highScoreManager);
+      submitScoreForMode(
+        resolveRunMode(this.settings.practice),
+        this.score,
+        highScoreManager
+      );
       this.credits -= 1;
       this.lives = PLAYER_CONFIG.INITIAL_LIVES;
       this.startScore = 0;
@@ -865,9 +2395,10 @@ export class ConvoyScene extends Phaser.Scene {
       soundManager.resumeMusic();
       this.emitHud();
     };
-    const expire = (): void => { if (this.state === 'continue') this.gameOver(); };
-    const applyBonus = () => this.applySectionBonus();
-    const nextSection = () => this.advanceSection();
+    const expire = (): void => {
+      if (this.state === 'continue') this.gameOver();
+    };
+
     events.on(HUD_EVENTS.REQUEST_SYNC, sync);
     events.on(HUD_EVENTS.PAUSE_OPENED, pause);
     events.on(HUD_EVENTS.PAUSE_RESUME, resume);
@@ -876,8 +2407,7 @@ export class ConvoyScene extends Phaser.Scene {
     events.on(HUD_EVENTS.RESTART_REQUESTED, restartRun);
     events.on(HUD_EVENTS.CONTINUE_ACCEPTED, continueRun);
     events.on(HUD_EVENTS.CONTINUE_EXPIRED, expire);
-    events.on(HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY, applyBonus);
-    events.on(HUD_EVENTS.STAGE_CLEAR_COMPLETE, nextSection);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       events.off(HUD_EVENTS.REQUEST_SYNC, sync);
       events.off(HUD_EVENTS.PAUSE_OPENED, pause);
@@ -887,8 +2417,7 @@ export class ConvoyScene extends Phaser.Scene {
       events.off(HUD_EVENTS.RESTART_REQUESTED, restartRun);
       events.off(HUD_EVENTS.CONTINUE_ACCEPTED, continueRun);
       events.off(HUD_EVENTS.CONTINUE_EXPIRED, expire);
-      events.off(HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY, applyBonus);
-      events.off(HUD_EVENTS.STAGE_CLEAR_COMPLETE, nextSection);
+      this.setSimulationPaused(false);
       inputManager.detachScene(this);
       inputManager.reset();
       touchControls.setGameplayVisible(false);
@@ -904,64 +2433,154 @@ export class ConvoyScene extends Phaser.Scene {
       delete document.documentElement.dataset.convoyCoreHp;
       delete document.documentElement.dataset.convoyLives;
     });
+
     events.emit(HUD_EVENTS.GAME_RESET);
-    if (!this.scene.isActive(SCENE_KEYS.HUD)) this.scene.launch(SCENE_KEYS.HUD, {
-      characterId: this.char.id, practice: this.settings.practice, gameplaySceneKey: CONVOY_SCENE_KEY,
-    });
+    if (!this.scene.isActive(SCENE_KEYS.HUD)) {
+      this.scene.launch(SCENE_KEYS.HUD, {
+        characterId: this.char.id,
+        practice: this.settings.practice,
+        gameplaySceneKey: CONVOY_SCENE_KEY,
+      });
+    }
   }
 
   private emitHud(): void {
     const cfg = WEAPONS[this.inventory.active.id];
     const hud: HudSnapshot = {
-      score: this.score, lives: this.lives, credits: this.credits, weaponLabel: cfg.shortLabel,
-      weaponBadge: cfg.badge, ammo: this.inventory.active.ammo, bombs: this.bombs,
-      elapsedSeconds: getElapsedSeconds(this.clock.now - this.sectionStartedAt), stage: `STAGE 3-${this.section}`, isGameOver: this.state === 'over',
-      muted: soundManager.isMuted(), characterId: this.char.id, characterName: this.char.name,
-      portraitKey: this.char.portraitKey ?? ASSET_KEYS.UI_PORTRAIT, isPractice: Boolean(this.settings.practice),
+      score: this.score,
+      lives: this.lives,
+      credits: this.credits,
+      weaponLabel: cfg.shortLabel,
+      weaponBadge: cfg.badge,
+      ammo: this.inventory.active.ammo,
+      bombs: this.bombs,
+      elapsedSeconds: getElapsedSeconds(this.clock.now),
+      stage: STAGE_LABEL,
+      isGameOver: this.state === 'over',
+      muted: soundManager.isMuted(),
+      characterId: this.char.id,
+      characterName: this.char.name,
+      portraitKey: this.char.portraitKey ?? ASSET_KEYS.UI_PORTRAIT,
+      isPractice: Boolean(this.settings.practice),
     };
     this.game.events.emit(HUD_EVENTS.STATE_UPDATED, hud);
     document.documentElement.dataset.convoyState = this.state;
+
     const snap = this.combat.snapshot(this.clock.now);
     const hp: BossHpSnapshot = {
-      name: BOSS_NAME, visible: this.boss && this.state === 'play', hp: snap.coreHp, maxHp: snap.coreMaxHp, enraged: snap.phase === 2,
+      name: BOSS_NAME,
+      visible: this.boss && this.state === 'play',
+      hp: snap.coreHp,
+      maxHp: snap.coreMaxHp,
+      enraged: snap.phase === 2,
     };
     this.game.events.emit(HUD_EVENTS.BOSS_HP_UPDATED, hp);
   }
 
-  private impact(x: number, y: number, size: number, color: number): void {
-    const burst = this.add.graphics().setDepth(15);
-    for (let i = 0; i < 5; i++) {
-      const angle = i * Math.PI * 0.4;
-      burst.fillStyle(color);
-      burst.fillRect(Math.round(Math.cos(angle) * size * 0.5), Math.round(Math.sin(angle) * size * 0.5), 3, 2);
-    }
-    burst.setPosition(x, y);
-    this.tweens.add({ targets: burst, alpha: 0, scale: 1.6, duration: 200, onComplete: () => burst.destroy() });
+  private spawnFloatingText(x: number, y: number, label: string, colorHex: string): void {
+    const tint = Number.parseInt(colorHex.replace('#', ''), 16);
+    const txt = createPixelText(this, Math.round(x), Math.round(y), label, 8, tint)
+      .setOrigin(0.5)
+      .setDepth(DEPTHS.FLOATING_TEXT);
+
+    this.tweens.add({
+      targets: txt,
+      y: Math.round(y) - 18,
+      alpha: 0,
+      duration: 620,
+      ease: 'Cubic.easeOut',
+      onComplete: () => txt.destroy(),
+    });
   }
 
   private clearWarnings(): void {
-    for (const cue of this.warnings.values()) cue.sprite?.destroy();
+    for (const cue of this.warnings.values()) cue.sprite.destroy();
     this.warnings.clear();
+    this.clearDeckFire();
   }
 
-  private explode(x: number, y: number, radius: number): void {
+  private explode(x: number, y: number, radius: number, heavy: boolean): void {
     spawnExplosionSprite(this, x, y, radius);
-    this.impact(x, y, radius, 0xfb923c);
+    soundManager.playExplosion(heavy);
+    this.sparkEmitter.emitParticleAt(x, y, heavy ? 12 : 7);
+    this.cameras.main.shake(
+      heavy ? CAMERA_CONFIG.HEAVY_SHAKE_DURATION_MS : CAMERA_CONFIG.SHAKE_DURATION_MS,
+      heavy ? CAMERA_CONFIG.HEAVY_SHAKE_INTENSITY : CAMERA_CONFIG.SHAKE_INTENSITY * 0.7
+    );
+  }
+
+  private updateAmbientConvoyFx(now: number, dt: number): void {
+    if (this.fgPillar.visible) {
+      const speedMult = this.boss ? 1.25 : this.sector === 2 ? 1.15 : 1.0;
+      this.fgPillarX -= 320 * speedMult * dt;
+      if (this.fgPillarX < -120) {
+        this.fgPillarX = WIDTH + Phaser.Math.Between(240, 440);
+      }
+      this.fgPillar.setX(Math.round(this.fgPillarX));
+    }
+
+    // Extra wheel brake/throttle sparks under the player's mining cart
+    const braking = this.homeSurgeVel < 0;
+    const sparkInterval = braking ? 90 : 200;
+    if (now >= this.nextWheelSparkAt) {
+      this.nextWheelSparkAt = now + sparkInterval;
+      const home = this.decks[0];
+      const wheelX = home.x + (Math.floor(now / sparkInterval) % 2 === 0 ? 22 : home.width - 22);
+      if (wheelX >= 0 && wheelX <= WIDTH) {
+        this.sparkEmitter.emitParticleAt(wheelX, home.railY - 1, braking ? 3 : 1);
+      }
+    }
+
+    if (this.boss) {
+      this.ambientWash.setFillStyle(0x2a1008, 0.16);
+    }
+
+    if (this.bossStartedAt !== null && now >= this.nextSteamAt) {
+      const snap = this.combat.snapshot(now);
+      const enraged = snap.phase === 2;
+      this.nextSteamAt = now + (enraged ? 130 : 210);
+      const remaining = this.bossStartedAt + LOCOMOTIVE_ENTRY_MS - now;
+      const progress = 1 - Phaser.Math.Clamp(remaining / LOCOMOTIVE_ROLL_IN_MS, 0, 1);
+      const locoX = CORE_X + Math.round((1 - progress) * 235) - 116;
+      const enemyRailY = ENEMY_RAIL_Y + Math.round(this.trackElevY * 0.65);
+      const stackX = locoX + 190;
+      const stackY = enemyRailY - 74;
+      if (stackX < WIDTH + 12) {
+        this.smokeEmitter.emitParticleAt(stackX, stackY, enraged ? 2 : 1);
+        if (enraged) {
+          this.sparkEmitter.emitParticleAt(CORE_X, this.getCoreY(), 2);
+        }
+      }
+    }
   }
 
   private render(now: number): void {
-    this.far.tilePositionX = Math.floor(now * 0.024);
-    this.near.tilePositionX = Math.floor(now * 0.068);
+    const surgeSpeedBoost = this.homeSurgeVel > 0 ? 0.22 : this.homeSurgeVel < 0 ? -0.15 : 0;
+    const speedFactor = this.screenTransition
+      ? 2.6
+      : Math.max(
+          0.75,
+          (this.boss ? 1.25 : this.sector === 2 ? 1.15 : 1.0) + surgeSpeedBoost
+        );
+    this.far.tilePositionX = Math.floor(now * 0.028 * speedFactor);
+    this.near.tilePositionX = Math.floor(now * 0.082 * speedFactor);
+
+    const upperOffset = Math.round(this.trackElevY * 0.5);
+    const enemyOffset = Math.round(this.trackElevY * 0.65);
+    this.railReinforceTile
+      .setVisible(this.boardingStartedAt === null)
+      .setY(REINFORCEMENT_RAIL_Y + upperOffset);
+    this.railReinforceTile.tilePositionX = Math.floor(now * 0.105 * speedFactor);
+
+    this.railEnemyTile.setY(ENEMY_RAIL_Y + enemyOffset);
+    this.railEnemyTile.tilePositionX = Math.floor(now * 0.125 * speedFactor);
+    this.railEnemyTile.setTint(this.boss ? 0xffd7b5 : this.sector === 2 ? 0xe4b8a8 : 0xd8dce4);
+
+    this.railMainTile.setY(CONVOY_RAIL_Y + this.trackElevY);
+    this.railMainTile.tilePositionX = Math.floor(now * 0.165 * speedFactor);
+
     this.carts.clear();
     this.fx.clear();
-    if (this.section === 1) {
-      const entry = Math.min(1, now / 1300);
-      const railWidth = Math.round(WIDTH * entry);
-      this.drawRail(REINFORCEMENT_RAIL_Y, now, 0x918177, 11, WIDTH - railWidth);
-    }
-    this.drawRail(ENEMY_RAIL_Y, now, this.boss ? 0xa18b72 : 0x716e75, 10);
-    this.drawRail(CONVOY_RAIL_Y, now, 0xbeb1a3, 15);
-    this.carts.fillStyle(0x060810, 0.8).fillRect(0, CONVOY_RAIL_Y + 15, WIDTH, HEIGHT - CONVOY_RAIL_Y - 15);
 
     this.emptyCarriers = this.emptyCarriers.filter((carrier) => {
       const progress = (now - carrier.departedAt) / 1300;
@@ -970,90 +2589,117 @@ export class ConvoyScene extends Phaser.Scene {
         return false;
       }
       const x = Math.round(Phaser.Math.Linear(carrier.x, carrier.exitX, progress));
-      if (carrier.sprite) carrier.sprite.setX(x);
-      else this.drawFallbackCart(x - 24, 48, REINFORCEMENT_RAIL_Y - 11, REINFORCEMENT_RAIL_Y, 0x694d43);
+      const railY = carrier.onEnemyRail ? this.decks[1].railY : REINFORCEMENT_RAIL_Y + upperOffset;
+      carrier.sprite?.setPosition(x, railY);
       return true;
     });
+
     for (const guard of this.guards) {
-      const { sprite, side, nextShot, flashUntil } = guard;
-      if (side === 'above') {
-        this.fx.fillStyle(0xfbbf24, 0.7).fillRect(sprite.x + 10, sprite.y - 15, 4, 3);
-        continue;
-      }
-      if (side !== 'wagon') {
-        const { carrierX, carrierY } = getConvoyGuardApproach(now - guard.enteredAt, side, this.decks[0].y);
-        if (!guard.carrier) this.drawFallbackCart(carrierX - 24, 48, carrierY, REINFORCEMENT_RAIL_Y, 0x694d43);
-        this.carts.fillStyle(0xfbbf24).fillRect(carrierX + (side === 'left' ? 19 : -21), carrierY - 3, 3, 3);
-      }
+      const { side, nextShot, flashUntil } = guard;
+      if (side === 'above') continue;
       const elapsed = now - guard.enteredAt;
-      const canAttack = side === 'wagon' ? Number.isFinite(nextShot) : elapsed >= GUARD_BOARD_MS && guard.landed;
+      const canAttack =
+        side === 'support'
+          ? elapsed >= SUPPORT_ARRIVAL_MS && elapsed < INCENDIARY_BURN_MS
+          : side === 'rescue' || side === 'guard'
+          ? Number.isFinite(nextShot)
+          : elapsed >= GUARD_BOARD_MS && guard.landed;
       if (canAttack && (nextShot - now < 380 || flashUntil > now)) {
         const { x, y } = guardMuzzle(guard);
         const firing = flashUntil > now;
-        this.fx.fillStyle(firing ? 0xffedd5 : 0xfbbf24, firing ? 1 : 0.78)
+        this.fx
+          .fillStyle(firing ? 0xffedd5 : 0xfbbf24, firing ? 1 : 0.85)
           .fillCircle(x, y, firing ? 4 : 2);
       }
     }
 
     for (const deck of this.decks) {
-      const visible = deck.x < WIDTH;
+      const visible = deck.x < WIDTH && deck.x + deck.width > -20;
       const art = this.cartArt.get(deck.id);
-      if (art) art.setPosition(deck.x, deck.railY).setVisible(visible);
-      else if (visible) this.drawFallbackCart(deck.x, deck.width, deck.y, deck.railY, deck.id === 'home' ? 0x457188 : 0x6b473d);
-    }
-    const upTarget = getBoardingTarget(this.decks, this.deck, this.playerX, true, false);
-    const downTarget = getBoardingTarget(this.decks, this.deck, this.playerX, false, true);
-    const targetId = this.crossing?.target ?? (this.grounded ? upTarget ?? downTarget : null);
-    const target = this.decks.find((deck) => deck.id === targetId);
-    if (target) {
-      const x = this.crossing?.endX ?? getCrossingLandingX(target, this.deck);
-      this.fx.fillStyle(0xfde68a, 0.88).fillRect(x - 9, target.y - 1, 18, 2);
-      if (this.crossing) this.fx.fillStyle(0x141522, 0.65).fillEllipse(x, target.y - 3, 15, 4);
-    }
-    const locomotive = this.cartArt.get('locomotive');
-    if (locomotive) locomotive.setVisible(this.boss);
-    if (this.bossStartedAt !== null) {
-      const remaining = this.bossStartedAt + LOCOMOTIVE_ENTRY_MS - now;
-      const progress = 1 - Phaser.Math.Clamp(remaining / LOCOMOTIVE_ROLL_IN_MS, 0, 1);
-      const coreX = CORE_X + Math.round((1 - progress) * 235);
-      const x = coreX - 116;
-      if (locomotive) {
-        const key = this.openVisual && this.textures.exists(assetKey('open')) ? assetKey('open') : assetKey('locomotive');
-        if (locomotive.texture.key !== key) locomotive.setTexture(key);
-        locomotive.setPosition(x, ENEMY_RAIL_Y);
-      } else {
-        this.drawFallbackCart(x, 231, ENEMY_RAIL_Y - 48, ENEMY_RAIL_Y, 0x55424a);
-        this.carts.fillStyle(0x273442).fillRect(x + 23, ENEMY_RAIL_Y - 67, 100, 18);
-      }
-      const pulse = Math.floor(now / 150) % 2 === 0 ? 0.92 : 0.65;
-      this.fx.lineStyle(1, this.openVisual ? 0xfde047 : 0x9ca3af, this.openVisual ? pulse : 0.45)
-        .strokeRect(coreX - 10, CORE_Y - 9, 20, 18);
-      if (!locomotive || this.openVisual && !this.textures.exists(assetKey('open'))) {
-        this.fx.fillStyle(this.openVisual ? 0xf59e0b : 0x293440, this.openVisual ? 0.7 : 0.9)
-          .fillRect(coreX - 8, CORE_Y - 6, 16, 12);
-      }
-    }
-    for (const [, cue] of this.warnings) {
-      const wagon = this.decks.find((deck) => deck.id === cue.deck)!;
-      const x = wagon.x + cue.offset;
-      const y = wagon.y;
-      const color = cue.kind === 'sweep' ? 0xf472b6 : 0xfb923c;
-      const remain = Math.max(0, cue.impactAt - now);
-      const fade = remain < 300 ? 0.55 + 0.28 * Math.sin(now / 45) : 0.52;
-      this.fx.fillStyle(color, fade).fillRect(x - cue.radius, y - 2, cue.radius * 2, 4);
-      this.fx.lineStyle(1, color, 0.8).strokeEllipse(x, y - 3, cue.radius * 2, 10);
-      if (cue.kind === 'bomb') {
-        const progress = (now - cue.droppedAt) / (cue.impactAt - cue.droppedAt);
-        const bombY = Phaser.Math.Linear(cue.startY, y - 5, progress * progress);
-        cue.sprite?.setPosition(x, bombY).setAngle(Math.floor(progress * 360));
+      if (art) {
+        art
+          .setPosition(
+            Math.round(deck.x),
+            Math.round(deck.railY + (deck.id === 'home' ? this.railBumpY : 0))
+          )
+          .setVisible(visible);
       }
     }
 
-    const boardable = this.state === 'play' && this.grounded && this.deck === 'home' && upTarget === 'rescue';
-    this.boardingHintVisible = boardable && (!this.boardingHintSeen || this.boardingHintVisible);
-    this.boardingHintSeen ||= this.boardingHintVisible;
-    this.banner.setPosition(177, 120).setVisible(this.boardingHintVisible);
-    this.hint.setPosition(177, 120).setVisible(this.boardingHintVisible);
+    const locomotive = this.cartArt.get('locomotive');
+    if (locomotive) locomotive.setVisible(this.boss);
+    if (this.bossStartedAt !== null) {
+      const snap = this.combat.snapshot(now);
+      const remaining = this.bossStartedAt + LOCOMOTIVE_ENTRY_MS - now;
+      const progress = 1 - Phaser.Math.Clamp(remaining / LOCOMOTIVE_ROLL_IN_MS, 0, 1);
+      const coreX = CORE_X + Math.round((1 - progress) * 235);
+      const coreY = this.getCoreY();
+      const enemyRailY = ENEMY_RAIL_Y + enemyOffset;
+      const x = coreX - 116;
+
+      if (locomotive) {
+        const openKey = ASSET_KEYS.CONVOY_LOCOMOTIVE_OPEN;
+        const closedKey = ASSET_KEYS.CONVOY_LOCOMOTIVE_CLOSED;
+        const key = this.openVisual && isRealAssetLoaded(openKey) ? openKey : closedKey;
+        if (locomotive.texture.key !== key) locomotive.setTexture(key);
+        locomotive.setPosition(x, enemyRailY);
+
+        if (now < this.coreHitFlashUntil) {
+          locomotive.setTint(0xffedd5);
+        } else if (snap.phase === 2) {
+          locomotive.setTint(0xffa87a);
+        } else {
+          locomotive.clearTint();
+        }
+      }
+
+      if (this.openVisual) {
+        const pulse = 0.65 + 0.35 * Math.sin(now * 0.02);
+        this.fx.fillStyle(0xfbbf24, 0.24 * pulse).fillCircle(coreX, coreY, 15);
+        this.fx.lineStyle(2, 0xfef08a, 0.9 * pulse).strokeCircle(coreX, coreY, 12 + pulse * 2);
+      }
+    }
+
+    this.renderDeckFire(now);
+    const pulse = Math.floor(now / 65) % 2 === 0;
+    for (const cue of this.warnings.values()) {
+      const wagon = this.decks.find((deck) => deck.id === cue.deck)!;
+      const x = wagon.x + cue.offset;
+      const y = wagon.y;
+      const color = pulse ? 0xfef08a : 0xef4444;
+      const incendiary = cue.kind === 'incendiary';
+      const progress = Phaser.Math.Clamp((now - cue.droppedAt) / (cue.impactAt - cue.droppedAt), 0, 1);
+
+      this.fx.lineStyle(pulse ? 2 : 1, color, 0.9);
+      this.fx.lineBetween(x - cue.radius, y - 1, x + cue.radius, y - 1);
+      if (incendiary) {
+        for (const fraction of [0.08, 0.5, 0.92]) {
+          const mark = wagon.x + wagon.width * fraction;
+          this.fx.fillStyle(color, 0.95).fillTriangle(mark - 4, y - 19, mark + 4, y - 19, mark, y - 12);
+          this.fx.lineStyle(1, color, 0.72).lineBetween(mark, y - 12, mark, y - 4);
+        }
+        const arcX = Phaser.Math.Linear(CORE_X + 68, x, progress);
+        const arcY = Phaser.Math.Linear(cue.startY, y - 5, progress)
+          - Math.sin(Math.PI * progress) * 48;
+        cue.sprite.setPosition(Math.round(arcX), Math.round(arcY))
+          .setScale(0.9 + (pulse ? 0.24 : 0))
+          .setAngle(Math.floor(progress * 340));
+      } else {
+        const topY = 34;
+        this.fx.fillStyle(color, 0.95).fillTriangle(x - 5, topY, x + 5, topY, x, topY + 8);
+        this.fx.lineStyle(1, 0xef4444, pulse ? 0.65 : 0.28).lineBetween(x, topY + 8, x, y);
+        this.fx.lineStyle(1, 0xef4444, pulse ? 0.35 : 0.14)
+          .lineBetween(x - cue.radius, y - 16, x - cue.radius, y)
+          .lineBetween(x + cue.radius, y - 16, x + cue.radius, y);
+        const bombY = Phaser.Math.Linear(cue.startY, y - 5, progress * progress);
+        cue.sprite.setPosition(x, bombY).setAngle(Math.floor(progress * 360));
+      }
+    }
+
+    this.boardingHint.setVisible(
+      this.state === 'play' && now < this.boardingHintUntil && !this.boss
+    );
+
     document.documentElement.dataset.convoyDeck = this.deck;
     document.documentElement.dataset.convoyCore = this.openVisual ? 'open' : 'closed';
     document.documentElement.dataset.convoyTime = String(getElapsedSeconds(now));
@@ -1062,36 +2708,21 @@ export class ConvoyScene extends Phaser.Scene {
       const dataset = document.documentElement.dataset;
       dataset.convoyPlayerX = String(Math.round(this.playerX));
       dataset.convoyGrounded = String(this.grounded);
-      dataset.convoySection = this.boss ? 'locomotive' : this.boardingStartedAt === null ? 'pursuit' : 'boarding';
-      dataset.convoyBoardable = String(boardable);
+      dataset.convoySection = this.boss
+        ? 'locomotive'
+        : this.sector === 3
+          ? 'boarding'
+          : `pursuit-${this.sector}`;
       dataset.convoyCoreHp = String(this.combat.snapshot(now).coreHp);
       dataset.convoyLives = String(this.lives);
       const warning = this.warnings.values().next().value;
       const wagon = warning && this.decks.find((deck) => deck.id === warning.deck);
-      dataset.convoyDodge = warning && wagon
-        ? [wagon.x + warning.offset, warning.radius, Math.max(0, warning.impactAt - now)].map(Math.round).join(',')
-        : '';
+      dataset.convoyDodge =
+        warning && wagon
+          ? [wagon.x + warning.offset, warning.radius, Math.max(0, warning.impactAt - now)]
+              .map(Math.round)
+              .join(',')
+          : '';
     }
-  }
-
-  private drawRail(y: number, now: number, color: number, depth: number, fromX = 0): void {
-    const shift = Math.floor(now * (y === CONVOY_RAIL_Y ? 0.12 : 0.095)) % 18;
-    this.carts.fillStyle(0x16161e).fillRect(fromX, y, WIDTH - fromX, depth);
-    for (let x = fromX - shift + 18; x < WIDTH; x += 18) {
-      this.carts.fillStyle(0x594637).fillRect(x, y + 2, 7, depth - 2);
-      this.carts.fillStyle(0x907358).fillRect(x + 1, y + 3, 1, depth - 5);
-      this.carts.fillStyle(0xb49876).fillRect(x + 4, y + 4, 2, 1);
-    }
-    this.carts.fillStyle(color).fillRect(fromX, y, WIDTH - fromX, 2);
-    this.carts.fillStyle(0x49444a).fillRect(fromX, y + depth - 2, WIDTH - fromX, 2);
-  }
-
-  private drawFallbackCart(x: number, width: number, roof: number, rail: number, color: number): void {
-    const g = this.carts;
-    const h = rail - roof - 5;
-    g.fillStyle(0x151823).fillRect(x, roof, width, h);
-    g.fillStyle(color).fillRect(x + 3, roof + 2, width - 6, h - 3);
-    g.fillStyle(0xc2a475).fillRect(x + 3, roof, width - 6, 1);
-    g.fillStyle(0x17151e).fillCircle(x + 15, rail - 4, 4).fillCircle(x + width - 15, rail - 4, 4);
   }
 }

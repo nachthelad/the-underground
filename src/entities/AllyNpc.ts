@@ -64,9 +64,19 @@ export class AllyNpc extends Phaser.Physics.Arcade.Sprite {
     return this.rescued;
   }
 
-  public rescue(rescuerX?: number): boolean {
+  public rescue(rescuerX?: number, exit: 'run' | 'hoist' = 'run'): boolean {
     if (this.rescued || !this.active) return false;
     this.rescued = true;
+
+    if (exit === 'hoist') {
+      // Use the raised-arm pose and let the scene lift the ally by the rope.
+      this.disableBody(false, false);
+      this.anims.stop();
+      this.setFlipX(false);
+      if (this.usesRealSheet) this.setFrame(2);
+      this.callbacks.onRescued(this, this.dropKind);
+      return true;
+    }
 
     if (this.usesRealSheet) {
       if (!safePlay(this, ANIM_KEYS.ALLY_RUN)) {
