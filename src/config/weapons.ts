@@ -213,6 +213,7 @@ export interface BossHpSnapshot {
 export interface StageClearSnapshot {
   stageName: string;
   bossName: string;
+  completionText?: string;
   nextStageName: string;
   score: number;
   tally?: StageTally;

@@ -60,6 +60,20 @@ test('convoy waves are finite and no two lane warnings overlap', () => {
   assert.equal(pending, null);
   assert.deepEqual(sides, new Set(['left', 'right', 'above']));
   assert.deepEqual(combat.advance(100_000, 1, 0, 126), []);
+  assert.equal(combat.isPursuitComplete(), true);
+});
+
+test('shooting a jet before release removes its pending bomb without ending the pursuit early', () => {
+  const combat = new ConvoyCombat();
+  const step = (t: number) => combat.advance(t, 1, 0, 100);
+  step(0);
+  step(1500);
+  step(4900);
+  expectEvent(step(8700), 'spawn');
+  combat.cancelBombardierDrop();
+  assert.deepEqual(step(10550), []);
+  assert.equal(combat.isPursuitComplete(), false);
+  expectEvent(step(12500), 'spawn');
 });
 
 test('a marked bomb stays in its original lane and waits for the advancing gameplay clock', () => {
@@ -69,10 +83,10 @@ test('a marked bomb stays in its original lane and waits for the advancing gamep
   step(1_500, 520);
   step(4_900, 520);
   assert.equal(expectEvent(step(8_700, 520), 'spawn').kind, 'bombardier');
-  assert.deepEqual(step(9_749, 520), []);
-  const warning = expectEvent(step(9_750, 520), 'telegraph');
+  assert.deepEqual(step(10_549, 520), []);
+  const warning = expectEvent(step(10_550, 520), 'telegraph');
   assert.equal(warning.x, 542);
-  assert.deepEqual(step(9_750, 700), []);
+  assert.deepEqual(step(10_550, 700), []);
   assert.deepEqual(step(warning.impactAt - 1, 700), []);
   const impact = expectEvent(step(warning.impactAt, 700), 'impact');
   assert.deepEqual(impact, { ...warning, type: 'impact' });
@@ -86,8 +100,8 @@ test('boarding cancels an outstanding gauntlet blast and the locomotive reopens 
   step(1_500);
   step(4_900);
   step(8_700);
-  const oldHazard = expectEvent(step(9_750), 'telegraph');
-  const start = 10_000;
+  const oldHazard = expectEvent(step(10_550), 'telegraph');
+  const start = 11_000;
   combat.startLocomotive(start, 380);
   assert.equal(combat.snapshot(start).mode, 'locomotive');
   assert.equal(combat.snapshot(start).coreX, 380);

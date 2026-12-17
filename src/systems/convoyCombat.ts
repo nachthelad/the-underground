@@ -1,3 +1,5 @@
+import { JET_DROP_MS } from './convoyMotion.ts';
+
 export type ConvoyMode = 'gauntlet' | 'locomotive' | 'defeated';
 export type ConvoyPhase = 1 | 2;
 export type ConvoyEnemy = 'rifleman' | 'shield' | 'bombardier';
@@ -60,7 +62,6 @@ const CORE_MAX_HP = 28;
 const CART_MIN_X = 42;
 const CART_MAX_X = 226;
 const MIN_SPAWN_GAP = 1_850;
-const GAUNTLET_BOMB_DELAY = 1_050;
 const MAX_ACTIVE_ENEMIES = 3;
 const ATTACKS_BEFORE_EXPOSURE = 2;
 
@@ -84,6 +85,14 @@ export class ConvoyCombat {
   private pending: ConvoyHazard | null = null;
   private bossStrikes = 0;
   private nextBossActionAt = Infinity;
+
+  public isPursuitComplete(): boolean {
+    return this.waveIndex === WAVES.length && this.bombardierReadyAt === Infinity && this.pending === null;
+  }
+
+  public cancelBombardierDrop(): void {
+    this.bombardierReadyAt = Infinity;
+  }
 
   public snapshot(now: number): ConvoySnapshot {
     return {
@@ -205,7 +214,7 @@ export class ConvoyCombat {
 
     this.waveIndex += 1;
     this.nextSpawnAt = now + MIN_SPAWN_GAP;
-    if (wave.kind === 'bombardier') this.bombardierReadyAt = now + GAUNTLET_BOMB_DELAY;
+    if (wave.kind === 'bombardier') this.bombardierReadyAt = now + JET_DROP_MS;
     const x = wave.side === 'left' ? cameraX + 15
       : wave.side === 'right' ? cameraX + 254
       : Math.min(cameraX + 260, target + 35);

@@ -1694,7 +1694,7 @@ export class HudScene extends Phaser.Scene {
     this.stageClearTotalTarget = tally.totalScore;
 
     this.scTitleText.setText(`${summary.stageName} CLEAR`);
-    this.scSubText.setText(`${summary.bossName} DESTROYED`);
+    this.scSubText.setText(summary.completionText ?? `${summary.bossName} DESTROYED`);
     this.scNextText.setText(`NEXT: ${summary.nextStageName}`);
     this.scPromptText.setText('ENTER / TAP TO SKIP');
     this.scPromptText.setTint(0x94a3b8);

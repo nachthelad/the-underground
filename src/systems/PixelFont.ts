@@ -7,15 +7,16 @@ const CELL_W = 7; // 5px glyph + 1px drop shadow + 1px breathing gap
 const CELL_H = 8; // 7px glyph + 1px drop shadow
 const CHARS_PER_ROW = 16;
 
-// Full printable ASCII (32..126) + em-dash so every UI/in-game string renders crisply
+// Printable ASCII plus the accented glyph used by the convoy prompt.
 const CHARSET =
-  ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~—';
+  ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~—é';
 
 /**
  * Hand-tuned 5x7 crisp arcade pixel glyphs (zero serifs, wide open counters,
  * unmistakable 0/O, 1/I, B/8, S/5 differentiation).
  */
 const GLYPHS: Record<string, readonly string[]> = {
+  'é': ['...#.', '..#..', '.###.', '#...#', '#####', '#....', '.####'],
   ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
   '!': ['..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'],
   '"': ['.#.#.', '.#.#.', '.#.#.', '.....', '.....', '.....', '.....'],

@@ -98,6 +98,10 @@ const TOUCH_STYLES = `
   pointer-events: none;
 }
 
+html[data-scene="ConvoyScene"] .tc-top-bar {
+  top: max(env(safe-area-inset-top), calc(max(0px, 50dvh - 28.125vw) + min(11.2dvh, 6.3vw)));
+}
+
 .tc-top-left-stack {
   display: flex;
   flex-direction: column;

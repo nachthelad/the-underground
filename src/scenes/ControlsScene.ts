@@ -161,6 +161,7 @@ export class ControlsScene extends Phaser.Scene {
 
     createPixelText(this, cx + 2, 36, 'CONTROLES', 16, 0x9a3412).setOrigin(0.5);
     createPixelText(this, cx, 34, 'CONTROLES', 16, 0xfacc15).setOrigin(0.5);
+    createPixelText(this, cx, 254, 'CONVOY: JOYSTICK ARRIBA + SALTO | ABAJO + SALTO PARA VOLVER', 8, 0x94a3b8).setOrigin(0.5);
   }
 
   private createSchemeCards(): void {
