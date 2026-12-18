@@ -11,6 +11,7 @@ import { TitleScene } from './scenes/TitleScene';
 import { VictoryScene } from './scenes/VictoryScene';
 import { pwaInstallManager } from './pwa/installManager';
 import { registerServiceWorker } from './pwa/registerSw';
+import { soundManager } from './systems/SoundManager';
 import { touchControls } from './ui/TouchControls';
 
 const config: Phaser.Types.Core.GameConfig = {
@@ -52,6 +53,7 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 pwaInstallManager.init();
+soundManager.bindAutoUnlock();
 const game = new Phaser.Game(config);
 touchControls.mount(game);
 registerServiceWorker();
