@@ -7,6 +7,17 @@ export function registerServiceWorker(): void {
   let hadController = Boolean(navigator.serviceWorker.controller);
   let reloadTriggered = false;
   let pendingReload = false;
+  let registrationRef: ServiceWorkerRegistration | null = null;
+  let lastUpdateCheckAt = 0;
+  const UPDATE_CHECK_COOLDOWN_MS = 5 * 60 * 1000;
+
+  const checkForUpdates = (): void => {
+    if (!registrationRef) return;
+    const now = Date.now();
+    if (now - lastUpdateCheckAt < UPDATE_CHECK_COOLDOWN_MS) return;
+    lastUpdateCheckAt = now;
+    void registrationRef.update().catch(() => {});
+  };
 
   const performReload = (): void => {
     if (reloadTriggered) return;
@@ -44,8 +55,14 @@ export function registerServiceWorker(): void {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (pendingReload && !document.hidden) {
-      performReload();
+    if (!document.hidden) {
+      if (pendingReload) {
+        performReload();
+        return;
+      }
+      if (!isInActiveGameplay()) {
+        checkForUpdates();
+      }
     }
   });
 
@@ -64,6 +81,8 @@ export function registerServiceWorker(): void {
       void navigator.serviceWorker
         .register(swUrl, { scope: scopeUrl })
         .then((registration) => {
+          registrationRef = registration;
+          lastUpdateCheckAt = Date.now();
           void registration.update().catch(() => {});
         })
         .catch(() => {});
