@@ -6,9 +6,12 @@ import { ControlsScene } from './scenes/ControlsScene';
 import { ConvoyScene } from './scenes/ConvoyScene';
 import { GameScene } from './scenes/GameScene';
 import { HudScene } from './scenes/HudScene';
+import { SettingsScene } from './scenes/SettingsScene';
 import { TitleScene } from './scenes/TitleScene';
 import { VictoryScene } from './scenes/VictoryScene';
+import { pwaInstallManager } from './pwa/installManager';
 import { registerServiceWorker } from './pwa/registerSw';
+import { soundManager } from './systems/SoundManager';
 import { touchControls } from './ui/TouchControls';
 
 const config: Phaser.Types.Core.GameConfig = {
@@ -39,6 +42,7 @@ const config: Phaser.Types.Core.GameConfig = {
   scene: [
     BootScene,
     TitleScene,
+    SettingsScene,
     ControlsScene,
     CharacterSelectScene,
     GameScene,
@@ -48,6 +52,8 @@ const config: Phaser.Types.Core.GameConfig = {
   ],
 };
 
+pwaInstallManager.init();
+soundManager.bindAutoUnlock();
 const game = new Phaser.Game(config);
 touchControls.mount(game);
 registerServiceWorker();

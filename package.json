@@ -17,6 +17,7 @@
     "assets:convoy": "python scripts/generate_convoy_assets.py",
     "assets:foundry": "python scripts/generate_foundry.py",
     "assets:mine": "python scripts/generate_mine.py",
+    "assets:pwa": "python scripts/generate_pwa_icons.py",
     "assets:resize": "python scripts/process_assets.py"
   },
   "dependencies": {

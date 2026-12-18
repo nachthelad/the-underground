@@ -8,9 +8,14 @@ interface ManifestIcon {
 }
 
 interface WebManifest {
+  id?: string;
   name: string;
   short_name: string;
   description?: string;
+  lang?: string;
+  dir?: string;
+  categories?: string[];
+  prefer_related_applications?: boolean;
   start_url: string;
   scope: string;
   display: string;
@@ -30,8 +35,8 @@ function readPngDimensions(buffer: Buffer): { width: number; height: number } {
   };
 }
 
-test.describe('PWA manifest, icons, and offline service worker', () => {
-  test('links manifest and apple-touch-icon and serves valid manifest & PNG icons', async ({
+test.describe('PWA manifest, icons, main menu, settings, and offline service worker', () => {
+  test('links manifest, favicons, and apple-touch-icon and serves valid manifest & PNG icons', async ({
     page,
     request,
   }) => {
@@ -48,6 +53,11 @@ test.describe('PWA manifest, icons, and offline service worker', () => {
       .getAttribute('href');
     expect(appleIconHref).toBe('./icons/apple-touch-icon.png');
 
+    const favicon48Href = await page
+      .locator('link[rel="icon"][sizes="48x48"]')
+      .getAttribute('href');
+    expect(favicon48Href).toBe('./icons/favicon-48.png');
+
     const themeColor = await page
       .locator('meta[name="theme-color"]')
       .getAttribute('content');
@@ -57,8 +67,12 @@ test.describe('PWA manifest, icons, and offline service worker', () => {
     expect(manifestRes.status()).toBe(200);
     const manifest = (await manifestRes.json()) as WebManifest;
 
+    expect(manifest.id).toBe('./');
     expect(manifest.name).toBe('The Underground');
     expect(manifest.short_name).toBe('Underground');
+    expect(manifest.lang).toBe('es');
+    expect(manifest.categories).toContain('games');
+    expect(manifest.prefer_related_applications).toBe(false);
     expect(manifest.start_url).toBe('./');
     expect(manifest.scope).toBe('./');
     expect(manifest.display).toBe('fullscreen');
@@ -67,20 +81,24 @@ test.describe('PWA manifest, icons, and offline service worker', () => {
     expect(manifest.theme_color).toBe('#090b10');
     expect(manifest.background_color).toBe('#090b10');
     expect(Array.isArray(manifest.icons)).toBe(true);
-    expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(4);
 
-    const has192 = manifest.icons.some(
+    const has192Any = manifest.icons.some(
       (i) => i.sizes === '192x192' && i.purpose === 'any'
     );
-    const has512 = manifest.icons.some(
+    const has192Maskable = manifest.icons.some(
+      (i) => i.sizes === '192x192' && i.purpose === 'maskable'
+    );
+    const has512Any = manifest.icons.some(
       (i) => i.sizes === '512x512' && i.purpose === 'any'
     );
-    const hasMaskable = manifest.icons.some(
+    const has512Maskable = manifest.icons.some(
       (i) => i.sizes === '512x512' && i.purpose === 'maskable'
     );
-    expect(has192).toBe(true);
-    expect(has512).toBe(true);
-    expect(hasMaskable).toBe(true);
+    expect(has192Any).toBe(true);
+    expect(has192Maskable).toBe(true);
+    expect(has512Any).toBe(true);
+    expect(has512Maskable).toBe(true);
 
     for (const icon of manifest.icons) {
       const url = new URL(icon.src, page.url()).pathname;
@@ -99,6 +117,143 @@ test.describe('PWA manifest, icons, and offline service worker', () => {
       width: 180,
       height: 180,
     });
+  });
+
+  test('navigates Main Menu -> Configuracion (persisting audio) -> Desktop Controls + Practice, Ranking, and PWA Install modal', async ({
+    page,
+  }) => {
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err));
+
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-pwa-state',
+      'desktop-manual'
+    );
+
+    // 1. Navigate to CONFIGURACION (index 1)
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'SettingsScene'
+    );
+    await expect(page.locator('html')).toHaveAttribute('data-music-volume', '100');
+    await expect(page.locator('html')).toHaveAttribute('data-sfx-volume', '100');
+
+    // Adjust Music down 3 steps -> 70%, SFX down 4 steps -> 60%
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('html')).toHaveAttribute('data-music-volume', '70');
+
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('html')).toHaveAttribute('data-sfx-volume', '60');
+
+    // Navigate to CONTROLES (index 3 -> down from SFX(1) -> MUTE(2) -> CONTROLES(3))
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'ControlsScene'
+    );
+
+    // On desktop ControlsScene, PROBAR is focused by default -> press Enter to enter practice mode
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'GameScene');
+    await expect(page.locator('html')).toHaveAttribute('data-practice', 'true');
+
+    // Reload and verify audio settings persisted in SettingsScene
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'SettingsScene'
+    );
+    await expect(page.locator('html')).toHaveAttribute('data-music-volume', '70');
+    await expect(page.locator('html')).toHaveAttribute('data-sfx-volume', '60');
+
+    // Escape returns to TitleScene
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+
+    // 2. Activate RANKING (PROXIMAMENTE) (index 2) — stays on TitleScene without errors
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+
+    // 3. Activate DESCARGAR AL CEL (index 3) — opens manual install guide modal
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-install-modal',
+      'open'
+    );
+
+    // Dismiss modal with Escape
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).not.toHaveAttribute(
+      'data-install-modal',
+      'open'
+    );
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('triggers native beforeinstallprompt and transitions to installed state', async ({
+    page,
+  }) => {
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err));
+
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+
+    // Dispatch synthetic beforeinstallprompt event to verify capture + native prompt execution
+    await page.evaluate(() => {
+      (window as unknown as { __promptCalled?: boolean }).__promptCalled = false;
+      const evt = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
+        platforms: string[];
+        userChoice: Promise<{ outcome: 'accepted'; platform: string }>;
+        prompt: () => Promise<void>;
+      };
+      evt.platforms = ['web'];
+      evt.prompt = async () => {
+        (window as unknown as { __promptCalled?: boolean }).__promptCalled = true;
+      };
+      evt.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' });
+      window.dispatchEvent(evt);
+    });
+
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-pwa-state',
+      'prompt-ready'
+    );
+
+    // Select DESCARGAR AL CEL (index 3) and activate
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-pwa-state',
+      'installed'
+    );
+    const promptCalled = await page.evaluate(
+      () => (window as unknown as { __promptCalled?: boolean }).__promptCalled
+    );
+    expect(promptCalled).toBe(true);
+    expect(pageErrors).toEqual([]);
   });
 
   test('activates service worker, boots offline from cache, and preserves localStorage high score', async ({
@@ -152,17 +307,17 @@ test.describe('PWA manifest, icons, and offline service worker', () => {
 
     await context.setOffline(true);
 
-    const offlineAssetOk = await page.evaluate(async () => {
-      const res = await fetch('./assets/ui/portrait_1p.png');
+    const offlineEmblemOk = await page.evaluate(async () => {
+      const res = await fetch('./assets/ui/app_emblem.png');
       return {
         ok: res.ok,
         status: res.status,
         contentType: res.headers.get('content-type') ?? '',
       };
     });
-    expect(offlineAssetOk.ok).toBe(true);
-    expect(offlineAssetOk.status).toBe(200);
-    expect(offlineAssetOk.contentType).toContain('image/png');
+    expect(offlineEmblemOk.ok).toBe(true);
+    expect(offlineEmblemOk.status).toBe(200);
+    expect(offlineEmblemOk.contentType).toContain('image/png');
 
     const offlineBoss = await page.evaluate(async () => {
       const res = await fetch('./assets/abyss/leviathan.png');

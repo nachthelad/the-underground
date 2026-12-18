@@ -11,9 +11,14 @@ export default defineConfig({
       includeManifestIcons: false,
       manifestFilename: 'manifest.webmanifest',
       manifest: {
+        id: './',
         name: 'The Underground',
         short_name: 'Underground',
         description: '16-bit arcade run-and-gun action game',
+        lang: 'es',
+        dir: 'ltr',
+        categories: ['games', 'action', 'arcade'],
+        prefer_related_applications: false,
         start_url: './',
         scope: './',
         display: 'fullscreen',
@@ -27,6 +32,12 @@ export default defineConfig({
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
+          },
+          {
+            src: './icons/icon-192-maskable.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'maskable',
           },
           {
             src: './icons/icon-512.png',

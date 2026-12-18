@@ -11,29 +11,60 @@ import {
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
+import { pwaInstallManager } from '../pwa/installManager';
+import { getInstallGuide, type PwaInstallStatus } from '../pwa/installState';
 import { controlScheme } from '../systems/ControlScheme';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
-import { getControlSchemeConfig } from '../ui/controlSchemes';
 import { touchControls } from '../ui/TouchControls';
 import { safePlay } from '../utils/spriteHelpers';
+
+type MenuItemId = 'new-game' | 'settings' | 'ranking' | 'install';
+
+interface MenuItemVisual {
+  readonly id: MenuItemId;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly gfx: Phaser.GameObjects.Graphics;
+  readonly labelText: Phaser.GameObjects.BitmapText;
+  readonly badgeText: Phaser.GameObjects.BitmapText | null;
+}
+
+const MENU_W = 300;
+const MENU_H = 29;
+const MENU_GAP = 6;
+const MENU_START_Y = 110;
 
 export class TitleScene extends Phaser.Scene {
   private bgFar: Phaser.GameObjects.TileSprite | null = null;
   private bgMid: Phaser.GameObjects.TileSprite | null = null;
-  private startPrompt!: Phaser.GameObjects.BitmapText;
   private muteText!: Phaser.GameObjects.BitmapText;
-  private startBlinkTween: Phaser.Tweens.Tween | null = null;
-  private isStarting = false;
+  private footerText!: Phaser.GameObjects.BitmapText;
+  private footerGfx!: Phaser.GameObjects.Graphics;
+  private footerToastTimer: Phaser.Time.TimerEvent | null = null;
+
+  private menuItems: MenuItemVisual[] = [];
+  private focusIndex = 0;
+  private isTransitioning = false;
+  private pwaStatus: PwaInstallStatus = 'desktop-manual';
+  private installModal: Phaser.GameObjects.Container | null = null;
+  private startFlashTween: Phaser.Tweens.Tween | null = null;
 
   constructor() {
     super(SCENE_KEYS.TITLE);
   }
 
   public create(): void {
-    this.isStarting = false;
-    this.startBlinkTween = null;
+    this.isTransitioning = false;
+    this.focusIndex = 0;
+    this.menuItems = [];
+    this.installModal = null;
+    this.startFlashTween = null;
+    this.footerToastTimer = null;
+    this.pwaStatus = pwaInstallManager.getStatus();
 
     touchControls.setGameplayVisible(false);
     soundManager.bindAutoUnlock();
@@ -54,7 +85,6 @@ export class TitleScene extends Phaser.Scene {
         .setOrigin(0, 0)
         .setDisplaySize(w, h);
     } else {
-      // Animated subterranean industrial parallax backdrop (TileSprites)
       this.bgFar = this.add
         .tileSprite(0, 0, w, h, ASSET_KEYS.S1_BG_FAR)
         .setOrigin(0, 0)
@@ -67,18 +97,17 @@ export class TitleScene extends Phaser.Scene {
         .setAlpha(0.82);
     }
 
-    // Dark cinematic vignette + top/bottom arcade chrome
+    // Dark cinematic vignette + top arcade HUD bar
     const overlay = this.add.graphics();
-    overlay.fillStyle(0x090b10, hasRealTitleBg ? 0.36 : 0.62);
+    overlay.fillStyle(0x090b10, hasRealTitleBg ? 0.42 : 0.64);
     overlay.fillRect(0, 0, w, h);
 
-    // Top HUD strip
-    overlay.fillStyle(0x090b10, 0.9);
+    overlay.fillStyle(0x090b10, 0.92);
     overlay.fillRect(0, 0, w, 22);
     overlay.fillStyle(0x334155, 0.95);
     overlay.fillRect(0, 22, w, 1);
 
-    // Subtle rising embers for industrial atmosphere
+    // Subtle rising embers
     this.add.particles(0, h + 6, TEXTURE_KEYS.PARTICLE_SPARK, {
       x: { min: 16, max: w - 16 },
       speedY: { min: -28, max: -12 },
@@ -99,6 +128,8 @@ export class TitleScene extends Phaser.Scene {
       document.documentElement.dataset.scene = SCENE_KEYS.TITLE;
       document.documentElement.dataset.highScore = highScoreStr;
       document.documentElement.dataset.controlScheme = controlScheme.get();
+      document.documentElement.dataset.pwaState = this.pwaStatus;
+      delete document.documentElement.dataset.installModal;
       delete document.documentElement.dataset.stage;
       delete document.documentElement.dataset.bossArena;
       delete document.documentElement.dataset.practice;
@@ -114,227 +145,92 @@ export class TitleScene extends Phaser.Scene {
     );
     this.updateMuteLabel();
 
+    const muteZone = this.add
+      .zone(w - 58, 11, 116, 22)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    muteZone.on('pointerdown', () => {
+      if (touchControls.isPortraitLocked()) return;
+      this.toggleMuteFromTitle();
+    });
+
     // Industrial hazard framing plate behind title
     const banner = this.add.graphics();
-    banner.fillStyle(0x0b1220, 0.88);
-    banner.fillRect(cx - 190, 36, 380, 90);
+    banner.fillStyle(0x0b1220, 0.9);
+    banner.fillRect(cx - 190, 28, 380, 72);
     banner.lineStyle(2, 0xf97316, 0.95);
-    banner.strokeRect(cx - 190, 36, 380, 90);
+    banner.strokeRect(cx - 190, 28, 380, 72);
 
-    // Hazard stripe trim top & bottom of title plate
     banner.fillStyle(0x18181b, 1);
-    banner.fillRect(cx - 188, 38, 376, 5);
-    banner.fillRect(cx - 188, 119, 376, 5);
+    banner.fillRect(cx - 188, 30, 376, 4);
+    banner.fillRect(cx - 188, 94, 376, 4);
     for (let sx = cx - 186; sx < cx + 182; sx += 14) {
       banner.fillStyle(0xfacc15, 0.95);
-      banner.fillRect(sx, 38, 7, 5);
-      banner.fillRect(sx, 119, 7, 5);
+      banner.fillRect(sx, 30, 7, 4);
+      banner.fillRect(sx, 94, 7, 4);
     }
 
-    // Eyebrow subtitle
     createPixelText(
       this,
       cx,
-      54,
+      43,
       'OPERATION: DEEP STRIKE // 199X ARCADE',
       8,
       0x38bdf8
     ).setOrigin(0.5);
 
-    // Layered bold 3x pixel-perfect arcade logo
-    createPixelText(this, cx + 2, 82, 'THE UNDERGROUND', 24, 0x9a3412).setOrigin(
+    createPixelText(this, cx + 2, 68, 'THE UNDERGROUND', 24, 0x9a3412).setOrigin(
       0.5
     );
-    createPixelText(this, cx, 80, 'THE UNDERGROUND', 24, 0xfacc15).setOrigin(0.5);
+    createPixelText(this, cx, 66, 'THE UNDERGROUND', 24, 0xfacc15).setOrigin(0.5);
 
-    // Retro subtitle
     createPixelText(
       this,
       cx,
-      106,
+      86,
       'SUBTERRANEAN RUN & GUN ACTION',
       8,
       0xfb923c
     ).setOrigin(0.5);
 
-    // Hero sprite flanking the start prompt (real animated sheet or placeholder)
+    // Hero sprite flanking the menu when using procedural parallax backdrop
     if (!hasRealTitleBg) {
       if (isRealAssetLoaded(ASSET_KEYS.NACHO_PISTOL)) {
         const heroSprite = this.add
-          .sprite(cx - 182, 174, ASSET_KEYS.NACHO_PISTOL)
+          .sprite(44, 212, ASSET_KEYS.NACHO_PISTOL)
           .setOrigin(0.5, 1)
           .setScale(0.75);
         safePlay(heroSprite, getPlayerAnimKey(ASSET_KEYS.NACHO_PISTOL, 'idle'));
       } else if (isRealAssetLoaded(ASSET_KEYS.PLAYER_SHEET)) {
         const heroSprite = this.add
-          .sprite(cx - 182, 174, ASSET_KEYS.PLAYER_SHEET)
+          .sprite(44, 212, ASSET_KEYS.PLAYER_SHEET)
           .setOrigin(0.5, 1)
           .setScale(0.75);
         safePlay(heroSprite, ANIM_KEYS.PLAYER_IDLE);
       } else {
         this.add
-          .image(cx - 182, 174, TEXTURE_KEYS.PLAYER_STAND)
+          .image(44, 212, TEXTURE_KEYS.PLAYER_STAND)
           .setOrigin(0.5, 1)
           .setScale(1.25);
       }
     }
 
-    // Crisp 2x blinking PRESS ENTER / START prompt
-    this.startPrompt = createPixelText(
+    // 4-item Arcade Main Menu
+    this.createMainMenu(cx);
+
+    // Footer hint / transient status banner
+    this.footerGfx = this.add.graphics();
+    this.footerText = createPixelText(
       this,
       cx,
-      152,
-      'PRESS ENTER / START',
-      16,
-      0xf8fafc
-    ).setOrigin(0.5);
-
-    this.startBlinkTween = this.tweens.add({
-      targets: this.startPrompt,
-      alpha: 0.45,
-      duration: 500,
-      yoyo: true,
-      repeat: -1,
-    });
-
-    createPixelText(
-      this,
-      cx,
-      173,
-      'TAP / ENTER / SPACE TO BEGIN',
+      257,
+      this.getDefaultFooterHint(),
       8,
-      0xcbd5e1
+      0x94a3b8
     ).setOrigin(0.5);
 
-    const isTouch = touchControls.isTouchEnabled();
-    const controlsBtnBounds = {
-      x: cx - 88,
-      y: 204,
-      w: 176,
-      h: 36,
-    };
-
-    if (isTouch) {
-      const btnGfx = this.add.graphics();
-      btnGfx.fillStyle(0x0f172a, 0.94);
-      btnGfx.fillRect(
-        controlsBtnBounds.x,
-        controlsBtnBounds.y,
-        controlsBtnBounds.w,
-        controlsBtnBounds.h
-      );
-      btnGfx.fillStyle(0x1e293b, 0.7);
-      btnGfx.fillRect(
-        controlsBtnBounds.x + 2,
-        controlsBtnBounds.y + 2,
-        controlsBtnBounds.w - 4,
-        10
-      );
-      btnGfx.lineStyle(2, 0x38bdf8, 0.95);
-      btnGfx.strokeRect(
-        controlsBtnBounds.x,
-        controlsBtnBounds.y,
-        controlsBtnBounds.w,
-        controlsBtnBounds.h
-      );
-
-      createPixelText(
-        this,
-        cx,
-        controlsBtnBounds.y + controlsBtnBounds.h / 2,
-        'CONTROLES',
-        16,
-        0xf8fafc
-      ).setOrigin(0.5);
-
-      const schemeLabel = getControlSchemeConfig(controlScheme.get()).label;
-      createPixelText(this, cx, 250, schemeLabel, 8, 0x94a3b8).setOrigin(0.5);
-    } else {
-      // Compact controls reference box at bottom (desktop keyboard layout)
-      const ctrlBox = this.add.graphics();
-      ctrlBox.fillStyle(0x090b10, 0.9);
-      ctrlBox.fillRect(14, 196, w - 28, 62);
-      ctrlBox.lineStyle(1, 0x475569, 0.95);
-      ctrlBox.strokeRect(14, 196, w - 28, 62);
-      ctrlBox.fillStyle(0x1e293b, 0.95);
-      ctrlBox.fillRect(15, 197, w - 30, 15);
-
-      createPixelText(this, cx, 205, 'CONTROLS', 8, 0xfbbf24).setOrigin(0.5);
-
-      createPixelText(
-        this,
-        cx,
-        225,
-        'WASD/FLECHAS: MOVER | J/CLICK: DISPARAR | K/ESPACIO: SALTAR',
-        8,
-        0xe2e8f0
-      ).setOrigin(0.5);
-
-      createPixelText(
-        this,
-        cx,
-        243,
-        'L: GRANADA   |   P/ESC: PAUSA   |   M: MUTE',
-        8,
-        0xe2e8f0
-      ).setOrigin(0.5);
-    }
-
-    // Bind keyboard & pointer inputs with strict cleanup on SHUTDOWN
-    const kb = this.input.keyboard!;
-    const onStartKey = (event: KeyboardEvent): void => {
-      if (event.repeat || touchControls.isPortraitLocked()) return;
-      this.triggerStart();
-    };
-    const onMuteKey = (event: KeyboardEvent): void => {
-      if (event.repeat) return;
-      soundManager.unlock();
-      const muted = soundManager.toggleMute();
-      touchControls.syncMuteState(muted);
-      this.updateMuteLabel();
-    };
-    const onPointerDown = (pointer: Phaser.Input.Pointer): void => {
-      if (touchControls.isPortraitLocked()) return;
-      // Allow tapping the top-right mute indicator without starting
-      if (pointer.x >= w - 120 && pointer.y <= 30) {
-        soundManager.unlock();
-        const muted = soundManager.toggleMute();
-        touchControls.syncMuteState(muted);
-        this.updateMuteLabel();
-        return;
-      }
-      if (
-        isTouch &&
-        pointer.x >= controlsBtnBounds.x &&
-        pointer.x <= controlsBtnBounds.x + controlsBtnBounds.w &&
-        pointer.y >= controlsBtnBounds.y &&
-        pointer.y <= controlsBtnBounds.y + controlsBtnBounds.h
-      ) {
-        this.openControls();
-        return;
-      }
-      this.triggerStart();
-    };
-
-    const onMuteChanged = (): void => {
-      this.updateMuteLabel();
-    };
-
-    kb.on('keydown-ENTER', onStartKey);
-    kb.on('keydown-SPACE', onStartKey);
-    kb.on('keydown-M', onMuteKey);
-    this.input.on('pointerdown', onPointerDown);
-    this.game.events.on(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
-
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.startBlinkTween?.stop();
-      this.startBlinkTween = null;
-      kb.off('keydown-ENTER', onStartKey);
-      kb.off('keydown-SPACE', onStartKey);
-      kb.off('keydown-M', onMuteKey);
-      this.input.off('pointerdown', onPointerDown);
-      this.game.events.off(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
-    });
+    this.refreshMenuVisuals();
+    this.bindInputs();
   }
 
   public override update(_time: number, delta: number): void {
@@ -347,15 +243,524 @@ export class TitleScene extends Phaser.Scene {
     }
   }
 
+  private getDefaultFooterHint(): string {
+    return touchControls.isTouchEnabled()
+      ? 'TOCA UNA OPCION PARA CONTINUAR'
+      : 'FLECHAS/WASD + ENTER  |  M: MUTE';
+  }
+
+  private createMainMenu(cx: number): void {
+    const x = cx - MENU_W / 2;
+    const defs: ReadonlyArray<{
+      id: MenuItemId;
+      label: string;
+      badge: string | null;
+    }> = [
+      { id: 'new-game', label: 'NEW GAME', badge: null },
+      { id: 'settings', label: 'CONFIGURACION', badge: null },
+      { id: 'ranking', label: 'RANKING', badge: 'PROXIMAMENTE' },
+      {
+        id: 'install',
+        label: this.pwaStatus === 'installed' ? 'APP INSTALADA' : 'DESCARGAR AL CEL',
+        badge: this.pwaStatus === 'installed' ? 'OK' : 'PWA',
+      },
+    ];
+
+    this.menuItems = defs.map((def, idx) => {
+      const y = MENU_START_Y + idx * (MENU_H + MENU_GAP);
+      const gfx = this.add.graphics();
+      const labelText = createPixelText(
+        this,
+        x + 24,
+        y + MENU_H / 2,
+        def.label,
+        16,
+        0xf8fafc
+      ).setOrigin(0, 0.5);
+
+      const badgeText = def.badge
+        ? createPixelText(
+            this,
+            x + MENU_W - 12,
+            y + MENU_H / 2,
+            def.badge,
+            8,
+            0x94a3b8
+          ).setOrigin(1, 0.5)
+        : null;
+
+      const hitZone = this.add
+        .zone(x + MENU_W / 2, y + MENU_H / 2, MENU_W, MENU_H)
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+
+      hitZone.on('pointerover', () => {
+        if (this.isTransitioning || this.installModal || touchControls.isPortraitLocked()) {
+          return;
+        }
+        if (this.focusIndex !== idx) {
+          this.focusIndex = idx;
+          soundManager.playMenuMove();
+          this.refreshMenuVisuals();
+        }
+      });
+
+      hitZone.on('pointerdown', () => {
+        if (this.isTransitioning || this.installModal || touchControls.isPortraitLocked()) {
+          return;
+        }
+        soundManager.unlock();
+        this.focusIndex = idx;
+        this.refreshMenuVisuals();
+        this.activateMenuItem(def.id);
+      });
+
+      return {
+        id: def.id,
+        x,
+        y,
+        w: MENU_W,
+        h: MENU_H,
+        gfx,
+        labelText,
+        badgeText,
+      };
+    });
+  }
+
+  private refreshMenuVisuals(): void {
+    const installed = this.pwaStatus === 'installed';
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.menuFocus =
+        this.menuItems[this.focusIndex]?.id ?? '';
+    }
+
+    this.menuItems.forEach((item, idx) => {
+      const focused = idx === this.focusIndex;
+      const isComingSoon = item.id === 'ranking';
+      const isInstalledItem = item.id === 'install' && installed;
+      const isPrimary = item.id === 'new-game';
+
+      if (item.id === 'install') {
+        item.labelText.setText(installed ? 'APP INSTALADA' : 'DESCARGAR AL CEL');
+        item.badgeText?.setText(installed ? 'OK' : 'PWA');
+      }
+
+      const g = item.gfx;
+      g.clear();
+
+      if (isPrimary && focused) {
+        g.fillStyle(0xb45309, 0.96);
+        g.fillRect(item.x, item.y, item.w, item.h);
+        g.fillStyle(0xf59e0b, 0.28);
+        g.fillRect(item.x + 2, item.y + 2, item.w - 4, 8);
+      } else if (isInstalledItem) {
+        g.fillStyle(focused ? 0x0f2922 : 0x0a1c19, 0.92);
+        g.fillRect(item.x, item.y, item.w, item.h);
+      } else if (isComingSoon) {
+        g.fillStyle(focused ? 0x1a2232 : 0x0d1320, 0.88);
+        g.fillRect(item.x, item.y, item.w, item.h);
+      } else {
+        g.fillStyle(focused ? 0x1e293b : 0x0f172a, focused ? 0.96 : 0.9);
+        g.fillRect(item.x, item.y, item.w, item.h);
+      }
+
+      if (focused) {
+        const accent = isInstalledItem
+          ? 0x4ade80
+          : isComingSoon
+            ? 0x94a3b8
+            : isPrimary
+              ? 0xfef08a
+              : 0xf97316;
+        g.fillStyle(accent, 1);
+        g.fillRect(item.x, item.y, 4, item.h);
+
+        // Crisp pixel selector triangle
+        const tx = item.x + 11;
+        const ty = item.y + Math.floor(item.h / 2);
+        g.fillStyle(accent, 1);
+        g.fillRect(tx, ty - 4, 2, 9);
+        g.fillRect(tx + 2, ty - 3, 2, 7);
+        g.fillRect(tx + 4, ty - 1, 2, 3);
+      }
+
+      const borderColor = focused
+        ? isInstalledItem
+          ? 0x4ade80
+          : isComingSoon
+            ? 0x94a3b8
+            : 0xfacc15
+        : isInstalledItem
+          ? 0x166534
+          : isPrimary
+            ? 0xf97316
+            : 0x334155;
+      g.lineStyle(focused ? 2 : 1, borderColor, 1);
+      g.strokeRect(item.x, item.y, item.w, item.h);
+
+      // Text & badge tinting
+      if (isInstalledItem) {
+        item.labelText.setTint(focused ? 0x86efac : 0x4ade80);
+      } else if (isComingSoon) {
+        item.labelText.setTint(focused ? 0xcbd5e1 : 0x64748b);
+      } else if (focused) {
+        item.labelText.setTint(isPrimary ? 0xfefce8 : 0xfacc15);
+      } else {
+        item.labelText.setTint(isPrimary ? 0xfef08a : 0xe2e8f0);
+      }
+
+      if (item.badgeText) {
+        const badgeText = item.badgeText.text;
+        const badgeW = badgeText.length * 7 + 10;
+        const badgeH = 14;
+        const bx = item.x + item.w - badgeW - 8;
+        const by = item.y + Math.floor((item.h - badgeH) / 2);
+
+        const bgCol = isInstalledItem
+          ? 0x052e16
+          : isComingSoon
+            ? 0x1e293b
+            : 0x0c4a6e;
+        const lineCol = isInstalledItem
+          ? 0x4ade80
+          : isComingSoon
+            ? 0x64748b
+            : 0x38bdf8;
+        const txtCol = isInstalledItem
+          ? 0x86efac
+          : isComingSoon
+            ? 0xfbbf24
+            : 0x7dd3fc;
+
+        g.fillStyle(bgCol, 0.95);
+        g.fillRect(bx, by, badgeW, badgeH);
+        g.lineStyle(1, lineCol, 1);
+        g.strokeRect(bx, by, badgeW, badgeH);
+
+        item.badgeText.setPosition(bx + badgeW / 2, by + badgeH / 2);
+        item.badgeText.setOrigin(0.5);
+        item.badgeText.setTint(txtCol);
+      }
+    });
+  }
+
+  private showFooterToast(message: string, tint = 0xfacc15): void {
+    this.footerToastTimer?.remove(false);
+    this.footerToastTimer = null;
+
+    const cx = GAME_CONFIG.WIDTH / 2;
+    this.footerGfx.clear();
+    this.footerGfx.fillStyle(0x101722, 0.95);
+    this.footerGfx.fillRect(cx - 170, 249, 340, 16);
+    this.footerGfx.lineStyle(1, tint, 0.95);
+    this.footerGfx.strokeRect(cx - 170, 249, 340, 16);
+
+    this.footerText.setText(message);
+    this.footerText.setTint(tint);
+
+    this.footerToastTimer = this.time.delayedCall(2400, () => {
+      this.footerGfx.clear();
+      this.footerText.setText(this.getDefaultFooterHint());
+      this.footerText.setTint(0x94a3b8);
+      this.footerToastTimer = null;
+    });
+  }
+
+  private activateMenuItem(id: MenuItemId): void {
+    switch (id) {
+      case 'new-game':
+        this.triggerStart();
+        break;
+      case 'settings':
+        this.openSettings();
+        break;
+      case 'ranking':
+        soundManager.playMenuBlocked();
+        this.showFooterToast('RANKING GLOBAL -- PROXIMAMENTE', 0xfbbf24);
+        break;
+      case 'install':
+        this.handleInstallAction();
+        break;
+    }
+  }
+
+  private handleInstallAction(): void {
+    const status = pwaInstallManager.getStatus();
+    this.pwaStatus = status;
+
+    if (status === 'installed') {
+      soundManager.playMenuBlocked();
+      this.showFooterToast('APP YA INSTALADA EN ESTE DISPOSITIVO', 0x4ade80);
+      this.refreshMenuVisuals();
+      return;
+    }
+
+    if (status === 'prompt-ready') {
+      soundManager.playMenuConfirm();
+      void pwaInstallManager.promptInstall().then((outcome) => {
+        if (!this.scene.isActive(SCENE_KEYS.TITLE)) return;
+        this.pwaStatus = pwaInstallManager.getStatus();
+        this.refreshMenuVisuals();
+        if (outcome === 'accepted') {
+          this.showFooterToast('APP INSTALADA CON EXITO!', 0x4ade80);
+        } else if (outcome === 'unavailable') {
+          this.openInstallModal();
+        } else {
+          this.showFooterToast('INSTALACION CANCELADA', 0x94a3b8);
+        }
+      });
+      return;
+    }
+
+    soundManager.playMenuConfirm();
+    this.openInstallModal();
+  }
+
+  private openInstallModal(): void {
+    if (this.installModal) return;
+
+    const w = GAME_CONFIG.WIDTH;
+    const h = GAME_CONFIG.HEIGHT;
+    const cx = w / 2;
+    const guide = getInstallGuide(this.pwaStatus);
+
+    const container = this.add.container(0, 0).setDepth(100);
+
+    // Full-screen dimmer & click blocker
+    const dim = this.add.graphics();
+    dim.fillStyle(0x090b10, 0.86);
+    dim.fillRect(0, 0, w, h);
+    container.add(dim);
+
+    const blocker = this.add
+      .zone(cx, h / 2, w, h)
+      .setOrigin(0.5)
+      .setInteractive();
+    container.add(blocker);
+
+    // Centered Neo Geo modal plate
+    const mx = 32;
+    const my = 40;
+    const mw = 416;
+    const mh = 188;
+
+    const plate = this.add.graphics();
+    plate.fillStyle(0x0f172a, 0.98);
+    plate.fillRect(mx, my, mw, mh);
+    plate.fillStyle(0x1e293b, 0.98);
+    plate.fillRect(mx + 2, my + 2, mw - 4, 24);
+    plate.lineStyle(2, 0xfacc15, 1);
+    plate.strokeRect(mx, my, mw, mh);
+    plate.lineStyle(1, 0x38bdf8, 0.8);
+    plate.lineBetween(mx + 2, my + 26, mx + mw - 2, my + 26);
+
+    // Emblem pedestal on left
+    const frameX = mx + 16;
+    const frameY = my + 44;
+    const frameS = 64;
+    plate.fillStyle(0x090b10, 1);
+    plate.fillRect(frameX, frameY, frameS, frameS);
+    plate.lineStyle(2, 0xf97316, 0.95);
+    plate.strokeRect(frameX, frameY, frameS, frameS);
+    container.add(plate);
+
+    // Header title
+    container.add(
+      createPixelText(this, cx, my + 14, guide.title, 8, 0xfacc15).setOrigin(0.5)
+    );
+
+    // 16-bit PWA emblem preview
+    if (this.textures.exists(ASSET_KEYS.UI_APP_EMBLEM)) {
+      const emblem = this.add
+        .image(frameX + frameS / 2, frameY + frameS / 2, ASSET_KEYS.UI_APP_EMBLEM)
+        .setDisplaySize(48, 48);
+      container.add(emblem);
+    }
+    container.add(
+      createPixelText(
+        this,
+        frameX + frameS / 2,
+        frameY + frameS + 10,
+        'UNDERGROUND',
+        8,
+        0x38bdf8
+      ).setOrigin(0.5)
+    );
+    container.add(
+      createPixelText(
+        this,
+        frameX + frameS / 2,
+        frameY + frameS + 22,
+        'PWA OFFLINE',
+        8,
+        0x94a3b8
+      ).setOrigin(0.5)
+    );
+
+    // 3 numbered installation steps
+    const stepX = frameX + frameS + 18;
+    guide.steps.forEach((step, idx) => {
+      const sy = my + 52 + idx * 26;
+      const stepGfx = this.add.graphics();
+      stepGfx.fillStyle(0x162032, 0.95);
+      stepGfx.fillRect(stepX - 6, sy - 8, 304, 20);
+      stepGfx.lineStyle(1, 0x334155, 0.9);
+      stepGfx.strokeRect(stepX - 6, sy - 8, 304, 20);
+      container.add(stepGfx);
+      container.add(
+        createPixelText(this, stepX, sy + 2, step, 8, 0xf1f5f9).setOrigin(0, 0.5)
+      );
+    });
+
+    // Dismiss button
+    const btnW = 160;
+    const btnH = 30;
+    const btnX = cx - btnW / 2;
+    const btnY = my + mh - btnH - 12;
+    const btnGfx = this.add.graphics();
+    btnGfx.fillStyle(0xb45309, 1);
+    btnGfx.fillRect(btnX, btnY, btnW, btnH);
+    btnGfx.fillStyle(0xf59e0b, 0.25);
+    btnGfx.fillRect(btnX + 2, btnY + 2, btnW - 4, 8);
+    btnGfx.lineStyle(2, 0xfef08a, 1);
+    btnGfx.strokeRect(btnX, btnY, btnW, btnH);
+    container.add(btnGfx);
+
+    container.add(
+      createPixelText(this, cx, btnY + btnH / 2, 'ENTENDIDO', 16, 0xfefce8).setOrigin(
+        0.5
+      )
+    );
+
+    const dismissZone = this.add
+      .zone(cx, btnY + btnH / 2, btnW, btnH)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    dismissZone.on('pointerdown', () => {
+      if (touchControls.isPortraitLocked()) return;
+      soundManager.playMenuConfirm();
+      this.closeInstallModal();
+    });
+    container.add(dismissZone);
+
+    this.installModal = container;
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.installModal = 'open';
+    }
+  }
+
+  private closeInstallModal(): void {
+    if (!this.installModal) return;
+    this.installModal.destroy(true);
+    this.installModal = null;
+    if (typeof document !== 'undefined') {
+      delete document.documentElement.dataset.installModal;
+    }
+  }
+
+  private toggleMuteFromTitle(): void {
+    soundManager.unlock();
+    const muted = soundManager.toggleMute();
+    touchControls.syncMuteState(muted);
+    this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, muted);
+    this.updateMuteLabel();
+  }
+
   private updateMuteLabel(): void {
     const muted = soundManager.isMuted();
     this.muteText.setText(muted ? '[M] SOUND OFF' : '[M] SOUND ON');
     this.muteText.setTint(muted ? 0xf87171 : 0xcbd5e1);
   }
 
-  private openControls(): void {
-    if (this.isStarting) return;
-    this.isStarting = true;
+  private bindInputs(): void {
+    const kb = this.input.keyboard!;
+    const handledEvents = new WeakSet<KeyboardEvent>();
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (handledEvents.has(event)) return;
+      handledEvents.add(event);
+      if (this.isTransitioning || touchControls.isPortraitLocked() || event.repeat) {
+        return;
+      }
+
+      if (this.installModal) {
+        if (
+          event.code === 'Escape' ||
+          event.code === 'Enter' ||
+          event.code === 'Space'
+        ) {
+          if (event.repeat) return;
+          event.preventDefault();
+          soundManager.playMenuConfirm();
+          this.closeInstallModal();
+        }
+        return;
+      }
+
+      if (event.code === 'ArrowUp' || event.code === 'KeyW') {
+        event.preventDefault();
+        this.focusIndex =
+          (this.focusIndex - 1 + this.menuItems.length) % this.menuItems.length;
+        soundManager.playMenuMove();
+        this.refreshMenuVisuals();
+        return;
+      }
+
+      if (event.code === 'ArrowDown' || event.code === 'KeyS') {
+        event.preventDefault();
+        this.focusIndex = (this.focusIndex + 1) % this.menuItems.length;
+        soundManager.playMenuMove();
+        this.refreshMenuVisuals();
+        return;
+      }
+
+      if (event.code === 'KeyM' && !event.repeat) {
+        event.preventDefault();
+        this.toggleMuteFromTitle();
+        return;
+      }
+
+      if ((event.code === 'Enter' || event.code === 'Space') && !event.repeat) {
+        event.preventDefault();
+        soundManager.unlock();
+        const item = this.menuItems[this.focusIndex];
+        if (item) {
+          this.activateMenuItem(item.id);
+        }
+      }
+    };
+
+    const onMuteChanged = (): void => {
+      this.updateMuteLabel();
+    };
+
+    const unsubscribePwa = pwaInstallManager.subscribe((status) => {
+      this.pwaStatus = status;
+      if (typeof document !== 'undefined') {
+        document.documentElement.dataset.pwaState = status;
+      }
+      this.refreshMenuVisuals();
+    });
+
+    kb.on('keydown', onKeyDown);
+    this.game.events.on(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.startFlashTween?.stop();
+      this.startFlashTween = null;
+      this.footerToastTimer?.remove(false);
+      this.footerToastTimer = null;
+      this.closeInstallModal();
+      kb.off('keydown', onKeyDown);
+      this.game.events.off(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
+      unsubscribePwa();
+    });
+  }
+
+  private openSettings(): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
 
     soundManager.unlock();
     soundManager.playMenuConfirm();
@@ -364,30 +769,29 @@ export class TitleScene extends Phaser.Scene {
     this.cameras.main.once(
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
-        this.scene.start(SCENE_KEYS.CONTROLS);
+        this.scene.start(SCENE_KEYS.SETTINGS);
       }
     );
   }
 
   private triggerStart(): void {
-    if (this.isStarting) return;
-    this.isStarting = true;
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
 
-    // Unlock AudioContext on explicit user gesture and play arcade coin/start jingle
     soundManager.unlock();
     soundManager.stopMusic();
     soundManager.playCoinStart();
 
-    this.startBlinkTween?.stop();
-    this.startPrompt.setAlpha(1);
-    this.startPrompt.setTint(0xfacc15);
-    this.startBlinkTween = this.tweens.add({
-      targets: this.startPrompt,
-      alpha: 0.25,
-      duration: 65,
-      yoyo: true,
-      repeat: -1,
-    });
+    const newGameItem = this.menuItems[0];
+    if (newGameItem) {
+      this.startFlashTween = this.tweens.add({
+        targets: newGameItem.labelText,
+        alpha: 0.25,
+        duration: 65,
+        yoyo: true,
+        repeat: -1,
+      });
+    }
 
     this.cameras.main.fadeOut(420, 0, 0, 0);
     this.cameras.main.once(

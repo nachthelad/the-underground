@@ -1,4 +1,5 @@
 import type { WeaponId } from '../config/weapons';
+import { audioSettings } from './AudioSettings.ts';
 
 export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'boss' | 'victory';
 
@@ -202,16 +203,37 @@ export class SoundManager {
   private ctx: AudioContext | null = null;
   private masterOut: AudioNode | null = null;
   private musicGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private sfxMuted = false;
-  private musicMuted = false;
+  private sfxMuted: boolean;
+  private musicMuted: boolean;
+  private musicVolume: number;
+  private sfxVolume: number;
   private unlockBound = false;
   private readonly lastPlayedAt = new Map<string, number>();
+
+  constructor() {
+    const initial = audioSettings.get();
+    this.musicVolume = initial.musicVolume;
+    this.sfxVolume = initial.sfxVolume;
+    this.musicMuted = initial.musicMuted;
+    this.sfxMuted = initial.sfxMuted;
+
+    audioSettings.subscribe((state) => {
+      this.musicVolume = state.musicVolume;
+      this.sfxVolume = state.sfxVolume;
+      this.musicMuted = state.musicMuted;
+      this.sfxMuted = state.sfxMuted;
+      this.syncMusicGain();
+      this.syncSfxGain();
+    });
+  }
 
   // Procedural chiptune BGM sequencer state
   private currentTrack: MusicTrackId | null = null;
   private desiredTrack: MusicTrackId | null = null;
   private musicPaused = false;
+  private backgroundSuspended = false;
   private musicTimerId: number | null = null;
   private musicStepIndex = 0;
   private musicNextNoteTime = 0;
@@ -224,11 +246,92 @@ export class SoundManager {
       this.unlock();
     };
 
+    const handleVisibilityChange = (): void => {
+      if (typeof document === 'undefined') return;
+      this.setBackgroundSuspended(document.hidden || document.visibilityState !== 'visible');
+    };
+
+    const handlePageHide = (): void => {
+      this.setBackgroundSuspended(true);
+    };
+
+    const handlePageShow = (): void => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      this.setBackgroundSuspended(false);
+    };
+
+    const handleBlur = (): void => {
+      this.setBackgroundSuspended(true);
+    };
+
+    const handleFocus = (): void => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      this.setBackgroundSuspended(false);
+    };
+
     window.addEventListener('pointerdown', handleGesture, { passive: true });
     window.addEventListener('keydown', handleGesture, { passive: true });
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      if (document.hidden) {
+        this.setBackgroundSuspended(true);
+      }
+    }
+  }
+
+  public isBackgroundSuspended(): boolean {
+    return this.backgroundSuspended;
+  }
+
+  public setBackgroundSuspended(suspended: boolean): void {
+    if (this.backgroundSuspended === suspended) return;
+    this.backgroundSuspended = suspended;
+
+    if (suspended) {
+      this.clearMusicInterval();
+      this.syncMusicGain(true);
+      this.syncSfxGain(true);
+      if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+        void this.ctx.suspend().catch(() => {
+          // Ignore suspend rejections
+        });
+      }
+      return;
+    }
+
+    // Returning to foreground
+    const resumeActiveAudio = (): void => {
+      if (this.backgroundSuspended) return;
+      this.syncMusicGain();
+      this.syncSfxGain();
+      if (!this.musicPaused) {
+        this.tryStartPendingMusic();
+      }
+    };
+
+    const ctx = this.ctx ?? (this.desiredTrack && !this.musicPaused ? this.ensureContext() : null);
+    if (!ctx) return;
+
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      void ctx
+        .resume()
+        .then(() => {
+          resumeActiveAudio();
+        })
+        .catch(() => {
+          // Will resume on next user gesture via unlock()
+        });
+    } else {
+      resumeActiveAudio();
+    }
   }
 
   public unlock(): void {
+    if (this.backgroundSuspended) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -236,14 +339,48 @@ export class SoundManager {
       void ctx
         .resume()
         .then(() => {
-          this.tryStartPendingMusic();
+          if (!this.backgroundSuspended) {
+            this.syncMusicGain();
+            this.syncSfxGain();
+            this.tryStartPendingMusic();
+          }
         })
         .catch(() => {
           // Ignore autoplay resume rejections until next gesture
         });
     } else {
+      this.syncMusicGain();
+      this.syncSfxGain();
       this.tryStartPendingMusic();
     }
+  }
+
+  public getMusicVolume(): number {
+    return this.musicMuted ? 0 : this.musicVolume;
+  }
+
+  public setMusicVolume(volume: number): number {
+    const state = audioSettings.setMusicVolume(volume);
+    return state.musicMuted ? 0 : state.musicVolume;
+  }
+
+  public stepMusicVolume(delta: number): number {
+    const state = audioSettings.stepMusicVolume(delta);
+    return state.musicMuted ? 0 : state.musicVolume;
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxMuted ? 0 : this.sfxVolume;
+  }
+
+  public setSfxVolume(volume: number): number {
+    const state = audioSettings.setSfxVolume(volume);
+    return state.sfxMuted ? 0 : state.sfxVolume;
+  }
+
+  public stepSfxVolume(delta: number): number {
+    const state = audioSettings.stepSfxVolume(delta);
+    return state.sfxMuted ? 0 : state.sfxVolume;
   }
 
   public isSfxMuted(): boolean {
@@ -251,12 +388,12 @@ export class SoundManager {
   }
 
   public setSfxMuted(flag: boolean): void {
-    this.sfxMuted = flag;
+    audioSettings.setSfxMuted(flag);
   }
 
   public toggleSfxMute(): boolean {
-    this.sfxMuted = !this.sfxMuted;
-    return this.sfxMuted;
+    const state = audioSettings.setSfxMuted(!this.sfxMuted);
+    return state.sfxMuted;
   }
 
   public isMusicMuted(): boolean {
@@ -264,14 +401,12 @@ export class SoundManager {
   }
 
   public setMusicMuted(flag: boolean): void {
-    this.musicMuted = flag;
-    this.syncMusicGain();
+    audioSettings.setMusicMuted(flag);
   }
 
   public toggleMusicMute(): boolean {
-    this.musicMuted = !this.musicMuted;
-    this.syncMusicGain();
-    return this.musicMuted;
+    const state = audioSettings.setMusicMuted(!this.musicMuted);
+    return state.musicMuted;
   }
 
   public isMuted(): boolean {
@@ -279,17 +414,11 @@ export class SoundManager {
   }
 
   public setMuted(flag: boolean): void {
-    this.sfxMuted = flag;
-    this.musicMuted = flag;
-    this.syncMusicGain();
+    audioSettings.setMuted(flag);
   }
 
   public toggleMute(): boolean {
-    const nextMuted = !(this.sfxMuted && this.musicMuted);
-    this.sfxMuted = nextMuted;
-    this.musicMuted = nextMuted;
-    this.syncMusicGain();
-    return nextMuted;
+    return audioSettings.toggleMute();
   }
 
   // ---------------------------------------------------------------------------
@@ -299,6 +428,10 @@ export class SoundManager {
   public playMusic(track: MusicTrackId): void {
     this.desiredTrack = track;
     this.musicPaused = false;
+
+    if (this.backgroundSuspended) {
+      return;
+    }
 
     // Already playing this exact track
     if (this.currentTrack === track && this.musicTimerId !== null) {
@@ -345,6 +478,8 @@ export class SoundManager {
     this.musicPaused = false;
     this.syncMusicGain();
 
+    if (this.backgroundSuspended) return;
+
     const track = this.currentTrack ?? this.desiredTrack;
     if (!track) return;
 
@@ -360,12 +495,16 @@ export class SoundManager {
   }
 
   private tryStartPendingMusic(): void {
-    if (!this.desiredTrack || this.musicPaused) return;
-    if (this.currentTrack === this.desiredTrack && this.musicTimerId !== null) {
+    if (!this.desiredTrack || this.musicPaused || this.backgroundSuspended) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (this.currentTrack === this.desiredTrack) {
       this.syncMusicGain();
+      if (this.musicTimerId === null) {
+        this.musicNextNoteTime = this.ctx.currentTime + 0.05;
+        this.startMusicInterval();
+      }
       return;
     }
-    if (!this.ctx || this.ctx.state !== 'running') return;
     this.startSequencer(this.desiredTrack, this.ctx);
   }
 
@@ -394,19 +533,43 @@ export class SoundManager {
     }
   }
 
-  private syncMusicGain(): void {
+  private syncMusicGain(immediate = false): void {
     if (!this.ctx || !this.musicGain) return;
     const target =
-      this.musicMuted || this.musicPaused || !this.currentTrack ? 0 : MUSIC_VOLUME;
+      this.backgroundSuspended ||
+      this.musicMuted ||
+      this.musicPaused ||
+      !this.currentTrack
+        ? 0
+        : MUSIC_VOLUME * this.musicVolume;
     try {
-      this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+      if (immediate) {
+        this.musicGain.gain.setValueAtTime(target, this.ctx.currentTime);
+      } else {
+        this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+      }
     } catch {
       this.musicGain.gain.value = target;
     }
   }
 
+  private syncSfxGain(immediate = false): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const target = this.backgroundSuspended || this.sfxMuted ? 0 : this.sfxVolume;
+    try {
+      if (immediate) {
+        this.sfxGain.gain.setValueAtTime(target, this.ctx.currentTime);
+      } else {
+        this.sfxGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.015);
+      }
+    } catch {
+      this.sfxGain.gain.value = target;
+    }
+  }
+
   private tickMusicScheduler(): void {
     if (
+      this.backgroundSuspended ||
       !this.ctx ||
       !this.musicGain ||
       !this.currentTrack ||
@@ -546,6 +709,15 @@ export class SoundManager {
 
     this.playTone(ctx, 'square', 784, 784, 0.055, 0.09, now);
     this.playTone(ctx, 'square', 1046.5, 1046.5, 0.11, 0.095, now + 0.06);
+  }
+
+  public playMenuBlocked(): void {
+    const ctx = this.getThrottledContext('menu_blocked', 110);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'triangle', 320, 260, 0.06, 0.08, now);
+    this.playTone(ctx, 'triangle', 260, 210, 0.08, 0.075, now + 0.06);
   }
 
   public playLockedError(): void {
@@ -982,23 +1154,33 @@ export class SoundManager {
       }
 
       const musicGain = ctx.createGain();
-      musicGain.gain.value = this.musicMuted ? 0 : MUSIC_VOLUME;
+      musicGain.gain.value =
+        this.backgroundSuspended || this.musicMuted
+          ? 0
+          : MUSIC_VOLUME * this.musicVolume;
       musicGain.connect(masterGain);
+
+      const sfxGain = ctx.createGain();
+      sfxGain.gain.value =
+        this.backgroundSuspended || this.sfxMuted ? 0 : this.sfxVolume;
+      sfxGain.connect(masterGain);
 
       this.ctx = ctx;
       this.masterOut = masterGain;
       this.musicGain = musicGain;
+      this.sfxGain = sfxGain;
       this.noiseBuffer = this.createNoiseBuffer(ctx);
     } catch {
       this.ctx = null;
       this.masterOut = null;
       this.musicGain = null;
+      this.sfxGain = null;
     }
     return this.ctx;
   }
 
   private getPlayableContext(): AudioContext | null {
-    if (this.sfxMuted) return null;
+    if (this.backgroundSuspended || this.sfxMuted) return null;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterOut) return null;
     if (ctx.state === 'suspended') {
@@ -1029,10 +1211,11 @@ export class SoundManager {
     volume: number,
     startTime: number
   ): void {
-    if (!this.masterOut) return;
+    const dest = this.sfxGain ?? this.masterOut;
+    if (!dest) return;
     this.playToneTo(
       ctx,
-      this.masterOut,
+      dest,
       type,
       startFreq,
       endFreq,
@@ -1086,10 +1269,11 @@ export class SoundManager {
     filterType: BiquadFilterType,
     startTime: number
   ): void {
-    if (!this.masterOut) return;
+    const dest = this.sfxGain ?? this.masterOut;
+    if (!dest) return;
     this.playNoiseTo(
       ctx,
-      this.masterOut,
+      dest,
       duration,
       volume,
       filterFreq,

@@ -16,6 +16,10 @@ import {
 } from '../ui/controlSchemes';
 import { touchControls } from '../ui/TouchControls';
 
+export interface ControlsSceneData {
+  readonly returnTo?: string;
+}
+
 interface SchemeCardVisual {
   readonly id: ControlSchemeId;
   readonly x: number;
@@ -48,10 +52,6 @@ const BTN_H = 36;
 const BTN_W = 190;
 const BTN_GAP = 16;
 
-const FOCUS_PROBAR = CONTROL_SCHEME_IDS.length;
-const FOCUS_VOLVER = CONTROL_SCHEME_IDS.length + 1;
-const FOCUS_COUNT = CONTROL_SCHEME_IDS.length + 2;
-
 export class ControlsScene extends Phaser.Scene {
   private bgFar: Phaser.GameObjects.TileSprite | null = null;
   private bgMid: Phaser.GameObjects.TileSprite | null = null;
@@ -61,6 +61,8 @@ export class ControlsScene extends Phaser.Scene {
   private practiceBtn!: ActionButtonVisual;
 
   private activeScheme: ControlSchemeId = controlScheme.get();
+  private isTouchMode = false;
+  private returnTo: string = SCENE_KEYS.SETTINGS;
   private focusIndex = 0;
   private isLeaving = false;
 
@@ -68,11 +70,18 @@ export class ControlsScene extends Phaser.Scene {
     super(SCENE_KEYS.CONTROLS);
   }
 
+  public init(data?: ControlsSceneData): void {
+    this.returnTo = data?.returnTo ?? SCENE_KEYS.SETTINGS;
+  }
+
   public create(): void {
     this.cards = [];
     this.isLeaving = false;
     this.activeScheme = controlScheme.get();
-    this.focusIndex = Math.max(0, CONTROL_SCHEME_IDS.indexOf(this.activeScheme));
+    this.isTouchMode = touchControls.isTouchEnabled();
+    this.focusIndex = this.isTouchMode
+      ? Math.max(0, CONTROL_SCHEME_IDS.indexOf(this.activeScheme))
+      : this.getFocusProbar();
 
     touchControls.setGameplayVisible(false);
     if (typeof document !== 'undefined') {
@@ -93,7 +102,11 @@ export class ControlsScene extends Phaser.Scene {
 
     this.createBackdrop(w, h);
     this.createHeader(w, cx);
-    this.createSchemeCards();
+    if (this.isTouchMode) {
+      this.createSchemeCards();
+    } else {
+      this.createKeyboardGuide(cx);
+    }
     this.createActionButtons();
     this.refreshVisuals();
     this.bindInputs();
@@ -103,6 +116,18 @@ export class ControlsScene extends Phaser.Scene {
     const dt = delta / 1000;
     if (this.bgFar) this.bgFar.tilePositionX += dt * 10;
     if (this.bgMid) this.bgMid.tilePositionX += dt * 22;
+  }
+
+  private getFocusProbar(): number {
+    return this.isTouchMode ? CONTROL_SCHEME_IDS.length : 0;
+  }
+
+  private getFocusVolver(): number {
+    return this.isTouchMode ? CONTROL_SCHEME_IDS.length + 1 : 1;
+  }
+
+  private getFocusCount(): number {
+    return this.isTouchMode ? CONTROL_SCHEME_IDS.length + 2 : 2;
   }
 
   private createBackdrop(w: number, h: number): void {
@@ -161,7 +186,80 @@ export class ControlsScene extends Phaser.Scene {
 
     createPixelText(this, cx + 2, 36, 'CONTROLES', 16, 0x9a3412).setOrigin(0.5);
     createPixelText(this, cx, 34, 'CONTROLES', 16, 0xfacc15).setOrigin(0.5);
-    createPixelText(this, cx, 254, 'CONVOY: JOYSTICK ARRIBA + SALTO | ABAJO + SALTO PARA VOLVER', 8, 0x94a3b8).setOrigin(0.5);
+
+    const footerMsg = this.isTouchMode
+      ? 'CONVOY: JOYSTICK ARRIBA + SALTO | ABAJO + SALTO PARA VOLVER'
+      : 'PROBAR INICIA PRACTICA EN STAGE 1 SIN PERDER VIDAS NI SCORE';
+    createPixelText(this, cx, 258, footerMsg, 8, 0x94a3b8).setOrigin(0.5);
+  }
+
+  private createKeyboardGuide(cx: number): void {
+    const panelY = CARD_START_Y;
+    const panelH = 144;
+    const g = this.add.graphics();
+
+    g.fillStyle(0x0f172a, 0.94);
+    g.fillRect(CARD_X, panelY, CARD_W, panelH);
+    g.fillStyle(0x1e293b, 0.95);
+    g.fillRect(CARD_X + 1, panelY + 1, CARD_W - 2, 20);
+    g.lineStyle(2, 0x38bdf8, 0.9);
+    g.strokeRect(CARD_X, panelY, CARD_W, panelH);
+    g.lineStyle(1, 0x334155, 0.85);
+    g.lineBetween(cx, panelY + 28, cx, panelY + panelH - 28);
+
+    createPixelText(
+      this,
+      cx,
+      panelY + 11,
+      'TECLADO Y MOUSE (PC)',
+      8,
+      0xfacc15
+    ).setOrigin(0.5);
+
+    const leftRows: ReadonlyArray<readonly [string, string]> = [
+      ['WASD/FLECHAS', 'MOVER'],
+      ['W / S', 'APUNTAR/AGACHAR'],
+      ['J / CLICK', 'DISPARO/MELEE'],
+      ['K / ESPACIO', 'SALTAR'],
+    ];
+
+    const rightRows: ReadonlyArray<readonly [string, string]> = [
+      ['L', 'LANZAR GRANADA'],
+      ['P / ESC', 'PAUSA'],
+      ['M', 'SILENCIAR AUDIO'],
+      ['W/S+SALTO', 'CONVOY SUBIR'],
+    ];
+
+    leftRows.forEach(([key, action], idx) => {
+      const ry = panelY + 34 + idx * 21;
+      createPixelText(this, CARD_X + 12, ry, key, 8, 0xfacc15);
+      createPixelText(this, cx - 10, ry, action, 8, 0xe2e8f0).setOrigin(1, 0);
+    });
+
+    rightRows.forEach(([key, action], idx) => {
+      const ry = panelY + 34 + idx * 21;
+      createPixelText(this, cx + 12, ry, key, 8, 0xfacc15);
+      createPixelText(
+        this,
+        CARD_X + CARD_W - 12,
+        ry,
+        action,
+        8,
+        0xe2e8f0
+      ).setOrigin(1, 0);
+    });
+
+    // Highlight strip for practice tip
+    g.fillStyle(0x172554, 0.65);
+    g.fillRect(CARD_X + 8, panelY + panelH - 22, CARD_W - 16, 16);
+    createPixelText(
+      this,
+      cx,
+      panelY + panelH - 14,
+      'CONECTA PANTALLA TACTIL PARA ELEGIR ESQUEMAS MOVILES',
+      8,
+      0x93c5fd
+    ).setOrigin(0.5);
   }
 
   private createSchemeCards(): void {
@@ -225,8 +323,8 @@ export class ControlsScene extends Phaser.Scene {
       'VOLVER',
       false,
       () => {
-        this.focusIndex = FOCUS_VOLVER;
-        this.goBackToTitle();
+        this.focusIndex = this.getFocusVolver();
+        this.goBack();
       }
     );
 
@@ -238,7 +336,7 @@ export class ControlsScene extends Phaser.Scene {
       'PROBAR',
       true,
       () => {
-        this.focusIndex = FOCUS_PROBAR;
+        this.focusIndex = this.getFocusProbar();
         this.startPractice();
       }
     );
@@ -335,8 +433,14 @@ export class ControlsScene extends Phaser.Scene {
       card.hintText.setTint(isSelected ? 0xe2e8f0 : 0x94a3b8);
     });
 
-    this.drawActionButton(this.practiceBtn, this.focusIndex === FOCUS_PROBAR);
-    this.drawActionButton(this.backBtn, this.focusIndex === FOCUS_VOLVER);
+    this.drawActionButton(
+      this.practiceBtn,
+      this.focusIndex === this.getFocusProbar()
+    );
+    this.drawActionButton(
+      this.backBtn,
+      this.focusIndex === this.getFocusVolver()
+    );
   }
 
   private drawActionButton(btn: ActionButtonVisual, focused: boolean): void {
@@ -360,12 +464,21 @@ export class ControlsScene extends Phaser.Scene {
 
   private bindInputs(): void {
     const kb = this.input.keyboard!;
+    const handledEvents = new WeakSet<KeyboardEvent>();
+    const focusCount = this.getFocusCount();
+    const focusProbar = this.getFocusProbar();
+    const focusVolver = this.getFocusVolver();
+
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (this.isLeaving || touchControls.isPortraitLocked()) return;
+      if (handledEvents.has(event)) return;
+      handledEvents.add(event);
+      if (this.isLeaving || touchControls.isPortraitLocked() || event.repeat) {
+        return;
+      }
 
       if (event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();
-        this.focusIndex = (this.focusIndex - 1 + FOCUS_COUNT) % FOCUS_COUNT;
+        this.focusIndex = (this.focusIndex - 1 + focusCount) % focusCount;
         soundManager.playMenuMove();
         this.refreshVisuals();
         return;
@@ -373,7 +486,7 @@ export class ControlsScene extends Phaser.Scene {
 
       if (event.code === 'ArrowDown' || event.code === 'KeyS') {
         event.preventDefault();
-        this.focusIndex = (this.focusIndex + 1) % FOCUS_COUNT;
+        this.focusIndex = (this.focusIndex + 1) % focusCount;
         soundManager.playMenuMove();
         this.refreshVisuals();
         return;
@@ -384,11 +497,11 @@ export class ControlsScene extends Phaser.Scene {
           event.code === 'ArrowRight' ||
           event.code === 'KeyA' ||
           event.code === 'KeyD') &&
-        (this.focusIndex === FOCUS_PROBAR || this.focusIndex === FOCUS_VOLVER)
+        (this.focusIndex === focusProbar || this.focusIndex === focusVolver)
       ) {
         event.preventDefault();
         this.focusIndex =
-          this.focusIndex === FOCUS_PROBAR ? FOCUS_VOLVER : FOCUS_PROBAR;
+          this.focusIndex === focusProbar ? focusVolver : focusProbar;
         soundManager.playMenuMove();
         this.refreshVisuals();
         return;
@@ -396,7 +509,7 @@ export class ControlsScene extends Phaser.Scene {
 
       if (event.code === 'Escape') {
         event.preventDefault();
-        this.goBackToTitle();
+        this.goBack();
         return;
       }
 
@@ -404,12 +517,12 @@ export class ControlsScene extends Phaser.Scene {
         if (event.repeat) return;
         event.preventDefault();
         soundManager.unlock();
-        if (this.focusIndex < CONTROL_SCHEME_IDS.length) {
+        if (this.isTouchMode && this.focusIndex < CONTROL_SCHEME_IDS.length) {
           this.selectScheme(CONTROL_SCHEME_IDS[this.focusIndex]);
-        } else if (this.focusIndex === FOCUS_PROBAR) {
+        } else if (this.focusIndex === focusProbar) {
           this.startPractice();
         } else {
-          this.goBackToTitle();
+          this.goBack();
         }
       }
     };
@@ -451,7 +564,7 @@ export class ControlsScene extends Phaser.Scene {
     );
   }
 
-  private goBackToTitle(): void {
+  private goBack(): void {
     if (this.isLeaving) return;
     this.isLeaving = true;
 
@@ -462,7 +575,7 @@ export class ControlsScene extends Phaser.Scene {
     this.cameras.main.once(
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
-        this.scene.start(SCENE_KEYS.TITLE);
+        this.scene.start(this.returnTo);
       }
     );
   }
