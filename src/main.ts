@@ -6,6 +6,7 @@ import { ControlsScene } from './scenes/ControlsScene';
 import { ConvoyScene } from './scenes/ConvoyScene';
 import { GameScene } from './scenes/GameScene';
 import { HudScene } from './scenes/HudScene';
+import { SettingsScene } from './scenes/SettingsScene';
 import { TitleScene } from './scenes/TitleScene';
 import { VictoryScene } from './scenes/VictoryScene';
 import { pwaInstallManager } from './pwa/installManager';
@@ -40,6 +41,7 @@ const config: Phaser.Types.Core.GameConfig = {
   scene: [
     BootScene,
     TitleScene,
+    SettingsScene,
     ControlsScene,
     CharacterSelectScene,
     GameScene,

@@ -2915,7 +2915,7 @@ export class GameScene extends Phaser.Scene {
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
         this.scene.stop(SCENE_KEYS.HUD);
-        this.scene.start(SCENE_KEYS.CONTROLS);
+        this.scene.start(SCENE_KEYS.CONTROLS, { returnTo: SCENE_KEYS.SETTINGS });
       }
     );
   }

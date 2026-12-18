@@ -2532,7 +2532,7 @@ export class ConvoyScene extends Phaser.Scene {
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.scene.stop(SCENE_KEYS.HUD);
       if (this.settings.practice) {
-        this.scene.start(SCENE_KEYS.CONTROLS);
+        this.scene.start(SCENE_KEYS.CONTROLS, { returnTo: SCENE_KEYS.SETTINGS });
       } else {
         this.scene.start(SCENE_KEYS.GAME, data);
       }
