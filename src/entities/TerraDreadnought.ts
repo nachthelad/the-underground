@@ -53,7 +53,7 @@ export class TerraDreadnought extends Enemy {
   private shotsRemaining = 0;
   private attackCycleIndex = 0;
   private nextSmokeAt = 0;
-  private readonly turret?: Phaser.GameObjects.Image;
+  private turret?: Phaser.GameObjects.Image;
   private recoilAt = -Infinity;
   private recoilGun = 0;
   private mount = terraMount(0, 0, Infinity, false);
@@ -85,12 +85,12 @@ export class TerraDreadnought extends Enemy {
     this.clampToCamera = false;
     this.setOrigin(0.5, 1);
 
-    // Covers full hull, upper armor deck, and front drill so shots from both
-    // lower floor and upper scaffolding always register cleanly
+    // The collision box covers both decks and the front plasma emitter.
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
     body.setImmovable(true);
-    const hasRealSprite = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
+    const hasTurret = isRealAssetLoaded(ASSET_KEYS.MINE_TURRET) && safePlay(this, ANIM_KEYS.TERRA_ROLL);
+    const hasRealSprite = hasTurret || isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
     applyAnchoredHitbox(
       this,
       hasRealSprite ? 124 : 118,
@@ -99,7 +99,7 @@ export class TerraDreadnought extends Enemy {
     );
 
     this.facing = -1;
-    if (isRealAssetLoaded(ASSET_KEYS.MINE_TURRET) && safePlay(this, ANIM_KEYS.TERRA_ROLL)) {
+    if (hasTurret) {
       this.turret = scene.add.image(this.x, this.y - 116, ASSET_KEYS.MINE_TURRET, this.mount.frame)
         .setOrigin(0.5, 0).setDepth(DEPTHS.ENEMIES + 0.2);
     } else if (isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY)) {
@@ -116,6 +116,15 @@ export class TerraDreadnought extends Enemy {
 
   public isEnraged(): boolean {
     return this.enraged;
+  }
+
+  /** Transfer the actual gun assembly to the defeat sequence without resetting its pose. */
+  public detachTurret(): Phaser.GameObjects.Image | undefined {
+    const turret = this.turret;
+    if (!turret) return undefined;
+    this.turret = undefined;
+    const center = turret.getCenter();
+    return turret.clearTint().setOrigin(0.5).setPosition(center.x, center.y);
   }
 
   public clearTelegraphFx(): void {
