@@ -2604,14 +2604,19 @@ export class GameScene extends Phaser.Scene {
     if (defeatedBoss instanceof TerraDreadnought) {
       const hull = this.add.image(bx, GAME_CONFIG.GROUND_Y, ASSET_KEYS.MINE_WRECK)
         .setOrigin(0.5,1).setDepth(DEPTHS.ENEMIES);
-      const turret = this.add.image(bx, GAME_CONFIG.GROUND_Y-80, ASSET_KEYS.MINE_TURRET,
-        isRealAssetLoaded(ASSET_KEYS.MINE_TURRET) ? 60 : undefined)
-        .setDepth(DEPTHS.ENEMIES+1);
+      const turret = defeatedBoss.detachTurret();
       this.tweens.add({targets:hull,angle:-9,y:GAME_CONFIG.GROUND_Y+12,duration:530});
-      this.tweens.addCounter({from:0,to:1,duration:1220,onUpdate: t => {
-        const p = t.progress;
-        turret.setPosition(bx-160*p,GAME_CONFIG.GROUND_Y-80-384*p+450*p*p).setRotation(-p*7);
-      },onComplete: () => turret.destroy()});
+      if (turret) {
+        const { x, y } = turret.setDepth(DEPTHS.ENEMIES + 1);
+        this.tweens.addCounter({
+          from: 0, to: 1, duration: 1220,
+          onUpdate: tween => {
+            const p = tween.progress;
+            turret.setPosition(x - 160*p, y - 384*p + 450*p*p).setRotation(-p*7);
+          },
+          onComplete: () => turret.destroy(),
+        });
+      }
       throwMetal(this,bx,171,12);
       this.time.delayedCall(970, () => {
         hull.destroy();
