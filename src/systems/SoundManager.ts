@@ -1,4 +1,5 @@
 import type { WeaponId } from '../config/weapons';
+import { audioSettings } from './AudioSettings';
 
 export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'boss' | 'victory';
 
@@ -202,11 +203,31 @@ export class SoundManager {
   private ctx: AudioContext | null = null;
   private masterOut: AudioNode | null = null;
   private musicGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private sfxMuted = false;
-  private musicMuted = false;
+  private sfxMuted: boolean;
+  private musicMuted: boolean;
+  private musicVolume: number;
+  private sfxVolume: number;
   private unlockBound = false;
   private readonly lastPlayedAt = new Map<string, number>();
+
+  constructor() {
+    const initial = audioSettings.get();
+    this.musicVolume = initial.musicVolume;
+    this.sfxVolume = initial.sfxVolume;
+    this.musicMuted = initial.musicMuted;
+    this.sfxMuted = initial.sfxMuted;
+
+    audioSettings.subscribe((state) => {
+      this.musicVolume = state.musicVolume;
+      this.sfxVolume = state.sfxVolume;
+      this.musicMuted = state.musicMuted;
+      this.sfxMuted = state.sfxMuted;
+      this.syncMusicGain();
+      this.syncSfxGain();
+    });
+  }
 
   // Procedural chiptune BGM sequencer state
   private currentTrack: MusicTrackId | null = null;
@@ -246,17 +267,45 @@ export class SoundManager {
     }
   }
 
+  public getMusicVolume(): number {
+    return this.musicMuted ? 0 : this.musicVolume;
+  }
+
+  public setMusicVolume(volume: number): number {
+    const state = audioSettings.setMusicVolume(volume);
+    return state.musicMuted ? 0 : state.musicVolume;
+  }
+
+  public stepMusicVolume(delta: number): number {
+    const state = audioSettings.stepMusicVolume(delta);
+    return state.musicMuted ? 0 : state.musicVolume;
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxMuted ? 0 : this.sfxVolume;
+  }
+
+  public setSfxVolume(volume: number): number {
+    const state = audioSettings.setSfxVolume(volume);
+    return state.sfxMuted ? 0 : state.sfxVolume;
+  }
+
+  public stepSfxVolume(delta: number): number {
+    const state = audioSettings.stepSfxVolume(delta);
+    return state.sfxMuted ? 0 : state.sfxVolume;
+  }
+
   public isSfxMuted(): boolean {
     return this.sfxMuted;
   }
 
   public setSfxMuted(flag: boolean): void {
-    this.sfxMuted = flag;
+    audioSettings.setSfxMuted(flag);
   }
 
   public toggleSfxMute(): boolean {
-    this.sfxMuted = !this.sfxMuted;
-    return this.sfxMuted;
+    const state = audioSettings.setSfxMuted(!this.sfxMuted);
+    return state.sfxMuted;
   }
 
   public isMusicMuted(): boolean {
@@ -264,14 +313,12 @@ export class SoundManager {
   }
 
   public setMusicMuted(flag: boolean): void {
-    this.musicMuted = flag;
-    this.syncMusicGain();
+    audioSettings.setMusicMuted(flag);
   }
 
   public toggleMusicMute(): boolean {
-    this.musicMuted = !this.musicMuted;
-    this.syncMusicGain();
-    return this.musicMuted;
+    const state = audioSettings.setMusicMuted(!this.musicMuted);
+    return state.musicMuted;
   }
 
   public isMuted(): boolean {
@@ -279,17 +326,11 @@ export class SoundManager {
   }
 
   public setMuted(flag: boolean): void {
-    this.sfxMuted = flag;
-    this.musicMuted = flag;
-    this.syncMusicGain();
+    audioSettings.setMuted(flag);
   }
 
   public toggleMute(): boolean {
-    const nextMuted = !(this.sfxMuted && this.musicMuted);
-    this.sfxMuted = nextMuted;
-    this.musicMuted = nextMuted;
-    this.syncMusicGain();
-    return nextMuted;
+    return audioSettings.toggleMute();
   }
 
   // ---------------------------------------------------------------------------
@@ -397,11 +438,23 @@ export class SoundManager {
   private syncMusicGain(): void {
     if (!this.ctx || !this.musicGain) return;
     const target =
-      this.musicMuted || this.musicPaused || !this.currentTrack ? 0 : MUSIC_VOLUME;
+      this.musicMuted || this.musicPaused || !this.currentTrack
+        ? 0
+        : MUSIC_VOLUME * this.musicVolume;
     try {
       this.musicGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
     } catch {
       this.musicGain.gain.value = target;
+    }
+  }
+
+  private syncSfxGain(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const target = this.sfxMuted ? 0 : this.sfxVolume;
+    try {
+      this.sfxGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.015);
+    } catch {
+      this.sfxGain.gain.value = target;
     }
   }
 
@@ -546,6 +599,15 @@ export class SoundManager {
 
     this.playTone(ctx, 'square', 784, 784, 0.055, 0.09, now);
     this.playTone(ctx, 'square', 1046.5, 1046.5, 0.11, 0.095, now + 0.06);
+  }
+
+  public playMenuBlocked(): void {
+    const ctx = this.getThrottledContext('menu_blocked', 110);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playTone(ctx, 'triangle', 320, 260, 0.06, 0.08, now);
+    this.playTone(ctx, 'triangle', 260, 210, 0.08, 0.075, now + 0.06);
   }
 
   public playLockedError(): void {
@@ -982,17 +1044,23 @@ export class SoundManager {
       }
 
       const musicGain = ctx.createGain();
-      musicGain.gain.value = this.musicMuted ? 0 : MUSIC_VOLUME;
+      musicGain.gain.value = this.musicMuted ? 0 : MUSIC_VOLUME * this.musicVolume;
       musicGain.connect(masterGain);
+
+      const sfxGain = ctx.createGain();
+      sfxGain.gain.value = this.sfxMuted ? 0 : this.sfxVolume;
+      sfxGain.connect(masterGain);
 
       this.ctx = ctx;
       this.masterOut = masterGain;
       this.musicGain = musicGain;
+      this.sfxGain = sfxGain;
       this.noiseBuffer = this.createNoiseBuffer(ctx);
     } catch {
       this.ctx = null;
       this.masterOut = null;
       this.musicGain = null;
+      this.sfxGain = null;
     }
     return this.ctx;
   }
@@ -1029,10 +1097,11 @@ export class SoundManager {
     volume: number,
     startTime: number
   ): void {
-    if (!this.masterOut) return;
+    const dest = this.sfxGain ?? this.masterOut;
+    if (!dest) return;
     this.playToneTo(
       ctx,
-      this.masterOut,
+      dest,
       type,
       startFreq,
       endFreq,
@@ -1086,10 +1155,11 @@ export class SoundManager {
     filterType: BiquadFilterType,
     startTime: number
   ): void {
-    if (!this.masterOut) return;
+    const dest = this.sfxGain ?? this.masterOut;
+    if (!dest) return;
     this.playNoiseTo(
       ctx,
-      this.masterOut,
+      dest,
       duration,
       volume,
       filterFreq,
