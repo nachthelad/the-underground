@@ -35,6 +35,7 @@ export const ASSET_KEYS = {
   // UI & Fullscreen screens
   UI_PORTRAIT: 'ui_portrait',
   UI_PORTRAIT_KEN: 'ui_portrait_ken',
+  UI_APP_EMBLEM: 'ui_app_emblem',
   BG_TITLE: 'bg_title',
   BG_VICTORY: 'bg_victory',
   BG_EPILOGUE: 'bg_epilogue',
@@ -399,6 +400,13 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
   { key: ASSET_KEYS.FOUNDRY_CRYO_VALVE_OPEN, path: 'assets/foundry/cryo_valve_open.png', width: 48, height: 64, category: 'tile' },
   { key: ASSET_KEYS.FOUNDRY_CONDENSER, path: 'assets/foundry/condenser.png', width: 38, height: 38, category: 'tile' },
   // UI & Screens
+  {
+    key: ASSET_KEYS.UI_APP_EMBLEM,
+    path: 'assets/ui/app_emblem.png',
+    width: 48,
+    height: 48,
+    category: 'ui',
+  },
   {
     key: ASSET_KEYS.UI_PORTRAIT,
     path: 'assets/ui/portrait_1p.png',

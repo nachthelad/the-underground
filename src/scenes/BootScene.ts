@@ -343,6 +343,21 @@ export class BootScene extends Phaser.Scene {
   }
 
   private generateUiTextures(): void {
+    // 16-bit PWA app emblem fallback (48x48)
+    this.makeTexture(ASSET_KEYS.UI_APP_EMBLEM, 48, 48, (g) => {
+      g.fillStyle(0x090b10, 1);
+      g.fillRect(4, 4, 40, 40);
+      g.lineStyle(2, 0x64748b, 1);
+      g.strokeRect(4, 4, 40, 40);
+      g.fillStyle(0xfacc15, 1);
+      g.fillRect(8, 8, 32, 4);
+      g.fillRect(8, 36, 32, 4);
+      g.fillStyle(0xf97316, 1);
+      g.fillRect(14, 15, 5, 18);
+      g.fillRect(29, 15, 5, 18);
+      g.fillRect(14, 28, 20, 5);
+    });
+
     // 1P HUD portrait fallback (48x48)
     this.makeTexture(ASSET_KEYS.UI_PORTRAIT, 48, 48, (g) => {
       g.fillStyle(0x0f172a, 1);
