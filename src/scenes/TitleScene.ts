@@ -13,6 +13,11 @@ import {
 } from '../config/constants';
 import { pwaInstallManager } from '../pwa/installManager';
 import { getInstallGuide, type PwaInstallStatus } from '../pwa/installState';
+import {
+  getUpdateBannerMessage,
+  pwaUpdateManager,
+  type PwaUpdateStatus,
+} from '../pwa/updateState';
 import { controlScheme } from '../systems/ControlScheme';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
@@ -230,6 +235,7 @@ export class TitleScene extends Phaser.Scene {
     ).setOrigin(0.5);
 
     this.refreshMenuVisuals();
+    this.syncUpdateBanner(pwaUpdateManager.getStatus());
     this.bindInputs();
   }
 
@@ -460,11 +466,35 @@ export class TitleScene extends Phaser.Scene {
     this.footerText.setTint(tint);
 
     this.footerToastTimer = this.time.delayedCall(2400, () => {
-      this.footerGfx.clear();
-      this.footerText.setText(this.getDefaultFooterHint());
-      this.footerText.setTint(0x94a3b8);
       this.footerToastTimer = null;
+      this.syncUpdateBanner(pwaUpdateManager.getStatus());
     });
+  }
+
+  private syncUpdateBanner(status: PwaUpdateStatus): void {
+    const msg = getUpdateBannerMessage(status);
+    if (!msg) {
+      if (!this.footerToastTimer) {
+        this.footerGfx.clear();
+        this.footerText.setText(this.getDefaultFooterHint());
+        this.footerText.setTint(0x94a3b8);
+      }
+      return;
+    }
+
+    this.footerToastTimer?.remove(false);
+    this.footerToastTimer = null;
+
+    const tint = status === 'updating' ? 0xfacc15 : 0x38bdf8;
+    const cx = GAME_CONFIG.WIDTH / 2;
+    this.footerGfx.clear();
+    this.footerGfx.fillStyle(0x101722, 0.96);
+    this.footerGfx.fillRect(cx - 170, 249, 340, 16);
+    this.footerGfx.lineStyle(1, tint, 1);
+    this.footerGfx.strokeRect(cx - 170, 249, 340, 16);
+
+    this.footerText.setText(msg);
+    this.footerText.setTint(tint);
   }
 
   private activateMenuItem(id: MenuItemId): void {
@@ -743,6 +773,10 @@ export class TitleScene extends Phaser.Scene {
       this.refreshMenuVisuals();
     });
 
+    const unsubscribeUpdate = pwaUpdateManager.subscribe((status) => {
+      this.syncUpdateBanner(status);
+    });
+
     kb.on('keydown', onKeyDown);
     this.game.events.on(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
 
@@ -755,6 +789,7 @@ export class TitleScene extends Phaser.Scene {
       kb.off('keydown', onKeyDown);
       this.game.events.off(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
       unsubscribePwa();
+      unsubscribeUpdate();
     });
   }
 
