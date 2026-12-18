@@ -100,11 +100,11 @@ import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import { computeTimeBonus, getElapsedSeconds } from '../systems/stageTime';
 import {
-  applyTimeBonusOnce,
+  applyStageBonusOnce,
   buildStageTally,
-  createTimeBonusGuard,
+  createStageBonusGuard,
   type StageTallyInput,
-  type TimeBonusGuardState,
+  type StageBonusGuardState,
 } from '../systems/stageTally';
 import {
   WaveManager,
@@ -196,8 +196,8 @@ export class GameScene extends Phaser.Scene {
   private stageKillsScore = 0;
   private stageBossScore = 0;
   private stageOtherScore = 0;
-  private pendingStageTimeBonus = 0;
-  private stageTimeBonusGuard: TimeBonusGuardState | null = null;
+  private pendingStageBonus = 0;
+  private stageBonusGuard: StageBonusGuardState | null = null;
   private pendingNextStageId: CampaignNextStageId | null = null;
   private credits: number = GAME_CONFIG.INITIAL_CREDITS;
   private rescuedAllies = 0;
@@ -249,11 +249,10 @@ export class GameScene extends Phaser.Scene {
     this.stageKillsScore = 0;
     this.stageBossScore = 0;
     this.stageOtherScore = 0;
-    this.pendingStageTimeBonus = 0;
-    this.stageTimeBonusGuard = null;
+    this.pendingStageBonus = 0;
+    this.stageBonusGuard = null;
     this.pendingNextStageId = null;
-    this.credits =
-      this.carryOverState?.credits ?? GAME_CONFIG.INITIAL_CREDITS;
+    this.credits = GAME_CONFIG.INITIAL_CREDITS;
     this.rescuedAllies = this.carryOverState?.rescuedAllies ?? 0;
     this.isGameOver = false;
     this.isStageEnding = false;
@@ -2066,7 +2065,7 @@ export class GameScene extends Phaser.Scene {
     };
 
     const onStageClearBonusApply = (): void => {
-      this.applyPendingStageTimeBonusOnce();
+      this.applyPendingStageBonusOnce();
     };
 
     const onStageClearComplete = (): void => {
@@ -2799,7 +2798,7 @@ export class GameScene extends Phaser.Scene {
     this.bgMid.clearTint();
     soundManager.stopMusic();
     soundManager.playMissionComplete();
-    // VictoryScene applies the final time, rescue and lives bonuses exactly once.
+    // VictoryScene includes the final stage bonuses in the high score.
     const data: VictorySceneData = {
       stageScore: this.score,
       rescuedAllies: this.rescuedAllies,
@@ -2826,6 +2825,7 @@ export class GameScene extends Phaser.Scene {
       otherScore: this.stageOtherScore,
       elapsedSeconds: getElapsedSeconds(this.gameClock.now),
       timeBonus: computeTimeBonus(this.gameClock.now),
+      creditsRemaining: this.credits,
     };
   }
 
@@ -2835,8 +2835,8 @@ export class GameScene extends Phaser.Scene {
       : `${getStageConfig(2).name} — ${getStageConfig(2).subtitle}`;
     const tally = buildStageTally(this.buildCurrentStageTallyInput());
 
-    this.stageTimeBonusGuard = createTimeBonusGuard(this.score);
-    this.pendingStageTimeBonus = tally.timeBonus;
+    this.stageBonusGuard = createStageBonusGuard(this.score);
+    this.pendingStageBonus = tally.timeBonus + tally.creditBonus;
     this.pendingNextStageId = nextStageId;
 
     soundManager.stopMusic();
@@ -2858,19 +2858,13 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private applyPendingStageTimeBonusOnce(): number {
-    if (!this.stageTimeBonusGuard) {
-      return 0;
-    }
-    const added = applyTimeBonusOnce(
-      this.stageTimeBonusGuard,
-      this.pendingStageTimeBonus
-    );
-    if (added > 0) {
-      this.score += added;
-      this.emitHudState();
-    }
-    return added;
+  private applyPendingStageBonusOnce(): void {
+    if (!this.stageBonusGuard || this.stageBonusGuard.applied) return;
+    applyStageBonusOnce(this.stageBonusGuard, this.pendingStageBonus);
+    this.score = this.stageBonusGuard.score;
+    // Refill even when both bonuses are zero.
+    this.credits = GAME_CONFIG.INITIAL_CREDITS;
+    this.emitHudState();
   }
 
   private beginNextStageTransition(nextStageId: CampaignNextStageId): void {
@@ -2880,7 +2874,7 @@ export class GameScene extends Phaser.Scene {
     this.stageTransitionTimer?.remove(false);
     this.stageTransitionTimer = null;
 
-    this.applyPendingStageTimeBonusOnce();
+    this.applyPendingStageBonusOnce();
     const carryOverState = this.captureCarryOverState();
 
     const hudScene = this.scene.get(SCENE_KEYS.HUD);
@@ -2930,7 +2924,6 @@ export class GameScene extends Phaser.Scene {
     return {
       score: this.score,
       lives: this.player.getLives(),
-      credits: this.credits,
       rescuedAllies: this.rescuedAllies,
       weaponId: this.player.getWeaponId(),
       ammo: this.player.getAmmo(),
@@ -3044,8 +3037,8 @@ export class GameScene extends Phaser.Scene {
     this.stageKillsScore = 0;
     this.stageBossScore = 0;
     this.stageOtherScore = 0;
-    this.pendingStageTimeBonus = 0;
-    this.stageTimeBonusGuard = null;
+    this.pendingStageBonus = 0;
+    this.stageBonusGuard = null;
     this.pendingNextStageId = null;
     this.isContinueActive = false;
 

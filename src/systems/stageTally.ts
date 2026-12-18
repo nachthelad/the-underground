@@ -1,9 +1,12 @@
+const POINTS_PER_UNUSED_CREDIT = 2500;
+
 export type StageTallyLineKind =
   | 'start'
   | 'kills'
   | 'boss'
   | 'other'
   | 'time'
+  | 'credits'
   | 'rescue'
   | 'lives'
   | 'stage_score';
@@ -30,18 +33,21 @@ export interface StageTallyInput {
   elapsedSeconds: number;
   /** Stage clear time bonus computed via computeTimeBonus(gameClock.now). */
   timeBonus: number;
+  /** Unspent continues in the stage just cleared, before the next stage's refill. */
+  creditsRemaining: number;
 }
 
 export interface StageTally {
   readonly lines: readonly StageTallyLine[];
-  readonly scoreBeforeTimeBonus: number;
+  readonly scoreBeforeBonuses: number;
   readonly timeBonus: number;
+  readonly creditBonus: number;
   readonly elapsedSeconds: number;
   readonly totalScore: number;
 }
 
 export interface VictoryTallyInput {
-  /** Pre-time-bonus score for backward-compatible callers without stageTally. */
+  /** Pre-bonus score for backward-compatible callers without stageTally. */
   stageScore: number;
   rescuedAllies: number;
   livesRemaining: number;
@@ -53,15 +59,16 @@ export interface VictoryTallyInput {
 
 export interface VictoryTally {
   readonly lines: readonly StageTallyLine[];
-  readonly stageScoreBeforeTimeBonus: number;
+  readonly stageScoreBeforeBonuses: number;
   readonly timeBonus: number;
+  readonly creditBonus: number;
   readonly elapsedSeconds: number;
   readonly rescueBonus: number;
   readonly livesBonus: number;
   readonly totalScore: number;
 }
 
-export interface TimeBonusGuardState {
+export interface StageBonusGuardState {
   score: number;
   applied: boolean;
   appliedAmount: number;
@@ -81,7 +88,7 @@ export function formatElapsedTimeLabel(elapsedSeconds: number): string {
 
 /**
  * Builds a Metal Slug style breakdown for a cleared stage.
- * Invariant: sum(lines.map(l => l.points)) === totalScore === scoreBeforeTimeBonus + timeBonus.
+ * The lines sum to the carried score plus combat points and both stage bonuses.
  */
 export function buildStageTally(input: StageTallyInput): StageTally {
   const startScore = sanitizeNonNegativeInt(input.startScore);
@@ -91,6 +98,8 @@ export function buildStageTally(input: StageTallyInput): StageTally {
   const otherScore = sanitizeNonNegativeInt(input.otherScore);
   const elapsedSeconds = sanitizeNonNegativeInt(input.elapsedSeconds);
   const timeBonus = sanitizeNonNegativeInt(input.timeBonus);
+  const credits = sanitizeNonNegativeInt(input.creditsRemaining);
+  const creditBonus = credits * POINTS_PER_UNUSED_CREDIT;
 
   const lines: StageTallyLine[] = [];
 
@@ -129,13 +138,21 @@ export function buildStageTally(input: StageTallyInput): StageTally {
     isBonus: true,
   });
 
-  const scoreBeforeTimeBonus = startScore + killsScore + bossScore + otherScore;
-  const totalScore = scoreBeforeTimeBonus + timeBonus;
+  lines.push({
+    kind: 'credits',
+    label: `CREDIT BONUS x${credits}`,
+    points: creditBonus,
+    isBonus: true,
+  });
+
+  const scoreBeforeBonuses = startScore + killsScore + bossScore + otherScore;
+  const totalScore = scoreBeforeBonuses + timeBonus + creditBonus;
 
   return {
     lines,
-    scoreBeforeTimeBonus,
+    scoreBeforeBonuses,
     timeBonus,
+    creditBonus,
     elapsedSeconds,
     totalScore,
   };
@@ -143,7 +160,7 @@ export function buildStageTally(input: StageTallyInput): StageTally {
 
 /**
  * Builds the final VictoryScreen breakdown combining the final stage's tally
- * (including its time bonus) with end-of-run rescue and lives bonuses.
+ * (including time and credit bonuses) with end-of-run rescue and lives bonuses.
  * Backward compatible when `stageTally` is omitted.
  */
 export function buildVictoryTally(input: VictoryTallyInput): VictoryTally {
@@ -154,27 +171,12 @@ export function buildVictoryTally(input: VictoryTallyInput): VictoryTally {
   const rescueBonus = rescuedAllies * rescueBonusPerAlly;
   const livesBonus = livesRemaining * livesBonusPerLife;
 
-  const lines: StageTallyLine[] = [];
-  let stageScoreBeforeTimeBonus: number;
-  let timeBonus: number;
-  let elapsedSeconds: number;
-
-  if (input.stageTally) {
-    const stage = buildStageTally(input.stageTally);
-    lines.push(...stage.lines);
-    stageScoreBeforeTimeBonus = stage.scoreBeforeTimeBonus;
-    timeBonus = stage.timeBonus;
-    elapsedSeconds = stage.elapsedSeconds;
-  } else {
-    stageScoreBeforeTimeBonus = sanitizeNonNegativeInt(input.stageScore);
-    timeBonus = 0;
-    elapsedSeconds = 0;
-    lines.push({
-      kind: 'stage_score',
-      label: 'STAGE SCORE',
-      points: stageScoreBeforeTimeBonus,
-    });
-  }
+  const stage = input.stageTally && buildStageTally(input.stageTally);
+  const stageScoreBeforeBonuses =
+    stage?.scoreBeforeBonuses ?? sanitizeNonNegativeInt(input.stageScore);
+  const lines: StageTallyLine[] = stage
+    ? [...stage.lines]
+    : [{ kind: 'stage_score', label: 'STAGE SCORE', points: stageScoreBeforeBonuses }];
 
   lines.push({
     kind: 'rescue',
@@ -190,14 +192,14 @@ export function buildVictoryTally(input: VictoryTallyInput): VictoryTally {
     isBonus: true,
   });
 
-  const totalScore =
-    stageScoreBeforeTimeBonus + timeBonus + rescueBonus + livesBonus;
+  const totalScore = (stage?.totalScore ?? stageScoreBeforeBonuses) + rescueBonus + livesBonus;
 
   return {
     lines,
-    stageScoreBeforeTimeBonus,
-    timeBonus,
-    elapsedSeconds,
+    stageScoreBeforeBonuses,
+    timeBonus: stage?.timeBonus ?? 0,
+    creditBonus: stage?.creditBonus ?? 0,
+    elapsedSeconds: stage?.elapsedSeconds ?? 0,
     rescueBonus,
     livesBonus,
     totalScore,
@@ -205,9 +207,9 @@ export function buildVictoryTally(input: VictoryTallyInput): VictoryTally {
 }
 
 /**
- * Creates a one-shot guard for applying a stage time bonus to a score.
+ * Creates a one-shot guard for applying stage bonuses to a score.
  */
-export function createTimeBonusGuard(initialScore: number): TimeBonusGuardState {
+export function createStageBonusGuard(initialScore: number): StageBonusGuardState {
   return {
     score: sanitizeNonNegativeInt(initialScore),
     applied: false,
@@ -216,17 +218,17 @@ export function createTimeBonusGuard(initialScore: number): TimeBonusGuardState 
 }
 
 /**
- * Applies `timeBonus` to `state.score` at most once.
+ * Applies `bonus` to `state.score` at most once.
  * Any subsequent call returns 0 and leaves `state.score` unchanged.
  */
-export function applyTimeBonusOnce(
-  state: TimeBonusGuardState,
-  timeBonus: number
+export function applyStageBonusOnce(
+  state: StageBonusGuardState,
+  bonus: number
 ): number {
   if (state.applied) {
     return 0;
   }
-  const amount = sanitizeNonNegativeInt(timeBonus);
+  const amount = sanitizeNonNegativeInt(bonus);
   state.applied = true;
   state.appliedAmount = amount;
   state.score += amount;

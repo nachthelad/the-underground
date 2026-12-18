@@ -83,6 +83,7 @@ export class HudScene extends Phaser.Scene {
   private scSubText!: Phaser.GameObjects.BitmapText;
   private scTotalDotsText!: Phaser.GameObjects.BitmapText;
   private scTotalValText!: Phaser.GameObjects.BitmapText;
+  private scCreditsText!: Phaser.GameObjects.BitmapText;
   private scNextText!: Phaser.GameObjects.BitmapText;
   private scPromptText!: Phaser.GameObjects.BitmapText;
   private stageClearTally: StageTally | null = null;
@@ -1510,7 +1511,7 @@ export class HudScene extends Phaser.Scene {
       );
       ticked = row.target > 0;
       if (row.shown >= row.target) {
-        if (row.line.kind === 'time') {
+        if (this.stageClearStep === this.stageClearRows.length - 1) {
           this.emitStageClearBonusApplyOnce();
         }
         this.stageClearStep += 1;
@@ -1540,9 +1541,9 @@ export class HudScene extends Phaser.Scene {
   private createStageClearOverlay(): void {
     const cx = GAME_CONFIG.WIDTH / 2;
     const panelW = 356;
-    const panelH = 190;
+    const panelH = 206;
     const left = cx - panelW / 2;
-    const top = 38;
+    const top = 32;
     const labelX = left + 20;
     const valueX = left + panelW - 20;
 
@@ -1554,7 +1555,7 @@ export class HudScene extends Phaser.Scene {
     bg.fillStyle(0x0ea5e9, 0.14);
     bg.fillRect(left + 2, top + 2, panelW - 4, 26);
     bg.fillStyle(0x475569, 0.9);
-    bg.fillRect(left + 18, top + 118, panelW - 36, 1);
+    bg.fillRect(left + 18, top + 125, panelW - 36, 1);
 
     this.scTitleText = createPixelText(
       this,
@@ -1579,7 +1580,7 @@ export class HudScene extends Phaser.Scene {
     const totalLabel = createPixelText(
       this,
       labelX,
-      top + 125,
+      top + 132,
       'TOTAL',
       8,
       0xfacc15
@@ -1587,7 +1588,7 @@ export class HudScene extends Phaser.Scene {
     this.scTotalDotsText = createPixelText(
       this,
       labelX + 6 * 7,
-      top + 125,
+      top + 132,
       '',
       8,
       0x475569
@@ -1595,16 +1596,25 @@ export class HudScene extends Phaser.Scene {
     this.scTotalValText = createPixelText(
       this,
       valueX,
-      top + 125,
+      top + 132,
       '000000',
       8,
       0xfacc15
     ).setOrigin(1, 0);
 
+    this.scCreditsText = createPixelText(
+      this,
+      cx,
+      top + 154,
+      `CREDITS RESTORED x${GAME_CONFIG.INITIAL_CREDITS}`,
+      8,
+      0x4ade80
+    ).setOrigin(0.5);
+
     this.scNextText = createPixelText(
       this,
       cx,
-      top + 148,
+      top + 170,
       'NEXT: STAGE 2-1 - MOLTEN CORE',
       8,
       0xfb923c
@@ -1613,7 +1623,7 @@ export class HudScene extends Phaser.Scene {
     this.scPromptText = createPixelText(
       this,
       cx,
-      top + 170,
+      top + 190,
       'ENTER / TAP TO SKIP',
       8,
       0x94a3b8
@@ -1648,6 +1658,7 @@ export class HudScene extends Phaser.Scene {
         totalLabel,
         this.scTotalDotsText,
         this.scTotalValText,
+        this.scCreditsText,
         this.scNextText,
         this.scPromptText,
       ])
@@ -1684,8 +1695,9 @@ export class HudScene extends Phaser.Scene {
           points: Math.max(0, Math.floor(summary.score)),
         },
       ],
-      scoreBeforeTimeBonus: Math.max(0, Math.floor(summary.score)),
+      scoreBeforeBonuses: Math.max(0, Math.floor(summary.score)),
       timeBonus: 0,
+      creditBonus: 0,
       elapsedSeconds: 0,
       totalScore: Math.max(0, Math.floor(summary.score)),
     };
@@ -1695,6 +1707,7 @@ export class HudScene extends Phaser.Scene {
 
     this.scTitleText.setText(`${summary.stageName} CLEAR`);
     this.scSubText.setText(summary.completionText ?? `${summary.bossName} DESTROYED`);
+    this.scCreditsText.setVisible(false);
     this.scNextText.setText(`NEXT: ${summary.nextStageName}`);
     this.scPromptText.setText('ENTER / TAP TO SKIP');
     this.scPromptText.setTint(0x94a3b8);
@@ -1707,13 +1720,13 @@ export class HudScene extends Phaser.Scene {
     const cx = GAME_CONFIG.WIDTH / 2;
     const panelW = 356;
     const left = cx - panelW / 2;
-    const top = 38;
+    const top = 32;
     const labelX = left + 20;
     const valueX = left + panelW - 20;
     const totalCols = Math.floor((valueX - labelX) / 7);
 
-    const rowStep = tally.lines.length <= 4 ? 15 : 14;
-    const startY = tally.lines.length <= 4 ? top + 52 : top + 49;
+    const rowStep = tally.lines.length === 6 ? 13 : 15;
+    const startY = tally.lines.length === 6 ? top + 48 : top + 52;
 
     tally.lines.forEach((line, idx) => {
       const rowY = startY + idx * rowStep;
@@ -1773,6 +1786,7 @@ export class HudScene extends Phaser.Scene {
   private emitStageClearBonusApplyOnce(): void {
     if (this.stageClearBonusEmitted) return;
     this.stageClearBonusEmitted = true;
+    this.scCreditsText.setVisible(true);
     this.game.events.emit(HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY);
   }
 
@@ -1855,6 +1869,7 @@ export class HudScene extends Phaser.Scene {
         return 0xe2e8f0;
       case 'time':
         return 0xfacc15;
+      case 'credits':
       case 'rescue':
         return 0x4ade80;
       case 'lives':
