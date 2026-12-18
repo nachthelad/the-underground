@@ -332,7 +332,7 @@ export class ConvoyScene extends Phaser.Scene {
     });
     this.inventory.stash = (carry?.weaponStash ?? []).map((slot) => ({ ...slot }));
     this.lives = carry?.lives ?? PLAYER_CONFIG.INITIAL_LIVES;
-    this.credits = carry?.credits ?? GAME_CONFIG.INITIAL_CREDITS;
+    this.credits = GAME_CONFIG.INITIAL_CREDITS;
     this.rescued = carry?.rescuedAllies ?? 0;
     this.startScore = carry?.score ?? 0;
     this.score = this.startScore;
@@ -2487,6 +2487,7 @@ export class ConvoyScene extends Phaser.Scene {
       otherScore: this.otherScore,
       elapsedSeconds: getElapsedSeconds(now),
       timeBonus: computeTimeBonus(now),
+      creditsRemaining: this.credits,
     });
     this.time.delayedCall(1750, () => {
       const summary: StageClearSnapshot = {
@@ -2498,6 +2499,7 @@ export class ConvoyScene extends Phaser.Scene {
       };
       const syncBonus = (): void => {
         this.score = tally.totalScore;
+        this.credits = GAME_CONFIG.INITIAL_CREDITS;
         this.emitHud();
       };
       this.game.events.once(HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY, syncBonus);
@@ -2519,7 +2521,6 @@ export class ConvoyScene extends Phaser.Scene {
         score: this.score,
         rescuedAllies: this.rescued,
         lives: this.lives,
-        credits: this.credits,
         bombs: this.bombs,
         weaponId: this.inventory.active.id,
         ammo: this.inventory.active.ammo,

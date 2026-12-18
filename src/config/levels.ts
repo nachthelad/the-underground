@@ -28,7 +28,6 @@ export type BossType = 'TERRA_DREADNOUGHT' | 'VULCAN_02' | 'LEVIATHAN';
 export interface CarryOverState {
   score: number;
   lives: number;
-  credits: number;
   rescuedAllies: number;
   weaponId: WeaponId;
   ammo: number | null;

@@ -21,12 +21,9 @@ import {
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import {
-  applyTimeBonusOnce,
   buildVictoryTally,
-  createTimeBonusGuard,
   type StageTallyLine,
   type StageTallyLineKind,
-  type TimeBonusGuardState,
   type VictoryTally,
 } from '../systems/stageTally';
 import { touchControls } from '../ui/TouchControls';
@@ -35,16 +32,10 @@ type VictoryPhase = 'tally' | 'tally_done' | 'epilogue' | 'exiting';
 
 export class VictoryScene extends Phaser.Scene {
   private characterId: CharacterId = DEFAULT_CHARACTER_ID;
-  private stageScore = 0;
-  private rescuedAllies = 0;
-  private livesRemaining = 0;
-  private rescueBonus = 0;
-  private livesBonus = 0;
   private totalScore = 0;
   private highScore = 0;
   private isNewHighScore = false;
   private victoryTally!: VictoryTally;
-  private timeBonusGuard: TimeBonusGuardState = createTimeBonusGuard(0);
   private runMode: RunMode = 'arcade';
   private highScoreSubmitted = false;
 
@@ -74,36 +65,19 @@ export class VictoryScene extends Phaser.Scene {
 
   public init(data?: VictorySceneData): void {
     this.characterId = data?.characterId ?? DEFAULT_CHARACTER_ID;
-    const preTimeStageScore = Math.max(0, Math.floor(data?.stageScore ?? 0));
-    this.rescuedAllies = Math.max(0, Math.floor(data?.rescuedAllies ?? 0));
-    this.livesRemaining = Math.max(0, Math.floor(data?.livesRemaining ?? 0));
-
     this.victoryTally = buildVictoryTally({
-      stageScore: preTimeStageScore,
-      rescuedAllies: this.rescuedAllies,
-      livesRemaining: this.livesRemaining,
+      stageScore: data?.stageScore ?? 0,
+      rescuedAllies: data?.rescuedAllies ?? 0,
+      livesRemaining: data?.livesRemaining ?? 0,
       rescueBonusPerAlly: GAME_CONFIG.RESCUE_BONUS_PER_ALLY,
       livesBonusPerLife: GAME_CONFIG.LIVES_BONUS_PER_LIFE,
       stageTally: data?.stageTally,
     });
 
-    this.timeBonusGuard = createTimeBonusGuard(
-      this.victoryTally.stageScoreBeforeTimeBonus
-    );
+    this.totalScore = this.victoryTally.totalScore;
     this.runMode = resolveRunMode(data?.practice);
     this.highScoreSubmitted = false;
-    this.applyFinalTimeBonusOnce();
-
-    this.stageScore = this.timeBonusGuard.score;
-    this.rescueBonus = this.victoryTally.rescueBonus;
-    this.livesBonus = this.victoryTally.livesBonus;
-    this.totalScore = this.stageScore + this.rescueBonus + this.livesBonus;
-
     this.submitFinalHighScoreOnce();
-  }
-
-  private applyFinalTimeBonusOnce(): number {
-    return applyTimeBonusOnce(this.timeBonusGuard, this.victoryTally.timeBonus);
   }
 
   private submitFinalHighScoreOnce(): void {
@@ -329,22 +303,9 @@ export class VictoryScene extends Phaser.Scene {
     const items: Phaser.GameObjects.GameObject[] = [frame, title];
 
     const lines = this.victoryTally.lines;
-    const rowStep =
-      lines.length <= 4
-        ? 18
-        : lines.length === 5
-          ? 16
-          : lines.length === 6
-            ? 14
-            : 13;
-    const startY =
-      lines.length <= 4
-        ? top + 42
-        : lines.length === 5
-          ? top + 38
-          : lines.length === 6
-            ? top + 36
-            : top + 34;
+    // Center up to eight 8px rows between the header and the total divider.
+    const rowStep = Math.min(18, Math.floor(96 / lines.length));
+    const startY = top + 74 - Math.round((lines.length - 1) * rowStep / 2);
 
     this.tallyRows = [];
     lines.forEach((line, idx) => {
@@ -631,6 +592,7 @@ export class VictoryScene extends Phaser.Scene {
         return 0xe2e8f0;
       case 'time':
         return 0xfacc15;
+      case 'credits':
       case 'rescue':
         return 0x4ade80;
       case 'lives':
