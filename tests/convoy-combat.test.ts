@@ -39,7 +39,7 @@ test('convoy runs two distinct pursuit sectors with finite non-overlapping waves
 
   const runSector = (startT: number, endT: number) => {
     for (let t = startT; t <= endT; t += 20) {
-      const events = combat.advance(t, Math.min(1, (t - startT) / 22_000), 0, 126);
+      const events = combat.advance(t, Math.min(1, (t - startT) / 32_000), 0, 126);
       assert.ok(events.length <= 1);
       for (const event of events) {
         if (event.type === 'spawn') {
@@ -61,18 +61,18 @@ test('convoy runs two distinct pursuit sectors with finite non-overlapping waves
     }
   };
 
-  // Sector 1 (11 waves, 2 bombardiers)
-  runSector(0, 34_000);
-  assert.equal(spawnCount, 11);
+  // Sector 1 (16 waves, 2 bombardiers)
+  runSector(0, 42_000);
+  assert.equal(spawnCount, 16);
   assert.equal(bombCount, 2);
   assert.equal(combat.isSectorComplete(), true);
   assert.equal(combat.isPursuitComplete(), false);
 
-  // Transition to Sector 2 (12 waves, 3 bombardiers)
-  combat.startSector2(35_000);
+  // Transition to Sector 2 (17 waves, 3 bombardiers)
+  combat.startSector2(43_000);
   assert.equal(combat.isSectorComplete(), false);
-  runSector(35_000, 74_000);
-  assert.equal(spawnCount, 23);
+  runSector(43_000, 90_000);
+  assert.equal(spawnCount, 33);
   assert.equal(bombCount, 5);
   assert.equal(pending, null);
   assert.deepEqual(sides, new Set(['left', 'right', 'above']));

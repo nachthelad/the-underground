@@ -29,6 +29,15 @@ test('ConvoyScene loads assets via the central manifest and emits Stage 1-2 HUD 
   assert.match(convoySrc, /soundManager\.playMissionComplete\(/);
 });
 
+test('ConvoyScene renders hanging industrial sector signs using the shared Stage 1-2 helper', () => {
+  const convoySrc = read('src/scenes/ConvoyScene.ts');
+  const gameSrc = read('src/scenes/GameScene.ts');
+
+  assert.match(gameSrc, /createHangingSectorSign\(/);
+  assert.match(convoySrc, /createHangingSectorSign\(/);
+  assert.match(convoySrc, /LOCOMOTIVE ZONE/);
+});
+
 test('ConvoyScene avoids raw wall-clock timers and gates debug shortcuts behind DEV', () => {
   const convoySrc = read('src/scenes/ConvoyScene.ts');
 

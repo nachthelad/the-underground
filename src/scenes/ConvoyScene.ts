@@ -63,6 +63,7 @@ import {
 } from '../systems/weaponStash';
 import { touchControls } from '../ui/TouchControls';
 import { spawnExplosionSprite, spawnMuzzleFlash } from '../utils/combatEffects';
+import { createHangingSectorSign, type SectorSignTheme } from '../utils/sectorSign';
 import { drawRappelRope, safePlay } from '../utils/spriteHelpers';
 
 export const CONVOY_SCENE_KEY = SCENE_KEYS.CONVOY;
@@ -98,6 +99,9 @@ type Hazard = Extract<ConvoyEvent, { type: 'telegraph' }>;
 
 const DECK_FIRE_FRAME_COUNT = 6;
 const DECK_FIRE_FRAME_MS = 84;
+const SECTOR_SIGN_SPACING_PX = 400;
+const SECTOR_SIGN_SCROLL_SPEED = 92;
+const SECTOR_SIGN_STEP_METERS = 125;
 
 interface Guard {
   kind: Spawn['kind'];
@@ -209,6 +213,9 @@ export class ConvoyScene extends Phaser.Scene {
   private railBumpY = 0;
   private ambientWash!: Phaser.GameObjects.Rectangle;
   private wipeOverlay!: Phaser.GameObjects.Rectangle;
+  private sectorSigns: Array<{ container: Phaser.GameObjects.Container; x: number }> = [];
+  private nextSectorSignMeters = 50;
+  private sectorSignDistAccum = 0;
 
   private bombs: number = PLAYER_CONFIG.INITIAL_BOMBS;
   private lives: number = PLAYER_CONFIG.INITIAL_LIVES;
@@ -356,6 +363,8 @@ export class ConvoyScene extends Phaser.Scene {
     this.supplyDrops = [];
     this.wagonCrate = null;
     this.clearWarnings();
+    this.clearSectorSigns();
+    this.nextSectorSignMeters = 50;
     this.emptyCarriers = [];
     this.cartArt.clear();
     this.tweens.timeScale = 1;
@@ -375,6 +384,7 @@ export class ConvoyScene extends Phaser.Scene {
       .rectangle(0, 0, WIDTH, HEIGHT, 0x0b1220, 0.14)
       .setOrigin(0)
       .setDepth(DEPTHS.BG_MID + 1);
+    this.spawnSectorSign(340);
 
     // 16-bit tiled steel rails & viaduct beds
     const upperKey = isRealAssetLoaded(ASSET_KEYS.CONVOY_RAIL_UPPER)
@@ -691,7 +701,7 @@ export class ConvoyScene extends Phaser.Scene {
     this.crouched = this.grounded && input.down && !input.up;
 
     if (this.sector === 1 || this.sector === 2 || this.boss) {
-      const progress = Math.min(1, sectorElapsed / 24_000);
+      const progress = Math.min(1, sectorElapsed / 32_000);
       for (const event of this.combat.advance(now, progress, 0, this.playerX, this.guards.length)) {
         this.handleEvent(event, now);
       }
@@ -750,6 +760,7 @@ export class ConvoyScene extends Phaser.Scene {
       this.transitionOffsetX = Math.round(eased * (WIDTH + 60));
       const alpha = Math.max(0, (t - 0.65) / 0.35);
       this.wipeOverlay.setAlpha(alpha * 0.92);
+      this.updateSectorSigns(dt, 2.6, false);
     } else if (!tr.switched) {
       // Midpoint: Switch to the new screen / tunnel sector!
       tr.switched = true;
@@ -766,6 +777,7 @@ export class ConvoyScene extends Phaser.Scene {
       }
       this.supplyDrops = [];
       this.clearCombatObjects();
+      this.clearSectorSigns();
 
       if (tr.targetSector === 2) {
         this.combat.startSector2(now);
@@ -778,6 +790,7 @@ export class ConvoyScene extends Phaser.Scene {
         this.near.clearTint();
         this.beginBoarding(now);
       }
+      this.spawnSectorSign(WIDTH + 60);
       this.transitionOffsetX = -210;
     } else if (elapsed < SCREEN_JUMP_TOTAL_MS) {
       // Phase 2: Cart rockets in from the left onto the new screen!
@@ -785,6 +798,7 @@ export class ConvoyScene extends Phaser.Scene {
       const eased = 1 - (1 - t) * (1 - t);
       this.transitionOffsetX = Math.round(-210 * (1 - eased));
       this.wipeOverlay.setAlpha(Math.max(0, (1 - t * 2.2) * 0.92));
+      this.updateSectorSigns(dt, 1.4, false);
     } else {
       // Complete!
       this.transitionOffsetX = 0;
@@ -1311,6 +1325,8 @@ export class ConvoyScene extends Phaser.Scene {
     this.bossStartedAt = now;
     this.clearWarnings();
     this.clearCombatObjects();
+    this.clearSectorSigns();
+    this.spawnSectorSign(WIDTH + 50);
     this.combat.startLocomotive(now + LOCOMOTIVE_ENTRY_MS, CORE_X);
 
     soundManager.playMusic('boss');
@@ -2509,7 +2525,88 @@ export class ConvoyScene extends Phaser.Scene {
     );
   }
 
+  private getScrollSpeedFactor(): number {
+    const surgeSpeedBoost = this.homeSurgeVel > 0 ? 0.22 : this.homeSurgeVel < 0 ? -0.15 : 0;
+    return this.screenTransition
+      ? 2.6
+      : Math.max(
+          0.75,
+          (this.boss ? 1.25 : this.sector === 2 ? 1.15 : 1.0) + surgeSpeedBoost
+        );
+  }
+
+  private getSectorSignSpec(): {
+    label: string;
+    theme: SectorSignTheme;
+    isVolcanicBackdrop: boolean;
+  } {
+    if (this.boss) {
+      return { label: 'LOCOMOTIVE ZONE', theme: 'boss', isVolcanicBackdrop: false };
+    }
+    const meters = String(this.nextSectorSignMeters).padStart(3, '0');
+    if (this.sector === 2) {
+      return {
+        label: `FOUNDRY-${meters}M`,
+        theme: 'volcanic',
+        isVolcanicBackdrop: true,
+      };
+    }
+    const prefix = this.sector === 3 ? 'CONVOY' : 'VIADUCT';
+    return {
+      label: `${prefix}-${meters}M`,
+      theme: 'industrial',
+      isVolcanicBackdrop: false,
+    };
+  }
+
+  private spawnSectorSign(x: number): void {
+    const spec = this.getSectorSignSpec();
+    const container = createHangingSectorSign(this, x, {
+      label: spec.label,
+      theme: spec.theme,
+      isVolcanicBackdrop: spec.isVolcanicBackdrop,
+      signY: 58,
+      depth: DEPTHS.BG_MID + 2,
+    });
+    container.setY(Math.round(this.trackElevY * 0.35));
+    this.sectorSigns.push({ container, x });
+    if (!this.boss) {
+      this.nextSectorSignMeters += SECTOR_SIGN_STEP_METERS;
+    }
+  }
+
+  private clearSectorSigns(): void {
+    for (const sign of this.sectorSigns) {
+      sign.container.destroy();
+    }
+    this.sectorSigns = [];
+    this.sectorSignDistAccum = 0;
+  }
+
+  private updateSectorSigns(dt: number, speedFactor: number, allowSpawn = true): void {
+    const dx = SECTOR_SIGN_SCROLL_SPEED * speedFactor * dt;
+    const parallaxY = Math.round(this.trackElevY * 0.35);
+    this.sectorSigns = this.sectorSigns.filter((sign) => {
+      sign.x -= dx;
+      if (sign.x < -140) {
+        sign.container.destroy();
+        return false;
+      }
+      sign.container.setPosition(Math.round(sign.x), parallaxY);
+      return true;
+    });
+
+    if (!allowSpawn) return;
+    this.sectorSignDistAccum += dx;
+    if (this.sectorSignDistAccum >= SECTOR_SIGN_SPACING_PX) {
+      this.sectorSignDistAccum -= SECTOR_SIGN_SPACING_PX;
+      this.spawnSectorSign(WIDTH + 90);
+    }
+  }
+
   private updateAmbientConvoyFx(now: number, dt: number): void {
+    this.updateSectorSigns(dt, this.getScrollSpeedFactor(), true);
+
     if (this.fgPillar.visible) {
       const speedMult = this.boss ? 1.25 : this.sector === 2 ? 1.15 : 1.0;
       this.fgPillarX -= 320 * speedMult * dt;
@@ -2555,13 +2652,7 @@ export class ConvoyScene extends Phaser.Scene {
   }
 
   private render(now: number): void {
-    const surgeSpeedBoost = this.homeSurgeVel > 0 ? 0.22 : this.homeSurgeVel < 0 ? -0.15 : 0;
-    const speedFactor = this.screenTransition
-      ? 2.6
-      : Math.max(
-          0.75,
-          (this.boss ? 1.25 : this.sector === 2 ? 1.15 : 1.0) + surgeSpeedBoost
-        );
+    const speedFactor = this.getScrollSpeedFactor();
     this.far.tilePositionX = Math.floor(now * 0.028 * speedFactor);
     this.near.tilePositionX = Math.floor(now * 0.082 * speedFactor);
 
