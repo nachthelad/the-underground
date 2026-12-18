@@ -1,9 +1,14 @@
 import Phaser from 'phaser';
 import { ABYSS_SIGNS, DYNAMO_SITES } from '../config/abyss';
+import { FOUNDRY_SECTORS } from '../config/foundry';
 import { MINE_SECTORS } from '../config/mine';
+import { FoundryDecor } from '../systems/FoundryDecor';
+import { FoundryEquipment } from '../systems/FoundryEquipment';
+import { sampleMagmaGeyser, type MagmaGeyserPhase } from '../systems/foundryMath';
 import { MineDecor, throwMetal } from '../systems/MineDecor';
 import { MineEquipment } from '../systems/MineEquipment';
 import { mortarImpact } from '../systems/mineMath';
+import { safeKnockbackFromX } from '../entities/vulcanPattern';
 import {
   ANIM_KEYS,
   ASSET_KEYS,
@@ -25,6 +30,7 @@ import {
   PLAYER_CONFIG,
   SCENE_KEYS,
   TEXTURE_KEYS,
+  getCrateHitDamage,
 } from '../config/constants';
 import {
   getStageConfig,
@@ -119,13 +125,12 @@ type ActiveBoss = TerraDreadnought | VulcanBoss | Leviathan;
 
 interface MagmaHazardRuntime {
   readonly def: MagmaHazardDef;
-  state: 'idle' | 'warning' | 'erupting';
-  timerMs: number;
+  state: MagmaGeyserPhase;
+  suppressedUntilMs: number;
   orb: Phaser.Physics.Arcade.Sprite;
+  surge: Phaser.GameObjects.Sprite;
   nextSparkAt: number;
 }
-
-const MAGMA_GRAVITY = 520;
 
 export class GameScene extends Phaser.Scene {
   private stageConfig!: StageConfig;
@@ -150,6 +155,8 @@ export class GameScene extends Phaser.Scene {
   private tide: TideEffects | null = null;
   private mine: MineDecor | null = null;
   private equipment: MineEquipment | null = null;
+  private foundry: FoundryDecor | null = null;
+  private foundryEquipment: FoundryEquipment | null = null;
   private dynamosDestroyed = 0;
 
   private crates!: Phaser.Physics.Arcade.StaticGroup;
@@ -293,6 +300,10 @@ export class GameScene extends Phaser.Scene {
 
     this.createParallaxBackground();
     this.mine = this.stageConfig.id === 1 ? new MineDecor(this, this.bgFar, this.bgMid) : null;
+    this.foundry =
+      this.stageConfig.id === 2
+        ? new FoundryDecor(this, this.bgFar, this.bgMid, this.stageConfig.worldWidth)
+        : null;
     this.tide = this.stageConfig.id === 4 ? new TideEffects(this) : null;
     this.createStageGeometry();
     this.createLavaAndHazards();
@@ -300,22 +311,38 @@ export class GameScene extends Phaser.Scene {
     this.createParticleEmitters();
     this.createEntityPools();
     this.createPlayer();
-    this.equipment = this.mine ? new MineEquipment(this, this.oneWayPlatforms, {
-      text: (x,y,label,color) => this.spawnFloatingText(
-        Phaser.Math.Clamp(x, this.cameraLockX+65, this.cameraLockX+415), y,label,color),
-      award: (points, life) => {
+    const equipmentFx = {
+      text: (x: number, y: number, label: string, color: string) =>
+        this.spawnFloatingText(
+          Phaser.Math.Clamp(x, this.cameraLockX + 65, this.cameraLockX + 415),
+          y,
+          label,
+          color
+        ),
+      award: (points: number, life: boolean) => {
         this.score += points;
         this.stageOtherScore += points;
         if (life) this.player.addLife();
         this.emitHudState();
       },
-      blast: (x,y,r,d) => this.triggerExplosion(x,y,r,d),
-      puff: (x,y) => {
-        this.smokeEmitter.emitParticleAt(x,y,4);
-        this.sparkEmitter.emitParticleAt(x,y,5);
+      blast: (x: number, y: number, r: number, d: number) =>
+        this.triggerExplosion(x, y, r, d),
+      puff: (x: number, y: number) => {
+        this.smokeEmitter.emitParticleAt(x, y, 4);
+        this.sparkEmitter.emitParticleAt(x, y, 5);
       },
       enemies: () => this.enemies.getChildren() as Enemy[],
-    }) : null;
+    };
+    this.equipment = this.mine
+      ? new MineEquipment(this, this.oneWayPlatforms, equipmentFx)
+      : null;
+    this.foundryEquipment = this.foundry
+      ? new FoundryEquipment(this, {
+          ...equipmentFx,
+          coolGeysers: (originX, radius, untilMs) =>
+            this.coolNearbyMagmaGeysers(originX, radius, untilMs),
+        })
+      : null;
     this.populateStageEntities();
     this.createWaveManager();
     this.setupCollisions();
@@ -387,11 +414,13 @@ export class GameScene extends Phaser.Scene {
     this.updateParallax();
     this.mine?.update(now, delta, this.cameraLockX, this.waveManager.isLocked());
     this.equipment?.update(now, this.player.x, this.projectiles);
+    this.foundry?.update(now, delta, this.cameraLockX, this.waveManager.isLocked());
+    this.foundryEquipment?.update(now, this.player.x, this.projectiles);
     this.animateLavaSurface(delta);
 
     const scrollX = this.cameras.main.scrollX;
 
-    this.updateMagmaHazards(now, delta, scrollX);
+    this.updateMagmaHazards(now, scrollX);
     this.checkLavaFallFailsafe(now);
 
     const enemyList = this.enemies.getChildren() as Enemy[];
@@ -567,6 +596,18 @@ export class GameScene extends Phaser.Scene {
       }
       return;
     }
+    if (this.stageConfig.id === 2) {
+      for (const sector of FOUNDRY_SECTORS) {
+        createHangingSectorSign(this, sector.sign, {
+          label: sector.name,
+          theme: sector.sign >= this.stageConfig.boss.arenaLeftX ? 'boss' : 'volcanic',
+          isVolcanicBackdrop: true,
+          signY: 53,
+          depth: DEPTHS.PLATFORMS - 1,
+        });
+      }
+      return;
+    }
     if (this.stageConfig.id === 4) {
       for (const [x, label] of ABYSS_SIGNS) {
         createHangingSectorSign(this, x, {
@@ -689,6 +730,10 @@ export class GameScene extends Phaser.Scene {
         for (const x of [def.x, def.x + def.width - 16]) {
           this.add.image(x,def.y,ASSET_KEYS.MINE_CAP).setOrigin(0).setDepth(DEPTHS.PLATFORMS+1);
         }
+      } else if (this.foundry && def.solid) {
+        for (const x of [def.x, def.x + def.width - 16]) {
+          this.add.image(x, def.y, ASSET_KEYS.FOUNDRY_CAP).setOrigin(0).setDepth(DEPTHS.PLATFORMS + 1);
+        }
       }
       if (def.solid) {
         this.groundGroup.add(tile);
@@ -705,18 +750,17 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Structural support trusses / scaffold poles
-    if (this.mine || this.stageConfig.id === 4) {
-      for (const pole of this.stageConfig.scaffoldPoles) {
-        this.add.tileSprite(pole.x, pole.y, 12, pole.height, this.mine ? ASSET_KEYS.MINE_POST : ASSET_KEYS.S4_POLE)
-          .setOrigin(0).setDepth(DEPTHS.PLATFORMS - 1);
-      }
-    } else if (this.stageConfig.scaffoldPoles.length > 0) {
-      const poles = this.add.graphics().setDepth(DEPTHS.PLATFORMS - 1);
-      poles.fillStyle(pal.scaffoldPoleColor, 0.9);
-      for (const pole of this.stageConfig.scaffoldPoles) {
-        poles.fillRect(pole.x, pole.y, 4, pole.height);
-      }
+    // Structural support trusses / scaffold poles (16-bit native TileSprite across all stages)
+    const poleKey = this.mine
+      ? ASSET_KEYS.MINE_POST
+      : this.foundry
+        ? ASSET_KEYS.FOUNDRY_POST
+        : ASSET_KEYS.S4_POLE;
+    for (const pole of this.stageConfig.scaffoldPoles) {
+      this.add
+        .tileSprite(pole.x, pole.y, 12, pole.height, poleKey)
+        .setOrigin(0)
+        .setDepth(DEPTHS.PLATFORMS - 1);
     }
   }
 
@@ -757,18 +801,36 @@ export class GameScene extends Phaser.Scene {
       this.lavaZones.add(zone);
     }
 
-    // Periodic magma fireballs erupting from lava pits with visual bubbling warning
+    // Periodic magma fireballs erupting from lava pits with 16-bit animated surge & orb
+    const orbKey = isRealAssetLoaded(ASSET_KEYS.FOUNDRY_MAGMA_ORB)
+      ? ASSET_KEYS.FOUNDRY_MAGMA_ORB
+      : TEXTURE_KEYS.MAGMA_ORB;
     for (const def of this.stageConfig.magmaHazards) {
       const orb = this.physics.add
-        .sprite(def.x, lavaSurfaceY + 24, TEXTURE_KEYS.MAGMA_ORB)
+        .sprite(def.x, lavaSurfaceY + 24, orbKey)
         .setDepth(DEPTHS.PROJECTILES);
+      const orbBody = orb.body as Phaser.Physics.Arcade.Body;
+      orbBody.setAllowGravity(false);
+      orbBody.setSize(12, 12, true);
+      if (isRealAssetLoaded(ASSET_KEYS.FOUNDRY_MAGMA_ORB)) {
+        safePlay(orb, ANIM_KEYS.FOUNDRY_MAGMA_ORB);
+      }
       orb.disableBody(true, true);
+
+      const surge = this.add
+        .sprite(def.x, lavaSurfaceY + 2, ASSET_KEYS.FOUNDRY_LAVA_SURGE)
+        .setOrigin(0.5, 0.78)
+        .setScale(0.62, 0.72)
+        .setDepth(DEPTHS.LAVA_FRONT + 1)
+        .setVisible(false);
+      safePlay(surge, ANIM_KEYS.FOUNDRY_LAVA_SURGE);
 
       this.magmaHazards.push({
         def,
         state: 'idle',
-        timerMs: def.initialDelayMs,
+        suppressedUntilMs: 0,
         orb,
+        surge,
         nextSparkAt: 0,
       });
     }
@@ -924,7 +986,7 @@ export class GameScene extends Phaser.Scene {
       case 'SPIDER_DRONE':
         return new SpiderDrone(this, x, y, this.enemyCallbacks);
       case 'MECH_WALKER':
-        return new MechWalker(this, x, y, this.enemyCallbacks, { ...patrol, industrial: !!this.mine });
+        return new MechWalker(this, x, y, this.enemyCallbacks, { ...patrol, industrial: !!this.mine || !!this.foundry });
       case 'RIFLEMAN':
         return new Rifleman(this, x, y, this.enemyCallbacks, patrol);
       case 'SHIELD_TROOPER': {
@@ -1011,6 +1073,7 @@ export class GameScene extends Phaser.Scene {
         this.spawnWaveEnemy(spawn, lockScrollX),
       onZoneLocked: zone => {
         this.mine?.alarm(zone.id, this.gameClock.now);
+        this.foundry?.alarm();
         this.idleTimerMs = 0;
       },
       onZoneCleared: () => {
@@ -1026,6 +1089,7 @@ export class GameScene extends Phaser.Scene {
 
   private handleBossArenaEntered(): void {
     this.mine?.alarm('boss-arena', this.gameClock.now);
+    this.foundry?.alarm();
     if (this.tide) {
       this.bgFar.setTint(0xbaacef);
       this.bgMid.setTint(0xd0b5d8);
@@ -1171,6 +1235,7 @@ export class GameScene extends Phaser.Scene {
 
   private spawnVulcanBoss(): void {
     const cfg = ENEMY_CONFIG.VULCAN_BOSS;
+    let lastCritCue = -Infinity;
     const boss = new VulcanBoss(this, {
       ...this.enemyCallbacks,
       onVolleyProjectile: (req) => this.handleVulcanProjectile(req),
@@ -1186,10 +1251,15 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(cfg.BEAM_ACTIVE_MS, 0.01);
       },
       onHazardHitPlayer: (fromX) => {
-        this.player.takeHit(this.gameClock.now, fromX);
+        const safeFrom = safeKnockbackFromX(this.player.x, this.player.y, fromX);
+        this.player.takeHit(this.gameClock.now, safeFrom);
       },
       onCoreCritHit: (cx, cy) => {
-        this.sparkEmitter.emitParticleAt(cx, cy, 8);
+        this.sparkEmitter.emitParticleAt(cx, cy, 10);
+        if (this.gameClock.now - lastCritCue > 720) {
+          this.spawnFloatingText(cx - 20, cy - 20, 'REACTOR x2', '#fef08a');
+          lastCritCue = this.gameClock.now;
+        }
       },
       onHpChanged: (hp, maxHp, enraged) => {
         this.emitBossHp(hp > 0, hp, maxHp, enraged);
@@ -1198,6 +1268,7 @@ export class GameScene extends Phaser.Scene {
         soundManager.playExplosion(true);
         this.spawnExplosionFx(bx, by, 48);
         this.cameras.main.shake(280, 0.018);
+        this.foundry?.breach();
         this.spawnFloatingText(bx, by - 16, 'CORE OVERLOAD!', '#facc15');
       },
       onRiseSplash: (sx, sy) => {
@@ -1412,7 +1483,10 @@ export class GameScene extends Phaser.Scene {
         this.player.getTorsoY()
       );
       if (dist <= blastRadius + 10) {
-        this.player.takeHit(this.gameClock.now, mx);
+        const knockFromX = this.foundry
+          ? safeKnockbackFromX(this.player.x, this.player.y, mx)
+          : mx;
+        this.player.takeHit(this.gameClock.now, knockFromX);
       }
     }
   }
@@ -1566,7 +1640,15 @@ export class GameScene extends Phaser.Scene {
         if (this.isGameOver || this.isStageEnding) return;
         if (!hazard.orb.active || hazard.state !== 'erupting') return;
         if (this.player.isInvulnerable(this.gameClock.now)) return;
-        this.player.takeHit(this.gameClock.now, hazard.orb.x);
+        const knockFromX = this.foundry
+          ? safeKnockbackFromX(
+              this.player.x,
+              this.player.y,
+              hazard.orb.x,
+              this.stageConfig.platforms
+            )
+          : hazard.orb.x;
+        this.player.takeHit(this.gameClock.now, knockFromX);
       });
     }
 
@@ -1678,7 +1760,7 @@ export class GameScene extends Phaser.Scene {
         } else {
           this.sparkEmitter.emitParticleAt(impactX, impactY, 4);
         }
-        this.damageCrate(crate, damage);
+        this.damageCrate(crate, getCrateHitDamage(damage, projObj.behavior));
       }
     });
 
@@ -2050,11 +2132,27 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private updateMagmaHazards(
-    time: number,
-    delta: number,
-    scrollX: number
-  ): void {
+  private coolNearbyMagmaGeysers(
+    originX: number,
+    radius: number,
+    untilMs: number
+  ): number {
+    let cooled = 0;
+    for (const h of this.magmaHazards) {
+      if (Math.abs(h.def.x - originX) <= radius) {
+        h.suppressedUntilMs = Math.max(h.suppressedUntilMs, untilMs);
+        h.state = 'cooled';
+        if (h.orb.active) {
+          h.orb.disableBody(true, true);
+        }
+        h.surge.setVisible(false);
+        cooled += 1;
+      }
+    }
+    return cooled;
+  }
+
+  private updateMagmaHazards(time: number, scrollX: number): void {
     if (this.magmaHazards.length === 0) return;
     const lavaY = this.stageConfig.palette.lavaSurfaceY;
     this.hazardGraphics.clear();
@@ -2064,82 +2162,99 @@ export class GameScene extends Phaser.Scene {
         h.def.x >= scrollX - 48 &&
         h.def.x <= scrollX + GAME_CONFIG.WIDTH + 48;
 
-      if (!inRange && h.state !== 'erupting') {
+      const prevState = h.state;
+      const sample = sampleMagmaGeyser(time, h.def, lavaY, h.suppressedUntilMs);
+      h.state = sample.phase;
+
+      if (!inRange) {
+        if (h.orb.active) h.orb.disableBody(true, true);
+        h.surge.setVisible(false);
         continue;
       }
 
-      if (h.state === 'idle') {
-        h.timerMs -= delta;
-        if (h.timerMs <= 0) {
-          h.state = 'warning';
-          h.timerMs = h.def.warnMs;
-        }
+      if (sample.phase === 'cooled') {
+        if (h.orb.active) h.orb.disableBody(true, true);
+        h.surge.setVisible(false);
+        const pulse = Math.floor(time / 120) % 2 === 0;
+        this.hazardGraphics.fillStyle(0x22d3ee, pulse ? 0.55 : 0.3);
+        this.hazardGraphics.fillRect(h.def.x - 10, lavaY - 2, 20, 4);
+        this.hazardGraphics.fillStyle(0xe0f2fe, 0.85);
+        this.hazardGraphics.fillRect(h.def.x - 6, lavaY - 1, 12, 2);
         continue;
       }
 
-      if (h.state === 'warning') {
-        h.timerMs -= delta;
-        const pulse = Math.floor(time / 70) % 2 === 0;
-        // Bubbling molten surface warning before eruption
-        this.hazardGraphics.fillStyle(0xf97316, pulse ? 0.95 : 0.55);
-        this.hazardGraphics.fillCircle(h.def.x, lavaY + 1, pulse ? 10 : 7);
-        this.hazardGraphics.fillStyle(0xfef08a, 1);
-        this.hazardGraphics.fillCircle(h.def.x, lavaY, pulse ? 6 : 3);
-        this.hazardGraphics.lineStyle(1, 0xfef08a, pulse ? 0.9 : 0.35);
-        this.hazardGraphics.lineBetween(h.def.x, lavaY - 2, h.def.x, lavaY - 22);
+      if (sample.phase === 'idle') {
+        if (h.orb.active) h.orb.disableBody(true, true);
+        h.surge.setVisible(false);
+        continue;
+      }
+
+      if (sample.phase === 'warning') {
+        if (h.orb.active) h.orb.disableBody(true, true);
+        const pulse = Math.floor(time / 65) % 2 === 0;
+        const apexY = Math.max(46, lavaY - h.def.peakHeight);
+        h.surge
+          .setVisible(true)
+          .setScale(0.55 + sample.warnProgress * 0.25, 0.55 + sample.warnProgress * 0.35);
+
+        // Crisp vertical warning laser line + apex reticle ticks
+        this.hazardGraphics.lineStyle(1, pulse ? 0xfef08a : 0xef4444, pulse ? 0.85 : 0.35);
+        this.hazardGraphics.lineBetween(h.def.x, lavaY - 4, h.def.x, apexY);
+        this.hazardGraphics.fillStyle(pulse ? 0xfef08a : 0xef4444, 0.92);
+        this.hazardGraphics.fillTriangle(
+          h.def.x - 4,
+          apexY + 6,
+          h.def.x + 4,
+          apexY + 6,
+          h.def.x,
+          apexY
+        );
 
         if (time >= h.nextSparkAt) {
-          h.nextSparkAt = time + 160;
+          h.nextSparkAt = time + 150;
           this.sparkEmitter.emitParticleAt(h.def.x, lavaY - 2, 2);
         }
+        continue;
+      }
 
-        if (h.timerMs <= 0) {
-          h.state = 'erupting';
-          const vy = -Math.sqrt(2 * MAGMA_GRAVITY * h.def.peakHeight);
-          h.orb.enableBody(true, h.def.x, lavaY + 4, true, true);
-          h.orb.setFlipY(false);
-          const body = h.orb.body as Phaser.Physics.Arcade.Body;
-          body.setAllowGravity(true);
-          body.setGravityY(MAGMA_GRAVITY - GAME_CONFIG.GRAVITY);
-          body.setSize(10, 12, true);
-          body.setVelocity(0, vy);
-          this.sparkEmitter.emitParticleAt(h.def.x, lavaY, 7);
-          soundManager.playLavaSplash();
+      // Erupting state (exact GameClock kinematics)
+      if (prevState !== 'erupting') {
+        h.orb.enableBody(true, h.def.x, sample.orbY, true, true);
+        const body = h.orb.body as Phaser.Physics.Arcade.Body;
+        body.setAllowGravity(false);
+        body.setSize(12, 12, true);
+        if (isRealAssetLoaded(ASSET_KEYS.FOUNDRY_MAGMA_ORB)) {
+          safePlay(h.orb, ANIM_KEYS.FOUNDRY_MAGMA_ORB);
         }
-        continue;
+        this.sparkEmitter.emitParticleAt(h.def.x, lavaY, 7);
+        soundManager.playLavaSplash();
+      } else if (!h.orb.active) {
+        h.orb.enableBody(true, h.def.x, sample.orbY, true, true);
+        const body = h.orb.body as Phaser.Physics.Arcade.Body;
+        body.setAllowGravity(false);
+        body.setSize(12, 12, true);
       }
 
-      // Erupting state
-      if (!h.orb.active) {
-        h.state = 'idle';
-        h.timerMs = h.def.intervalMs;
-        continue;
-      }
-
+      h.orb.setPosition(h.def.x, sample.orbY);
+      h.orb.setFlipY(sample.orbVy > 0);
       const body = h.orb.body as Phaser.Physics.Arcade.Body;
-      h.orb.setFlipY(body.velocity.y > 0);
+      body.updateFromGameObject();
+      h.surge.setVisible(true).setScale(0.75, 0.92);
 
       // Fiery trail column beneath rising magma ball
-      if (body.velocity.y < 0) {
+      if (sample.orbVy < 0) {
         this.hazardGraphics.fillStyle(0xf97316, 0.35);
         this.hazardGraphics.fillRect(
           h.def.x - 3,
-          h.orb.y + 4,
+          sample.orbY + 5,
           6,
-          Math.max(0, lavaY - h.orb.y)
+          Math.max(0, lavaY - sample.orbY)
         );
       }
 
       if (time >= h.nextSparkAt) {
         h.nextSparkAt = time + 85;
         this.sparkEmitter.emitParticleAt(h.orb.x, h.orb.y + 4, 1);
-      }
-
-      if (body.velocity.y > 0 && h.orb.y >= lavaY + 8) {
-        h.orb.disableBody(true, true);
-        this.sparkEmitter.emitParticleAt(h.def.x, lavaY, 5);
-        h.state = 'idle';
-        h.timerMs = h.def.intervalMs;
       }
     }
   }
@@ -2866,7 +2981,10 @@ export class GameScene extends Phaser.Scene {
     this.rescuedAllies += 1;
     this.score += ally.scoreValue;
     this.stageOtherScore += ally.scoreValue;
-    const label = this.tide || this.mine ? `RESCUE +${ally.scoreValue}` : `+${ally.scoreValue}`;
+    const label =
+      this.tide || this.mine || this.foundry
+        ? `RESCUE +${ally.scoreValue}`
+        : `+${ally.scoreValue}`;
     this.spawnFloatingText(ax, ay - 10, label, '#4ade80');
     this.emitHudState();
   }
@@ -3019,10 +3137,11 @@ export class GameScene extends Phaser.Scene {
     }
     for (const h of this.magmaHazards) {
       h.state = 'idle';
-      h.timerMs = h.def.intervalMs;
+      h.suppressedUntilMs = 0;
       if (h.orb.active) {
         h.orb.disableBody(true, true);
       }
+      h.surge.setVisible(false);
     }
     if (this.hazardGraphics.scene) {
       this.hazardGraphics.clear();
@@ -3088,6 +3207,7 @@ export class GameScene extends Phaser.Scene {
 
   private spawnExplosionFx(x: number, y: number, radius: number): void {
     this.mine?.shake();
+    this.foundry?.shake();
     spawnExplosionSprite(this, x, y, radius);
     this.sparkEmitter.emitParticleAt(x, y, 16);
     this.smokeEmitter.emitParticleAt(x, y, 10);
@@ -3119,7 +3239,8 @@ export class GameScene extends Phaser.Scene {
       CAMERA_CONFIG.SHAKE_INTENSITY
     );
 
-    this.equipment?.blast(x,y,radius,damage);
+    this.equipment?.blast(x, y, radius, damage);
+    this.foundryEquipment?.blast(x, y, radius, damage);
     const crateChildren = this.crates.getChildren() as CrateObject[];
     for (const crate of [...crateChildren]) {
       if (!crate.active) continue;
@@ -3181,7 +3302,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (crate.hp <= 1) {
+    if (crate.hp <= Math.ceil(CRATE_CONFIG.MAX_HP / 2)) {
       crate.setTexture(TEXTURE_KEYS.CRATE_DAMAGED);
     }
 

@@ -1,4 +1,10 @@
 export type ConvoyDeckId = 'home' | 'rescue' | 'guard';
+export type JetFlightPattern = 'swoop' | 'low-pass' | 'high-arc';
+export const JET_FLIGHT_PATTERNS: readonly JetFlightPattern[] = [
+  'swoop',
+  'low-pass',
+  'high-arc',
+] as const;
 
 export interface ConvoyDeck {
   id: ConvoyDeckId;
@@ -44,12 +50,33 @@ export function getConvoyGuardApproach(elapsed: number, side: 'left' | 'right', 
   };
 }
 
-export function getConvoyJetApproach(elapsed: number, dropX: number) {
+export function getConvoyJetApproach(
+  elapsed: number,
+  dropX: number,
+  pattern: JetFlightPattern = 'swoop'
+) {
   const approach = ramp(elapsed, 0, JET_DROP_MS);
   const depart = ramp(elapsed, JET_DROP_MS, JET_EXIT_MS);
+  const t = Math.min(1, Math.max(0, elapsed / JET_EXIT_MS));
+  const sine = Math.sin(Math.PI * t);
+
+  let y: number;
+  if (pattern === 'low-pass') {
+    // Aggressive low strafe: dips down to y~140 so horizontal jump-shots can intercept before or after drop
+    y = 68 + 72 * Math.pow(sine, 0.75);
+  } else if (pattern === 'high-arc') {
+    // High-altitude bomber: rewards reading the sky and aiming straight UP (tight full-jump graze at apex)
+    y = 44 + 68 * sine;
+  } else {
+    // 'swoop': mid-dive over target (y~133) + brief late recovery dip on exit (y~130) for jump-shot salvage
+    const midDip = 18 * Math.exp(-Math.pow((t - 0.44) / 0.16, 2));
+    const exitDip = 36 * Math.exp(-Math.pow((t - 0.78) / 0.14, 2));
+    y = 54 + 62 * sine + midDip + exitDip;
+  }
+
   return {
     x: 516 + (dropX - 516) * approach + (-40 - dropX) * depart,
-    y: 44 + 66 * Math.sin(Math.PI * elapsed / JET_EXIT_MS),
+    y,
   };
 }
 

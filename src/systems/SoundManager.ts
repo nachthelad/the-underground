@@ -846,6 +846,51 @@ export class SoundManager {
     this.playNoise(ctx, 0.26, 0.16, 420, 'lowpass', now);
   }
 
+  public playFoundry(kind: 'hydraulic' | 'cryo' | 'slag' | 'condenser'): void {
+    const ctx = this.getThrottledContext(`foundry_${kind}`, 150);
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (kind === 'hydraulic') {
+      this.playTone(ctx, 'sawtooth', 98, 165, 0.18, 0.11, t);
+      this.playNoise(ctx, 0.22, 0.1, 1200, 'bandpass', t + 0.04);
+    } else if (kind === 'cryo') {
+      this.playNoise(ctx, 0.56, 0.14, 3200, 'highpass', t);
+      this.playTone(ctx, 'sine', 1240, 420, 0.34, 0.1, t);
+      this.playTone(ctx, 'triangle', 880, 660, 0.28, 0.07, t + 0.08);
+    } else if (kind === 'slag') {
+      this.playNoise(ctx, 0.52, 0.15, 760, 'bandpass', t);
+      this.playTone(ctx, 'sawtooth', 155, 62, 0.42, 0.12, t);
+    } else {
+      this.playTone(ctx, 'square', 520, 210, 0.16, 0.11, t);
+      this.playTone(ctx, 'triangle', 1040, 440, 0.22, 0.09, t + 0.04);
+    }
+  }
+
+  public playConvoy(kind: 'clack' | 'horn' | 'brake' | 'steam' | 'coupling'): void {
+    const minInterval = kind === 'clack' ? 280 : kind === 'horn' ? 450 : 150;
+    const ctx = this.getThrottledContext(`convoy_${kind}`, minInterval);
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (kind === 'clack') {
+      this.playNoise(ctx, 0.045, 0.055, 920, 'bandpass', t);
+      this.playNoise(ctx, 0.045, 0.045, 740, 'bandpass', t + 0.075);
+    } else if (kind === 'horn') {
+      this.playTone(ctx, 'sawtooth', 185, 180, 0.48, 0.11, t);
+      this.playTone(ctx, 'triangle', 233, 228, 0.48, 0.1, t);
+      this.playTone(ctx, 'square', 92.5, 90, 0.46, 0.06, t);
+    } else if (kind === 'brake') {
+      this.playNoise(ctx, 0.34, 0.085, 2900, 'bandpass', t);
+      this.playTone(ctx, 'sawtooth', 1420, 760, 0.28, 0.055, t);
+    } else if (kind === 'steam') {
+      this.playNoise(ctx, 0.52, 0.14, 2600, 'highpass', t);
+      this.playTone(ctx, 'sine', 640, 210, 0.28, 0.07, t);
+    } else {
+      this.playTone(ctx, 'square', 460, 190, 0.14, 0.1, t);
+      this.playTone(ctx, 'triangle', 980, 420, 0.18, 0.085, t + 0.04);
+      this.playNoise(ctx, 0.08, 0.08, 1650, 'bandpass', t);
+    }
+  }
+
   public playStageClear(): void {
     const ctx = this.getThrottledContext('stage_clear', 400);
     if (!ctx) return;

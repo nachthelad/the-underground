@@ -1,5 +1,11 @@
 import { STAGE_4 } from './abyss';
 import {
+  FOUNDRY_GROUND_SEGMENTS,
+  FOUNDRY_LAVA_PITS,
+  FOUNDRY_LAVA_SURFACE_Y,
+  FOUNDRY_MAGMA_HAZARDS,
+} from './foundry';
+import {
   CRATE_CONFIG,
   ENEMY_CONFIG,
   GAME_CONFIG,
@@ -400,38 +406,13 @@ export const STAGE_2: StageConfig = {
     bulkheadAccentColor: 0xea580c,
     bulkheadStripeColor: 0xfacc15,
     scaffoldPoleColor: 0x451a1a,
-    lavaSurfaceY: 248,
+    lavaSurfaceY: FOUNDRY_LAVA_SURFACE_Y,
   },
   // Non-continuous floor separated by volcanic lava pits
-  groundSegments: [
-    { x: 0, width: 310 },
-    { x: 520, width: 250 },
-    { x: 1160, width: 380 },
-    { x: 1840, width: 600 },
-    { x: 2860, width: 540 },
-    { x: 3660, width: 400 },
-  ],
-  lavaPits: [
-    { x: 310, width: 210 },
-    { x: 770, width: 390 },
-    { x: 1540, width: 300 },
-    { x: 2440, width: 420 },
-    { x: 3400, width: 260 },
-    { x: 4060, width: 740 }, // Extends across pre-boss crossing & Vulcan-02 Boss Lake
-  ],
+  groundSegments: FOUNDRY_GROUND_SEGMENTS,
+  lavaPits: FOUNDRY_LAVA_PITS,
   // Periodic rising magma columns/fireballs with surface bubbling telegraph
-  magmaHazards: [
-    { x: 332, intervalMs: 3600, initialDelayMs: 900, warnMs: 850, peakHeight: 96 },
-    { x: 494, intervalMs: 3900, initialDelayMs: 2200, warnMs: 850, peakHeight: 102 },
-    { x: 918, intervalMs: 4200, initialDelayMs: 1400, warnMs: 900, peakHeight: 106 },
-    { x: 1694, intervalMs: 3500, initialDelayMs: 1000, warnMs: 850, peakHeight: 108 },
-    { x: 1824, intervalMs: 3800, initialDelayMs: 2400, warnMs: 850, peakHeight: 94 },
-    { x: 2600, intervalMs: 3800, initialDelayMs: 1100, warnMs: 850, peakHeight: 102 },
-    { x: 2742, intervalMs: 4100, initialDelayMs: 2500, warnMs: 850, peakHeight: 98 },
-    { x: 3538, intervalMs: 3700, initialDelayMs: 1300, warnMs: 850, peakHeight: 104 },
-    { x: 4202, intervalMs: 3700, initialDelayMs: 1200, warnMs: 850, peakHeight: 104 },
-    { x: 4491, intervalMs: 4800, initialDelayMs: 2800, warnMs: 950, peakHeight: 92 },
-  ],
+  magmaHazards: FOUNDRY_MAGMA_HAZARDS,
   platforms: [
     // Opening catwalk
     { x: 176, y: 186, width: 112 },
