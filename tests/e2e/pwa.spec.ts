@@ -164,6 +164,13 @@ test.describe('PWA manifest, icons, and offline service worker', () => {
     expect(offlineAssetOk.status).toBe(200);
     expect(offlineAssetOk.contentType).toContain('image/png');
 
+    const offlineBoss = await page.evaluate(async () => {
+      const res = await fetch('./assets/abyss/leviathan.png');
+      const sprite = await createImageBitmap(await res.blob());
+      return [sprite.width, sprite.height];
+    });
+    expect(offlineBoss).toEqual([192 * 16, 152]);
+
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute('data-high-score', '054321');

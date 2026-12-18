@@ -1,4 +1,37 @@
 export const ASSET_KEYS = {
+  MINE_GLOW: 'mine_glow',
+  MINE_SHAFT: 'mine_shaft',
+  MINE_LAMP: 'mine_lamp',
+  MINE_CABLE: 'mine_cable',
+  MINE_CAP: 'mine_cap',
+  MINE_POST: 'mine_post',
+  MINE_RAIL: 'mine_rail',
+  MINE_CART: 'mine_cart',
+  MINE_GEAR: 'mine_gear',
+  MINE_PUMP: 'mine_pump',
+  MINE_GATE: 'mine_gate',
+  MINE_SHUTTER: 'mine_shutter',
+  MINE_FURNACE: 'mine_furnace',
+  MINE_RUBBLE: 'mine_rubble',
+  MINE_CHAIN: 'mine_chain',
+  MINE_HOOK: 'mine_hook',
+  MINE_CARGO: 'mine_cargo',
+  MINE_BARRICADE: 'mine_barricade',
+  MINE_CACHE: 'mine_cache',
+  MINE_VALVE: 'mine_valve',
+  MINE_BROKEN: 'mine_broken',
+  MINE_SCRAP: 'mine_scrap',
+  MINE_DENT: 'mine_dent',
+  MINE_ROUND: 'mine_round',
+  MINE_HEAVY: 'mine_heavy',
+  MINE_MIST: 'mine_mist',
+  MINE_DROP: 'mine_drop',
+  MINE_TERRA: 'mine_terra',
+  MINE_WALKER_DAMAGED: 'mine_walker_damaged',
+  MINE_SHOCK: 'mine_shock',
+  MINE_STOMP: 'mine_stomp',
+  MINE_TURRET: 'mine_turret',
+  MINE_WRECK: 'mine_wreck',
   // UI & Fullscreen screens
   UI_PORTRAIT: 'ui_portrait',
   UI_PORTRAIT_KEN: 'ui_portrait_ken',
@@ -15,6 +48,21 @@ export const ASSET_KEYS = {
   S2_BG_MID: 's2_bg_mid',
   S3_BG_FAR: 'convoy_far',
   S3_BG_NEAR: 'convoy_near',
+
+  // Stage 4 - La Ciudad Sumergida
+  S4_BG_FAR: 'abyss_far',
+  S4_BG_MID: 'abyss_mid',
+  S4_GROUND: 'abyss_ground',
+  S4_PLATFORM: 'abyss_platform',
+  S4_POLE: 'abyss_pole',
+  S4_WATER: 'abyss_water',
+  S4_FOAM: 'abyss_foam',
+  S4_BUBBLE: 'abyss_bubble',
+  S4_FISH: 'abyss_fish',
+  S4_DYNAMO: 'abyss_dynamo',
+  VOLT_RAY_SHEET: 'volt_ray',
+  DEPTH_MINE_SHEET: 'depth_mine',
+  LEVIATHAN: 'leviathan',
 
   // Stage 3 Convoy vehicles & enemies
   CONVOY_CART_HOME: 'convoy_home',
@@ -91,6 +139,13 @@ export const ASSET_KEYS = {
 export type AssetKey = (typeof ASSET_KEYS)[keyof typeof ASSET_KEYS];
 
 export const ANIM_KEYS = {
+  TERRA_IDLE: 'terra_idle',
+  TERRA_RAM: 'terra_ram',
+  TERRA_ACTIVE: 'terra_active',
+  TERRA_ROLL: 'terra_roll',
+  TERRA_BREACH: 'terra_breach',
+  MINE_SHOCK: 'mine_shockwave',
+  MINE_STOMP: 'mine_stomp_windup',
   // Player legacy fallback sheet (player_sheet: 64x64)
   PLAYER_IDLE: 'player_idle',
   PLAYER_RUN: 'player_run',
@@ -136,6 +191,22 @@ export const ANIM_KEYS = {
   CONVOY_JET_DROP: 'convoy_jet_drop',
   CONVOY_RIFLEMAN_LEAP: 'convoy_rifleman_leap_anim',
   CONVOY_TROOPER_LEAP: 'convoy_trooper_leap_anim',
+  VOLT_RAY_GLIDE: 'volt_ray_glide',
+  VOLT_RAY_CHARGE: 'volt_ray_charge',
+  VOLT_RAY_DIVE: 'volt_ray_dive',
+  DEPTH_MINE_HOVER: 'depth_mine_hover',
+  DEPTH_MINE_CHARGE: 'depth_mine_charge',
+  DEPTH_MINE_SHOOT: 'depth_mine_shoot',
+  LEVIATHAN_SWIM: 'leviathan_swim',
+  LEVIATHAN_CHARGE: 'leviathan_charge',
+  LEVIATHAN_FIRE: 'leviathan_fire',
+  LEVIATHAN_DAMAGED_SWIM: 'leviathan_damaged_swim',
+  LEVIATHAN_DAMAGED_CHARGE: 'leviathan_damaged_charge',
+  LEVIATHAN_DAMAGED_FIRE: 'leviathan_damaged_fire',
+  DYNAMO_SPIN: 'dynamo_spin',
+  DYNAMO_CHARGE: 'dynamo_charge',
+  DYNAMO_ARC: 'dynamo_arc',
+  FISH_SWIM: 'fish_swim',
 } as const;
 
 export type AnimKey = (typeof ANIM_KEYS)[keyof typeof ANIM_KEYS];
@@ -198,6 +269,42 @@ export interface SpritesheetAssetDef {
 }
 
 export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
+  { key: ASSET_KEYS.MINE_GLOW, path: 'assets/mine/glow.png', width: 96, height: 96, category: 'tile' },
+  { key: ASSET_KEYS.MINE_SHAFT, path: 'assets/mine/shaft.png', width: 104, height: 148, category: 'tile' },
+  { key: ASSET_KEYS.MINE_LAMP, path: 'assets/mine/lamp.png', width: 28, height: 61, category: 'tile' },
+  { key: ASSET_KEYS.MINE_CABLE, path: 'assets/mine/cable.png', width: 68, height: 104, category: 'tile' },
+  { key: ASSET_KEYS.MINE_CAP, path: 'assets/mine/cap.png', width: 16, height: 12, category: 'tile' },
+  { key: ASSET_KEYS.MINE_POST, path: 'assets/mine/post.png', width: 12, height: 32, category: 'tile' },
+  { key: ASSET_KEYS.MINE_RAIL, path: 'assets/mine/rail.png', width: 64, height: 16, category: 'tile' },
+  { key: ASSET_KEYS.MINE_CART, path: 'assets/mine/cart.png', width: 72, height: 46, category: 'tile' },
+  { key: ASSET_KEYS.MINE_GEAR, path: 'assets/mine/gear.png', width: 96, height: 96, category: 'tile' },
+  { key: ASSET_KEYS.MINE_PUMP, path: 'assets/mine/pump.png', width: 86, height: 154, category: 'tile' },
+  { key: ASSET_KEYS.MINE_GATE, path: 'assets/mine/gate.png', width: 156, height: 152, category: 'tile' },
+  { key: ASSET_KEYS.MINE_SHUTTER, path: 'assets/mine/shutter.png', width: 112, height: 132, category: 'tile' },
+  { key: ASSET_KEYS.MINE_FURNACE, path: 'assets/mine/furnace.png', width: 112, height: 132, category: 'tile' },
+  { key: ASSET_KEYS.MINE_RUBBLE, path: 'assets/mine/rubble.png', width: 114, height: 56, category: 'tile' },
+  { key: ASSET_KEYS.MINE_CHAIN, path: 'assets/mine/chain.png', width: 8, height: 16, category: 'tile' },
+  { key: ASSET_KEYS.MINE_HOOK, path: 'assets/mine/hook.png', width: 30, height: 26, category: 'tile' },
+  { key: ASSET_KEYS.MINE_CARGO, path: 'assets/mine/cargo.png', width: 88, height: 34, category: 'tile' },
+  { key: ASSET_KEYS.MINE_BARRICADE, path: 'assets/mine/barricade.png', width: 80, height: 48, category: 'tile' },
+  { key: ASSET_KEYS.MINE_CACHE, path: 'assets/mine/cache.png', width: 36, height: 34, category: 'tile' },
+  { key: ASSET_KEYS.MINE_VALVE, path: 'assets/mine/valve.png', width: 54, height: 76, category: 'tile' },
+  { key: ASSET_KEYS.MINE_BROKEN, path: 'assets/mine/broken.png', width: 54, height: 76, category: 'tile' },
+  { key: ASSET_KEYS.MINE_SCRAP, path: 'assets/mine/scrap.png', width: 12, height: 10, category: 'tile' },
+  { key: ASSET_KEYS.MINE_DENT, path: 'assets/mine/dent.png', width: 12, height: 14, category: 'tile' },
+  { key: ASSET_KEYS.MINE_ROUND, path: 'assets/mine/round.png', width: 24, height: 12, category: 'weapon' },
+  { key: ASSET_KEYS.MINE_HEAVY, path: 'assets/mine/heavy.png', width: 40, height: 20, category: 'weapon' },
+  { key: ASSET_KEYS.MINE_MIST, path: 'assets/mine/mist.png', width: 30, height: 20, category: 'tile' },
+  { key: ASSET_KEYS.MINE_DROP, path: 'assets/mine/drop.png', width: 6, height: 8, category: 'tile' },
+  { key: ASSET_KEYS.MINE_WRECK, path: 'assets/mine/wreck.png', width: 136, height: 116, category: 'boss' },
+  { key: ASSET_KEYS.S4_BG_FAR, path: 'assets/abyss/far.png', width: 960, height: 270, category: 'background', tileableX: true },
+  { key: ASSET_KEYS.S4_BG_MID, path: 'assets/abyss/mid.png', width: 960, height: 270, category: 'background', tileableX: true },
+  { key: ASSET_KEYS.S4_GROUND, path: 'assets/abyss/ground.png', width: 64, height: 32, category: 'tile', tileableX: true },
+  { key: ASSET_KEYS.S4_PLATFORM, path: 'assets/abyss/platform.png', width: 64, height: 12, category: 'tile', tileableX: true },
+  { key: ASSET_KEYS.S4_POLE, path: 'assets/abyss/pole.png', width: 12, height: 32, category: 'tile' },
+  { key: ASSET_KEYS.S4_WATER, path: 'assets/abyss/water.png', width: 256, height: 192, category: 'tile', tileableX: true },
+  { key: ASSET_KEYS.S4_FOAM, path: 'assets/abyss/foam.png', width: 128, height: 12, category: 'tile', tileableX: true },
+  { key: ASSET_KEYS.S4_BUBBLE, path: 'assets/abyss/bubble.png', width: 6, height: 6, category: 'tile' },
   // UI & Screens
   {
     key: ASSET_KEYS.UI_PORTRAIT,
@@ -587,7 +694,102 @@ function createCharacterWeaponSheetDef(
   };
 }
 
+const walkerAnimations = [
+  { key: ANIM_KEYS.MECH_IDLE, start: 0, end: 1, frameRate: 4, repeat: -1 },
+  { key: ANIM_KEYS.MECH_WALK, start: 2, end: 5, frameRate: 7, repeat: -1 },
+  { key: ANIM_KEYS.MECH_TELEGRAPH, start: 6, end: 7, frameRate: 12, repeat: -1 },
+  { key: ANIM_KEYS.MECH_SHOOT, start: 8, end: 9, frameRate: 12, repeat: 0 },
+] as const;
+
+export function damagedWalkerKey(key: string): string {
+  return key + '_damaged';
+}
+
 export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
+  {
+    key: ASSET_KEYS.MINE_WALKER_DAMAGED, path: 'assets/mine/walker_damaged.png',
+    frameWidth: 96, frameHeight: 96, expectedFrames: 18, category: 'sprite',
+    animations: [
+      ...walkerAnimations.map(anim => ({ ...anim, key: damagedWalkerKey(anim.key) })),
+      { key: damagedWalkerKey(ANIM_KEYS.MINE_STOMP), start: 10, end: 17, frameRate: 9, repeat: 0 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.MINE_STOMP, path: 'assets/mine/stomp.png',
+    frameWidth: 96, frameHeight: 96, expectedFrames: 8, category: 'sprite',
+    animations: [{ key: ANIM_KEYS.MINE_STOMP, start: 0, end: 7, frameRate: 9, repeat: 0 }],
+  },
+  {
+    // 11 elevations across, 5 recoil poses for each armor state down.
+    key: ASSET_KEYS.MINE_TURRET, path: 'assets/mine/turret.png',
+    frameWidth: 136, frameHeight: 72, expectedFrames: 110, category: 'sprite',
+    animations: [],
+  },
+  {
+    key: ASSET_KEYS.MINE_TERRA, path: 'assets/mine/terra.png',
+    frameWidth: 136, frameHeight: 116, expectedFrames: 20, category: 'sprite',
+    animations: [
+      { key: ANIM_KEYS.TERRA_ROLL, start: 0, end: 3, frameRate: 14, repeat: -1 },
+      { key: ANIM_KEYS.TERRA_IDLE, start: 12, end: 15, frameRate: 6, repeat: -1 },
+      { key: ANIM_KEYS.TERRA_RAM, start: 16, end: 19, frameRate: 14, repeat: -1 },
+      { key: ANIM_KEYS.TERRA_ACTIVE, start: 8, end: 11, frameRate: 14, repeat: -1 },
+      { key: ANIM_KEYS.TERRA_BREACH, start: 4, end: 7, frameRate: 14, repeat: -1 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.MINE_SHOCK, path: 'assets/mine/shock.png',
+    frameWidth: 36, frameHeight: 18, expectedFrames: 4, category: 'fx',
+    animations: [{ key: ANIM_KEYS.MINE_SHOCK, start: 0, end: 3, frameRate: 22, repeat: -1 }],
+  },
+  {
+    key: ASSET_KEYS.VOLT_RAY_SHEET,
+    path: 'assets/abyss/volt_ray.png',
+    frameWidth: 64, frameHeight: 48, expectedFrames: 8, category: 'sprite',
+    animations: [
+      { key: ANIM_KEYS.VOLT_RAY_GLIDE, start: 0, end: 3, frameRate: 9, repeat: -1 },
+      { key: ANIM_KEYS.VOLT_RAY_CHARGE, start: 4, end: 5, frameRate: 13, repeat: -1 },
+      { key: ANIM_KEYS.VOLT_RAY_DIVE, start: 6, end: 7, frameRate: 16, repeat: -1 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.DEPTH_MINE_SHEET,
+    path: 'assets/abyss/depth_mine.png',
+    frameWidth: 48, frameHeight: 48, expectedFrames: 8, category: 'sprite',
+    animations: [
+      { key: ANIM_KEYS.DEPTH_MINE_HOVER, start: 0, end: 3, frameRate: 9, repeat: -1 },
+      { key: ANIM_KEYS.DEPTH_MINE_CHARGE, start: 4, end: 5, frameRate: 13, repeat: -1 },
+      { key: ANIM_KEYS.DEPTH_MINE_SHOOT, start: 6, end: 7, frameRate: 14, repeat: -1 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.LEVIATHAN,
+    path: 'assets/abyss/leviathan.png',
+    frameWidth: 192, frameHeight: 152, expectedFrames: 16, category: 'sprite',
+    animations: [
+      { key: ANIM_KEYS.LEVIATHAN_SWIM, start: 0, end: 3, frameRate: 8, repeat: -1 },
+      { key: ANIM_KEYS.LEVIATHAN_CHARGE, start: 4, end: 5, frameRate: 9, repeat: -1 },
+      { key: ANIM_KEYS.LEVIATHAN_FIRE, start: 6, end: 7, frameRate: 14, repeat: -1 },
+      { key: ANIM_KEYS.LEVIATHAN_DAMAGED_SWIM, start: 8, end: 11, frameRate: 8, repeat: -1 },
+      { key: ANIM_KEYS.LEVIATHAN_DAMAGED_CHARGE, start: 12, end: 13, frameRate: 9, repeat: -1 },
+      { key: ANIM_KEYS.LEVIATHAN_DAMAGED_FIRE, start: 14, end: 15, frameRate: 14, repeat: -1 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.S4_DYNAMO,
+    path: 'assets/abyss/dynamo.png',
+    frameWidth: 56, frameHeight: 48, expectedFrames: 12, category: 'sprite',
+    animations: [
+      { key: ANIM_KEYS.DYNAMO_SPIN, start: 0, end: 3, frameRate: 8, repeat: -1 },
+      { key: ANIM_KEYS.DYNAMO_CHARGE, start: 4, end: 7, frameRate: 14, repeat: -1 },
+      { key: ANIM_KEYS.DYNAMO_ARC, start: 8, end: 11, frameRate: 20, repeat: -1 },
+    ],
+  },
+  {
+    key: ASSET_KEYS.S4_FISH,
+    path: 'assets/abyss/fish.png',
+    frameWidth: 24, frameHeight: 12, expectedFrames: 4, category: 'sprite',
+    animations: [{ key: ANIM_KEYS.FISH_SWIM, start: 0, end: 3, frameRate: 7, repeat: -1 }],
+  },
   createCharacterWeaponSheetDef(
     ASSET_KEYS.NACHO_PISTOL,
     'assets/sprites/nacho_pistol.png'
@@ -702,12 +904,7 @@ export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
     expectedFrames: 10,
     category: 'sprite',
     bottomPad: 0,
-    animations: [
-      { key: ANIM_KEYS.MECH_IDLE, start: 0, end: 1, frameRate: 4, repeat: -1 },
-      { key: ANIM_KEYS.MECH_WALK, start: 2, end: 5, frameRate: 7, repeat: -1 },
-      { key: ANIM_KEYS.MECH_TELEGRAPH, start: 6, end: 7, frameRate: 12, repeat: -1 },
-      { key: ANIM_KEYS.MECH_SHOOT, start: 8, end: 9, frameRate: 12, repeat: 0 },
-    ],
+    animations: walkerAnimations,
   },
   {
     key: ASSET_KEYS.ALLY_SHEET,

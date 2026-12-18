@@ -1,3 +1,4 @@
+import { STAGE_4 } from './abyss';
 import {
   CRATE_CONFIG,
   ENEMY_CONFIG,
@@ -13,9 +14,10 @@ import type {
   WaveZoneDef,
 } from '../systems/WaveManager';
 
-export type StageId = 1 | 2;
+// Side-scrolling stages share GameScene. The convoy uses its own scene.
+export type StageId = 1 | 2 | 4;
 export type CampaignNextStageId = 2 | 3;
-export type BossType = 'TERRA_DREADNOUGHT' | 'VULCAN_02';
+export type BossType = 'TERRA_DREADNOUGHT' | 'VULCAN_02' | 'LEVIATHAN';
 
 export interface CarryOverState {
   score: number;
@@ -130,7 +132,7 @@ export interface StageConfig {
   readonly worldWidth: number;
   readonly spawnX: number;
   readonly spawnY: number;
-  readonly nextStageId: CampaignNextStageId;
+  readonly nextStageId: CampaignNextStageId | null;
   readonly palette: StagePalette;
   readonly groundSegments: ReadonlyArray<GroundSegmentDef>;
   readonly lavaPits: ReadonlyArray<LavaPitDef>;
@@ -246,7 +248,7 @@ export const STAGE_1: StageConfig = {
   allies: [
     { x: 256, y: 186, drop: 'SHOTGUN' },
     { x: 896, y: 136, drop: 'ROCKET' },
-    { x: 1748, y: GROUND_Y, drop: 'LASER' },
+    { x: 1668, y: 146, drop: 'LASER' },
     { x: 3080, y: 144, drop: 'SHOTGUN' },
     { x: 3884, y: 144, drop: 'ROCKET' },
   ],
@@ -259,9 +261,9 @@ export const STAGE_1: StageConfig = {
       waves: [
         [
           { kind: 'SHIELD_TROOPER', offsetX: 468, y: GROUND_Y },
-          { kind: 'RIFLEMAN', offsetX: 435, y: GROUND_Y, delayMs: 300 },
-          { kind: 'SPIDER_DRONE', offsetX: 460, y: 106, delayMs: 500 },
-          { kind: 'RIFLEMAN', offsetX: 20, y: GROUND_Y, delayMs: 950 },
+          { kind: 'RIFLEMAN', offsetX: 362, y: GROUND_Y, delayMs: 490 },
+          { kind: 'SPIDER_DRONE', offsetX: 436, y: 106, delayMs: 1430 },
+          { kind: 'RIFLEMAN', offsetX: 20, y: GROUND_Y, delayMs: 2340 },
         ],
         [
           { kind: 'RIFLEMAN', offsetX: 468, y: GROUND_Y },
@@ -277,10 +279,10 @@ export const STAGE_1: StageConfig = {
       lockScrollX: 1340,
       waves: [
         [
-          { kind: 'RIFLEMAN', offsetX: 468, y: GROUND_Y },
+          { kind: 'RIFLEMAN', offsetX: 88, y: 184, patrolMinOffset: 68, patrolMaxOffset: 136 },
           { kind: 'SHIELD_TROOPER', offsetX: 440, y: GROUND_Y, delayMs: 350 },
-          { kind: 'SPIDER_DRONE', offsetX: 458, y: 108, delayMs: 500 },
-          { kind: 'RIFLEMAN', offsetX: 18, y: GROUND_Y, delayMs: 850 },
+          { kind: 'SPIDER_DRONE', offsetX: 458, y: 108, delayMs: 970 },
+          { kind: 'RIFLEMAN', offsetX: 18, y: GROUND_Y, delayMs: 1410 },
         ],
         [
           { kind: 'SHIELD_TROOPER', offsetX: 18, y: GROUND_Y },
@@ -298,14 +300,15 @@ export const STAGE_1: StageConfig = {
         [
           {
             kind: 'MECH_WALKER',
-            offsetX: 465,
+            offsetX: 400,
+            delayMs: 1000,
             y: GROUND_Y,
             patrolMinOffset: 245,
             patrolMaxOffset: 432,
           },
-          { kind: 'RIFLEMAN', offsetX: 420, y: GROUND_Y, delayMs: 550 },
-          { kind: 'SPIDER_DRONE', offsetX: 456, y: 100, delayMs: 950 },
-          { kind: 'RIFLEMAN', offsetX: 22, y: GROUND_Y, delayMs: 1350 },
+          { kind: 'RIFLEMAN', offsetX: 98, y: 184, patrolMinOffset: 78, patrolMaxOffset: 115, delayMs: 3140 },
+          { kind: 'SPIDER_DRONE', offsetX: 396, y: 100, delayMs: 3950 },
+          { kind: 'RIFLEMAN', offsetX: 22, y: GROUND_Y, delayMs: 4830 },
         ],
       ],
     },
@@ -335,8 +338,8 @@ export const STAGE_1: StageConfig = {
       lockScrollX: 3560,
       waves: [
         [
-          { kind: 'RIFLEMAN', offsetX: 468, y: GROUND_Y },
-          { kind: 'RIFLEMAN', offsetX: 24, y: GROUND_Y, delayMs: 300 },
+          { kind: 'RIFLEMAN', offsetX: 94, y: 186, patrolMinOffset: 78, patrolMaxOffset: 120 },
+          { kind: 'RIFLEMAN', offsetX: 24, y: GROUND_Y, delayMs: 520 },
           {
             kind: 'MECH_WALKER',
             offsetX: 465,
@@ -345,7 +348,7 @@ export const STAGE_1: StageConfig = {
             patrolMaxOffset: 432,
             delayMs: 600,
           },
-          { kind: 'RIFLEMAN', offsetX: 435, y: GROUND_Y, delayMs: 1100 },
+          { kind: 'RIFLEMAN', offsetX: 183, y: 186, patrolMinOffset: 163, patrolMaxOffset: 191, delayMs: 2090 },
         ],
         [
           { kind: 'SHIELD_TROOPER', offsetX: 468, y: GROUND_Y },
@@ -840,16 +843,14 @@ export const STAGE_2: StageConfig = {
 export const STAGES: Record<StageId, StageConfig> = {
   1: STAGE_1,
   2: STAGE_2,
+  4: STAGE_4,
 };
 
 export function getStageConfig(stageId?: number): StageConfig {
-  if (stageId === 2) {
-    return STAGE_2;
-  }
-  return STAGE_1;
+  return stageId === 2 || stageId === 4 ? STAGES[stageId] : STAGE_1;
 }
 
-export function getInitialStageFromUrl(): 1 | CampaignNextStageId {
+export function getInitialStageFromUrl(): StageId | 3 {
   if (typeof window === 'undefined') return 1;
   const params = new URLSearchParams(window.location.search);
   if (import.meta.env.VITE_CONVOY_PREVIEW === '1' && params.get('preview') === 'convoy') {
@@ -859,5 +860,6 @@ export function getInitialStageFromUrl(): 1 | CampaignNextStageId {
   const stage = params.get('stage');
   if (stage === '2') return 2;
   if (stage === '3') return 3;
+  if (stage === '4') return 4;
   return 1;
 }

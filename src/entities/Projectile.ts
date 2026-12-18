@@ -268,6 +268,9 @@ export class Grenade extends Phaser.Physics.Arcade.Sprite {
 }
 
 export class BossMortar extends Phaser.Physics.Arcade.Sprite {
+  private warning?: Phaser.GameObjects.Graphics;
+  private impact?: {x: number; y: number};
+  private flightMs = 0;
   private exploded = false;
   private rotateToVelocity = false;
   private smokeCooldownMs = 0;
@@ -278,6 +281,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
   constructor(scene: Phaser.Scene, x: number, y: number) {
     super(scene, x, y, TEXTURE_KEYS.BOSS_MORTAR);
     this.setDepth(DEPTHS.PROJECTILES);
+    this.once(Phaser.GameObjects.Events.DESTROY, () => this.warning?.destroy());
   }
 
   public launch(
@@ -291,10 +295,14 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
       rotateToVelocity?: boolean;
       blastRadius?: number;
       passThroughPlatforms?: boolean;
+      impact?: {x: number; y: number};
       onSmoke?: (x: number, y: number) => void;
     }
   ): void {
     this.exploded = false;
+    this.impact = options?.impact;
+    this.flightMs = 0;
+    if (this.impact) this.warning ??= this.scene.add.graphics().setDepth(DEPTHS.FX);
     this.setTexture(options?.textureKey ?? TEXTURE_KEYS.BOSS_MORTAR);
     this.rotateToVelocity = options?.rotateToVelocity ?? false;
     this.blastRadius = options?.blastRadius ?? 28;
@@ -315,6 +323,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
   public markExploded(): boolean {
     if (this.exploded || !this.active) return false;
     this.exploded = true;
+    this.warning?.clear();
     this.smokeCallback = null;
     this.disableBody(true, true);
     return true;
@@ -325,6 +334,18 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
     if (!this.active) return;
 
     const body = this.body as Phaser.Physics.Arcade.Body;
+    if (this.impact && this.warning) {
+      this.flightMs += delta;
+      const {x,y} = this.impact;
+      const g = this.warning.clear();
+      const color = Math.floor(this.flightMs / 65) % 2 ? 0xfef08a : 0xef4444;
+      g.fillStyle(color).fillTriangle(x-6,36,x+6,36,x,45);
+      g.lineStyle(1,0xef4444,0.85).lineBetween(x,45,x,y);
+      for (const sign of [-1,1]) {
+        const edge = x + sign*this.blastRadius;
+        g.lineStyle(2,color).lineBetween(edge,y-7,edge,y).lineBetween(edge,y,edge-sign*6,y);
+      }
+    }
     if (this.rotateToVelocity) {
       // Missile art points straight down (+PI/2), so align rotation to velocity vector
       this.setRotation(Math.atan2(body.velocity.y, body.velocity.x) - Math.PI / 2);
@@ -348,6 +369,7 @@ export class BossMortar extends Phaser.Physics.Arcade.Sprite {
       this.y > GAME_CONFIG.WORLD_HEIGHT + 32
     ) {
       this.exploded = true;
+      this.warning?.clear();
       this.smokeCallback = null;
       this.disableBody(true, true);
     }

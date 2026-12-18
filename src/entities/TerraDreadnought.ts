@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
-import { ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
+import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
+import { TERRA_PORTS, terraMount, bunkerEntry, ramOffset, hitsReactor } from '../systems/mineMath';
+import { throwMetal } from '../systems/MineDecor';
+import { soundManager } from '../systems/SoundManager';
 import {
   DEPTHS,
   ENEMY_CONFIG,
   GAME_CONFIG,
   TEXTURE_KEYS,
 } from '../config/constants';
-import { applyAnchoredHitbox } from '../utils/spriteHelpers';
+import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 import {
   getTerraIdleNextActionAt,
   isActionDue,
@@ -31,6 +34,7 @@ export interface BossMortarRequest {
 }
 
 export interface BossCallbacks extends EnemyCallbacks {
+  onCritical: (x: number,y: number) => void;
   onMortar: (req: BossMortarRequest) => void;
   onBeamChargeStart: () => void;
   onBeamFireStart: () => void;
@@ -49,6 +53,18 @@ export class TerraDreadnought extends Enemy {
   private shotsRemaining = 0;
   private attackCycleIndex = 0;
   private nextSmokeAt = 0;
+  private readonly turret?: Phaser.GameObjects.Image;
+  private recoilAt = -Infinity;
+  private recoilGun = 0;
+  private mount = terraMount(0, 0, Infinity, false);
+  private nextClank = 0;
+  private lastCrit = -Infinity;
+  private ramAt = -1;
+  private ramPending = false;
+  private coreOpen = false;
+  private brake = false;
+  private chargeAt = 0;
+  private entryAt = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -57,9 +73,9 @@ export class TerraDreadnought extends Enemy {
   ) {
     super(
       scene,
-      ENEMY_CONFIG.TERRA_DREADNOUGHT.ENTRY_X,
+      ENEMY_CONFIG.TERRA_DREADNOUGHT.BUNKER_X,
       y,
-      TEXTURE_KEYS.BOSS_HULL,
+      isRealAssetLoaded(ASSET_KEYS.MINE_TERRA) ? ASSET_KEYS.MINE_TERRA : TEXTURE_KEYS.BOSS_HULL,
       ENEMY_CONFIG.TERRA_DREADNOUGHT.HP,
       ENEMY_CONFIG.TERRA_DREADNOUGHT.SCORE,
       callbacks
@@ -83,8 +99,15 @@ export class TerraDreadnought extends Enemy {
     );
 
     this.facing = -1;
+    if (isRealAssetLoaded(ASSET_KEYS.MINE_TURRET) && safePlay(this, ANIM_KEYS.TERRA_ROLL)) {
+      this.turret = scene.add.image(this.x, this.y - 116, ASSET_KEYS.MINE_TURRET, this.mount.frame)
+        .setOrigin(0.5, 0).setDepth(DEPTHS.ENEMIES + 0.2);
+    } else if (isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY)) {
+      this.setTexture(ASSET_KEYS.BOSS1_BODY);
+    }
     this.fxGraphics = scene.add.graphics().setDepth(DEPTHS.FX + 1);
     this.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.turret?.destroy();
       if (this.fxGraphics.scene) {
         this.fxGraphics.destroy();
       }
@@ -102,22 +125,30 @@ export class TerraDreadnought extends Enemy {
   }
 
   public override takeDamage(amount: number, source: DamageSource): HitResult {
-    // Allow hits as soon as the front hull enters the visible arena
-    if (this.aiState === 'entering' && this.x > GAME_CONFIG.WORLD_WIDTH + 20) {
-      return 'ignored';
-    }
+    if (this.aiState === 'entering') return 'ignored';
 
-    const result = super.takeDamage(amount, source);
+    const coreX = this.x + TERRA_PORTS.reactor.x;
+    const coreY = this.y + TERRA_PORTS.reactor.y;
+    const critical = this.coreOpen && hitsReactor(coreX, coreY, source);
+    if (critical && this.lastCrit+500 < this.lastUpdate) {
+      this.lastCrit = this.lastUpdate;
+      this.bossCallbacks.onCritical(coreX, coreY);
+    }
+    const result = super.takeDamage(critical ? amount*2 : amount, source);
     if (result === 'damaged') {
       if (!this.enraged && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
         this.enraged = true;
-        if (isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY)) {
+        throwMetal(this.scene, coreX, coreY, 11);
+        this.ramPending = true;
+        if (this.turret) {
+          safePlay(this, ANIM_KEYS.TERRA_BREACH);
+        } else if (isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY)) {
           this.baseTint = 0xffa8a8;
           this.setTint(this.baseTint);
         } else {
           this.setTexture(TEXTURE_KEYS.BOSS_HULL_DAMAGED);
         }
-        this.bossCallbacks.onPhase2Triggered(this.x - 16, this.y - 58);
+        this.bossCallbacks.onPhase2Triggered(coreX, coreY);
       }
       this.bossCallbacks.onHpChanged(
         Math.max(0, this.hp),
@@ -130,12 +161,106 @@ export class TerraDreadnought extends Enemy {
 
   protected override onActivated(time: number): void {
     this.aiState = 'entering';
-    this.nextActionAt = time + 1200;
+    this.entryAt = time;
+    (this.body as Phaser.Physics.Arcade.Body).enable = false;
+    this.rollOut(time);
+  }
+
+  private lastUpdate = 0;
+
+  private rollOut(time: number): void {
+    const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
+    const pose = bunkerEntry(time - this.entryAt);
+    // The gate interior is at BG_MID + 2 and the moving shutter at BG_MID + 3.
+    const depth = pose.outside ? DEPTHS.ENEMIES : DEPTHS.BG_MID + 2.4;
+    const tint = pose.brightness * 0x010101;
+    this.anims.timeScale = 0.3 + pose.travel;
+    this.x = cfg.BUNKER_X + (cfg.HOME_X - cfg.BUNKER_X) * pose.travel;
+    this.y = GAME_CONFIG.GROUND_Y - pose.lift;
+    this.setDepth(depth).setScale(pose.scale).setTint(tint);
+    this.turret?.setPosition(this.x, this.y - 116 * pose.scale)
+      .setScale(pose.scale).setDepth(depth + 0.2).setTint(tint);
+    if (pose.outside && time >= this.nextClank) {
+      this.nextClank = time + 185;
+      soundManager.playMachinery('step');
+      this.callbacks.onSmoke?.(this.x + 46 * pose.scale, this.y - 4);
+    }
+    if (!pose.done) return;
+    this.clearTint();
+    this.turret?.clearTint();
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.reset(this.x, this.y);
+    body.enable = true;
+    this.scene.cameras.main.shake(170, 0.007);
+    for (const dx of [-51, -34, 34, 51]) this.callbacks.onSmoke?.(this.x + dx, this.y - 3);
+    this.aiState = 'idle';
+    this.nextActionAt = time + 900;
+  }
+
+  private animateHull(time: number, player: Player, rolling: boolean, reversing = false): void {
+    this.anims.timeScale = rolling ? 1.25 : 1;
+    this.y = GAME_CONFIG.GROUND_Y + (rolling ? Math.round(Math.sin(time/48)*1.4) : 0);
+    this.coreOpen = this.enraged && this.ramAt < 0 &&
+      (this.aiState === 'idle' || this.aiState === 'beam_charge' || this.aiState === 'beam_fire');
+    if (this.turret) {
+      const aim = Math.atan2(
+        this.y + TERRA_PORTS.pivot.y - player.getTorsoY(),
+        Math.max(30, this.x + TERRA_PORTS.pivot.x - player.x)
+      );
+      this.mount = terraMount(aim, this.recoilGun, time - this.recoilAt, this.enraged);
+      this.turret.setPosition(this.x, this.y - 116).setFrame(this.mount.frame);
+      if (this.tintFill) this.turret.setTintFill(0xffffff);
+      else this.turret.clearTint();
+      if (rolling) {
+        if (reversing) this.anims.playReverse(ANIM_KEYS.TERRA_RAM, true);
+        else safePlay(this, ANIM_KEYS.TERRA_RAM);
+      } else if (this.enraged) {
+        safePlay(this, this.coreOpen ? ANIM_KEYS.TERRA_ACTIVE : ANIM_KEYS.TERRA_BREACH);
+      } else {
+        safePlay(this, ANIM_KEYS.TERRA_IDLE);
+      }
+    }
+    if ((rolling || this.enraged) && time >= this.nextClank) {
+      this.nextClank = time + (rolling ? 140 : 310);
+      this.callbacks.onSmoke?.(this.x+50, this.y-5);
+      if (rolling) soundManager.playMachinery('step');
+      for (let i=0;i<5;i++) {
+        const x = this.x+Phaser.Math.Between(-47,52);
+        this.fxGraphics.lineStyle(1,0xffb029).lineBetween(x,this.y-4,x+7,this.y-9);
+      }
+    }
+  }
+
+  private ram(time: number, player: Player): void {
+    const age = time-this.ramAt;
+    this.x = ENEMY_CONFIG.TERRA_DREADNOUGHT.HOME_X-ramOffset(age);
+    const reversing = age >= 1930 && age < 3030;
+    const advancing = age >= 920 && age < 1660;
+    this.animateHull(time, player, advancing || reversing, reversing);
+    if (age<920) {
+      const x = this.x-63;
+      const y = this.y-15;
+      this.fxGraphics.lineStyle(20,0xef3215,0.09+age/8000).lineBetween(x,y,x-135,y);
+      for (let i=0;i<4;i++) {
+        const dx = x-((age*0.12+i*33)%132);
+        this.fxGraphics.lineStyle(2,0xffda70).lineBetween(dx,y-5,dx-6,y).lineBetween(dx-6,y,dx,y+5);
+      }
+      this.fxGraphics.fillStyle(0xff3800,0.7).fillCircle(this.x + TERRA_PORTS.beam.x, this.y + TERRA_PORTS.beam.y, 6+age/95);
+    } else if (!this.brake && age>=1660) {
+      this.brake=true;
+      soundManager.playMachinery('vent');
+      this.scene.cameras.main.shake(180,0.009);
+      for (let i=0;i<8;i++) this.callbacks.onSmoke?.(this.x-57,this.y-i*3);
+    }
+    if (age>=3030) {
+      this.ramAt=-1;
+      this.enterIdle(time);
+    }
   }
 
   protected override updateAI(
     time: number,
-    delta: number,
+    _delta: number,
     player: Player,
     cameraScrollX: number
   ): void {
@@ -143,10 +268,19 @@ export class TerraDreadnought extends Enemy {
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false);
     body.setVelocity(0, 0);
-    this.y = GAME_CONFIG.GROUND_Y;
     this.fxGraphics.clear();
+    if (this.aiState === 'entering') {
+      this.rollOut(time);
+      return;
+    }
+    this.y = GAME_CONFIG.GROUND_Y;
 
     if (player.getIsDead()) {
+      return;
+    }
+    this.lastUpdate = time;
+    if (this.ramAt >= 0) {
+      this.ram(time, player);
       return;
     }
 
@@ -159,23 +293,13 @@ export class TerraDreadnought extends Enemy {
       );
     }
 
-    // 1. Dramatic entry roll-in from right edge
-    if (this.aiState === 'entering') {
-      this.x = Math.max(cfg.HOME_X, this.x - cfg.ENTRY_SPEED * (delta / 1000));
-      if (this.x <= cfg.HOME_X) {
-        this.x = cfg.HOME_X;
-        this.aiState = 'idle';
-        this.nextActionAt = time + 900;
-      }
-      return;
-    }
-
     // Subtle mechanical engine vibration around HOME_X
     const rumbleOffset =
       this.aiState === 'beam_fire'
         ? Math.sin(time * 0.09) * 1.6
         : Math.sin(time * 0.025) * 0.7;
     this.x = cfg.HOME_X + rumbleOffset;
+    this.animateHull(time,player,false);
 
     // 2. Idle pause before picking next attack pattern
     if (this.aiState === 'idle') {
@@ -187,18 +311,15 @@ export class TerraDreadnought extends Enemy {
 
     // 3a. Pattern A Telegraph: Twin Turret Charge Glow
     const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
-    const turretX = this.x - (hasRealBoss ? 44 : 56);
-    const turretYTop = this.y - (hasRealBoss ? 60 : 74);
-    const turretYBot = this.y - (hasRealBoss ? 55 : 66);
-
+    const [upper, lower] = this.mount.mouths;
     if (this.aiState === 'cannon_charge') {
       const pulse = Math.floor(time / 60) % 2 === 0;
       this.fxGraphics.fillStyle(0xf97316, pulse ? 0.9 : 0.45);
-      this.fxGraphics.fillCircle(turretX, turretYTop, pulse ? 6 : 4);
-      this.fxGraphics.fillCircle(turretX, turretYBot, pulse ? 6 : 4);
+      this.fxGraphics.fillCircle(this.x + upper.x, this.y + upper.y, pulse ? 6 : 4);
+      this.fxGraphics.fillCircle(this.x + lower.x, this.y + lower.y, pulse ? 6 : 4);
       this.fxGraphics.fillStyle(0xffffff, 1);
-      this.fxGraphics.fillCircle(turretX, turretYTop, 2);
-      this.fxGraphics.fillCircle(turretX, turretYBot, 2);
+      this.fxGraphics.fillCircle(this.x + upper.x, this.y + upper.y, 2);
+      this.fxGraphics.fillCircle(this.x + lower.x, this.y + lower.y, 2);
 
       const step = stepTerraTelegraph(
         'cannon_charge',
@@ -228,18 +349,13 @@ export class TerraDreadnought extends Enemy {
     }
 
     // 4a. Pattern B Telegraph: Mortar Pod Warning Glow
-    const mortarY = this.y - (hasRealBoss ? 82 : 115);
-    const mortarX1 = this.x - 4;
-    const mortarX2 = this.x + (hasRealBoss ? 12 : 18);
-
     if (this.aiState === 'mortar_charge') {
       const pulse = Math.floor(time / 65) % 2 === 0;
-      this.fxGraphics.fillStyle(0xfbbf24, pulse ? 0.95 : 0.4);
-      this.fxGraphics.fillCircle(mortarX1, mortarY, pulse ? 7 : 4);
-      this.fxGraphics.fillCircle(mortarX2, mortarY, pulse ? 7 : 4);
-      this.fxGraphics.fillStyle(0xffffff, 1);
-      this.fxGraphics.fillCircle(mortarX1, mortarY, 2);
-      this.fxGraphics.fillCircle(mortarX2, mortarY, 2);
+      for (const i of [0, 1]) {
+        const port = this.mortarPort(i);
+        this.fxGraphics.fillStyle(0xfbbf24, pulse ? 0.95 : 0.4).fillCircle(port.x, port.y, pulse ? 7 : 4);
+        this.fxGraphics.fillStyle(0xffffff, 1).fillCircle(port.x, port.y, 2);
+      }
 
       const step = stepTerraTelegraph(
         'mortar_charge',
@@ -269,15 +385,21 @@ export class TerraDreadnought extends Enemy {
     }
 
     // 5. Pattern C1: Lower-Deck Plasma Cutter Charge (telegraph to climb scaffolding!)
-    const emitterX = this.x - (hasRealBoss ? 60 : 42);
-    const beamY = GAME_CONFIG.GROUND_Y - (hasRealBoss ? 27 : 24); // Aligned to lower laser eye lens
+    const emitterX = this.x + (this.turret ? TERRA_PORTS.beam.x : hasRealBoss ? -60 : -42);
+    const beamY = GAME_CONFIG.GROUND_Y + (this.turret ? TERRA_PORTS.beam.y : hasRealBoss ? -27 : -24);
 
     if (this.aiState === 'beam_charge') {
-      const pulse = Math.floor(time / 70) % 2 === 0;
-      this.fxGraphics.lineStyle(pulse ? 2 : 1, pulse ? 0xfef08a : 0xef4444, 0.9);
+      const pulse = Math.floor(time / 65) % 2 === 0;
+      const heat = Phaser.Math.Clamp((time-this.chargeAt)/(this.nextActionAt-this.chargeAt),0,1);
+      for (let r=12;r>=2;r-=2) {
+        this.fxGraphics.lineStyle(r*2,0xf73119,0.036+heat*0.038)
+          .lineBetween(cameraScrollX,beamY,emitterX,beamY);
+      }
+      this.fxGraphics.lineStyle(1, pulse ? 0xfef08a : 0xef4444, 0.74);
       this.fxGraphics.lineBetween(cameraScrollX, beamY, emitterX, beamY);
-      this.fxGraphics.fillStyle(0xef4444, 0.85);
-      this.fxGraphics.fillCircle(emitterX, beamY, pulse ? 10 : 7);
+      this.fxGraphics.fillStyle(0xf97316, 0.85);
+      this.fxGraphics.fillCircle(emitterX, beamY, 7 + heat*9);
+      this.fxGraphics.fillStyle(0xfef08a).fillCircle(emitterX,beamY,4+heat*6);
       this.fxGraphics.fillStyle(0xffffff, 1);
       this.fxGraphics.fillCircle(emitterX, beamY, pulse ? 5 : 3);
 
@@ -331,6 +453,13 @@ export class TerraDreadnought extends Enemy {
   }
 
   private startNextAttack(time: number): void {
+    if (this.ramPending) {
+      this.ramPending = false;
+      this.ramAt=time;
+      this.brake=false;
+      soundManager.playMachinery('alarm');
+      return;
+    }
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
     const selection = selectNextTerraAttack(
       time,
@@ -345,6 +474,7 @@ export class TerraDreadnought extends Enemy {
       this.shotsRemaining = selection.shotsRemaining;
     }
     if (selection.aiState === 'beam_charge') {
+      this.chargeAt = time;
       this.bossCallbacks.onBeamChargeStart();
     }
   }
@@ -357,16 +487,12 @@ export class TerraDreadnought extends Enemy {
   private fireCannonSalvo(player: Player): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
     const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
-    const muzzleX = this.x - (hasRealBoss ? 44 : 56);
-    const muzzleY =
-      this.y -
-      (hasRealBoss
-        ? this.shotsRemaining % 2 === 0
-          ? 60
-          : 55
-        : this.shotsRemaining % 2 === 0
-          ? 74
-          : 66);
+    const index = this.shotsRemaining % 2;
+    this.recoilGun = index;
+    this.recoilAt = this.lastUpdate;
+    const mouth = this.mount.mouths[index];
+    const muzzleX = this.x + (this.turret ? mouth.x : hasRealBoss ? -53 : -56);
+    const muzzleY = this.y + (this.turret ? mouth.y : hasRealBoss ? -65 + index * 5 : -74);
     const targetY = player.getTorsoY();
 
     const rawAngle = Phaser.Math.Angle.Between(
@@ -391,12 +517,16 @@ export class TerraDreadnought extends Enemy {
     });
   }
 
+  private mortarPort(index: number): { x: number; y: number } {
+    const port = TERRA_PORTS.mortars[index];
+    if (this.turret) return { x: this.x + port.x, y: this.y + port.y };
+    const original = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
+    return { x: this.x + (index === 0 ? -4 : original ? 12 : 18), y: this.y - (original ? 82 : 114) };
+  }
+
   private launchMortarShell(player: Player, cameraScrollX: number): void {
     const cfg = ENEMY_CONFIG.TERRA_DREADNOUGHT;
-    const hasRealBoss = isRealAssetLoaded(ASSET_KEYS.BOSS1_BODY);
-    const launchX =
-      this.x + (this.shotsRemaining % 2 === 0 ? -4 : hasRealBoss ? 12 : 18);
-    const launchY = this.y - (hasRealBoss ? 82 : 114);
+    const { x: launchX, y: launchY } = this.mortarPort(this.shotsRemaining % 2);
 
     const targetX = Phaser.Math.Clamp(
       player.x + Phaser.Math.Between(-36, 36),

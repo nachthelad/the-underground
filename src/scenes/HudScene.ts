@@ -1976,7 +1976,8 @@ export class HudScene extends Phaser.Scene {
     this.weaponText.setTint(this.getWeaponTint(snapshot.weaponBadge));
     this.ammoText.setText(ammoStr);
     this.ammoText.setX(this.weaponText.x + this.weaponText.width + 8);
-    this.bombText.setText(`BOMB ${snapshot.bombs}`);
+    this.bombText.setText(`BOMB ${snapshot.bombs}${snapshot.sonar ? ' [SONAR]' : ''}`);
+    this.bombText.setTint(snapshot.sonar ? 0x67e8f9 : 0xa3e635);
     this.timeText.setText(`TIME ${paddedTime}`);
     this.timeText.setTint(0xfbbf24);
     this.stageText.setText(snapshot.stage);

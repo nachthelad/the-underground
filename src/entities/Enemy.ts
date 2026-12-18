@@ -131,6 +131,16 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
     return 'damaged';
   }
 
+  /** Let a white hit flash finish before showing the current charge color. */
+  protected setChargeTint(heat: number): void {
+    const tint = heat > 0 ? Phaser.Display.Color.GetColor(
+      255, 255 - Math.round(148 * heat), 255 - Math.round(161 * heat)
+    ) : null;
+    if (this.baseTint === tint) return;
+    this.baseTint = tint;
+    if (!this.tintFill) this.restoreBaseTint();
+  }
+
   protected restoreBaseTint(): void {
     if (this.baseTint !== null) {
       this.setTint(this.baseTint);

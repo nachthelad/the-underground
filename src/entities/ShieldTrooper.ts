@@ -6,6 +6,7 @@ import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 import {
   Enemy,
   type DamageSource,
+  type HitResult,
   type EnemyCallbacks,
 } from './Enemy';
 import type { Player } from './Player';
@@ -28,6 +29,8 @@ export class ShieldTrooper extends Enemy {
   private burstRemaining = 0;
   private nextActionAt = 0;
   private shootAnimUntil = 0;
+  private dent?: Phaser.GameObjects.Image;
+  private recoil = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -92,6 +95,19 @@ export class ShieldTrooper extends Enemy {
     this.nextActionAt = time + this.firstShotDelayMs;
   }
 
+  public override takeDamage(amount: number, source: DamageSource): HitResult {
+    const result = super.takeDamage(amount, source);
+    if (result === 'blocked' && this.usesRealSheet) {
+      if (!this.dent) {
+        this.dent = this.scene.add.image(this.x + this.facing*15, this.y-22, ASSET_KEYS.MINE_DENT)
+          .setDepth(this.depth+0.1).setScale(0.68);
+        this.once(Phaser.GameObjects.Events.DESTROY, () => this.dent?.destroy());
+      }
+      this.recoil = 105;
+    }
+    return result;
+  }
+
   protected override isHitBlocked(source: DamageSource): boolean {
     // Explosions, Laser and melee strikes always bypass the riot shield
     if (
@@ -127,6 +143,13 @@ export class ShieldTrooper extends Enemy {
     cameraScrollX: number
   ): void {
     const body = this.body as Phaser.Physics.Arcade.Body;
+
+    if (this.dent) {
+      this.recoil = Math.max(0,this.recoil-_delta);
+      const kick = Math.sin(this.recoil / 105 * Math.PI);
+      this.angle = -this.facing * kick * 4;
+      this.dent.setPosition(this.x+this.facing*(15-2*kick),this.y-22).setFlipX(this.flipX);
+    }
 
     if (player.getIsDead()) {
       body.setVelocityX(0);

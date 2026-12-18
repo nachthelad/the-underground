@@ -27,6 +27,7 @@ import {
   type WeaponSlot,
 } from '../systems/weaponStash';
 import { inputManager } from '../systems/InputManager';
+import { inWater, swimVelocity, TIDE } from '../systems/tide';
 import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 
 export interface PlayerFireEvent {
@@ -62,6 +63,7 @@ export interface PlayerInitialState {
 }
 
 export interface PlayerCallbacks {
+  onSwimStroke?: (x: number, y: number) => void;
   onFire: (event: PlayerFireEvent) => void;
   onGrenade: (event: PlayerGrenadeEvent) => void;
   /** Performs a melee strike; returns true if something was in reach. */
@@ -105,6 +107,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private nextFireAt = 0;
   private nextGrenadeAt = 0;
+  private nextStrokeAt = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -441,7 +444,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     time: number,
     delta: number,
     minCameraX: number,
-    maxCameraX: number
+    maxCameraX: number,
+    surfaceY?: number
   ): void {
     this.lastGameTime = time;
     const body = this.body as Phaser.Physics.Arcade.Body;
@@ -471,6 +475,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const jumpHeld = input.jump;
     const shootHeld = input.shoot;
     const grenadeJustPressed = input.bombJustPressed;
+    const swimming = surfaceY !== undefined && inWater(this.y, surfaceY);
+    if (surfaceY !== undefined) {
+      body.setGravityY(swimming ? TIDE.swimGravity - this.scene.physics.world.gravity.y : 0);
+    }
 
     // 1. Facing & horizontal movement
     let moveAxis = 0;
@@ -533,7 +541,20 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.jumpBufferTimerMs = Math.max(0, this.jumpBufferTimerMs - delta);
     }
 
-    if (this.jumpBufferTimerMs > 0 && this.coyoteTimerMs > 0) {
+    if (swimming) {
+      // A tap or swipe makes one stroke. Holding jump keeps climbing.
+      // Down + jump on a catwalk still drops through before swimming resumes.
+      const stroke = !this.isDroppingThrough(time) && time >= this.nextStrokeAt &&
+        (this.jumpBufferTimerMs > 0 || (jumpHeld && !downHeld));
+      if (stroke) {
+        this.setCrouchingState(false);
+        this.nextStrokeAt = time + TIDE.strokeInterval;
+        this.jumpBufferTimerMs = 0;
+        this.callbacks.onSwimStroke?.(this.x, this.y);
+      }
+      this.coyoteTimerMs = 0;
+      body.setVelocityY(swimVelocity(body.velocity.y, stroke, !grounded && downHeld && !jumpHeld, delta));
+    } else if (this.jumpBufferTimerMs > 0 && this.coyoteTimerMs > 0) {
       this.setCrouchingState(false);
       body.setVelocityY(PLAYER_CONFIG.JUMP_VELOCITY);
       this.coyoteTimerMs = 0;
@@ -541,8 +562,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     // Gentle variable jump release for agile platforming
-    if (!jumpHeld && body.velocity.y < -150) {
+    if (!swimming && !jumpHeld && body.velocity.y < -150) {
       body.setVelocityY(body.velocity.y * 0.86);
+    }
+    // Keep the head clear of the HUD when jumping from the top gallery.
+    if (surfaceY !== undefined && this.y <= 94 && body.velocity.y < 0) {
+      body.setVelocityY(0);
     }
 
     // 4. Clamp to arcade camera left & right boundaries (locks player inside combat arena)

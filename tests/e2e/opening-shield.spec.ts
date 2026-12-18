@@ -12,7 +12,7 @@ async function meleeHintVisible(page: Page): Promise<boolean> {
     if (!context) throw new Error('Canvas is unavailable');
     context.drawImage(image, 0, 0);
     const x = Math.floor(image.width / 2);
-    const y = Math.round(82.5 * image.height / 270);
+    const y = Math.round(240 * image.height / 270);
     const data = context.getImageData(x, y - 2, 1, 5).data;
     return [0, 4, 8, 12, 16].some((i) =>
       data[i] === 251 && data[i + 1] === 191 && data[i + 2] === 36

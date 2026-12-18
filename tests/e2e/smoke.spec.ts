@@ -67,6 +67,8 @@ test.describe('Production preview smoke & security checks', () => {
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await page.goto('/?stage=3');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await page.goto('/?stage=4');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await page.goto('/?preview=convoy');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 

@@ -1,4 +1,9 @@
 import Phaser from 'phaser';
+import { ABYSS_SIGNS, DYNAMO_SITES } from '../config/abyss';
+import { MINE_SECTORS } from '../config/mine';
+import { MineDecor, throwMetal } from '../systems/MineDecor';
+import { MineEquipment } from '../systems/MineEquipment';
+import { mortarImpact } from '../systems/mineMath';
 import {
   ANIM_KEYS,
   ASSET_KEYS,
@@ -27,6 +32,7 @@ import {
   type CarryOverState,
   type GameSceneInitData,
   type MagmaHazardDef,
+  type RoamingEnemyDef,
   type StageConfig,
 } from '../config/levels';
 import type {
@@ -36,8 +42,13 @@ import type {
   GameOverPayload,
   HudSnapshot,
   StageClearSnapshot,
+  VictorySceneData,
 } from '../config/weapons';
 import { AllyNpc } from '../entities/AllyNpc';
+import { DepthMine } from '../entities/DepthMine';
+import { Dynamo } from '../entities/Dynamo';
+import { Leviathan } from '../entities/Leviathan';
+import { VoltRay } from '../entities/VoltRay';
 import {
   Enemy,
   type EnemyCallbacks,
@@ -69,6 +80,8 @@ import {
   type VulcanProjectileRequest,
 } from '../entities/VulcanBoss';
 import { GameClock } from '../systems/GameClock';
+import { TideEffects, cityTint } from '../systems/TideEffects';
+import { TIDE } from '../systems/tide';
 import { highScoreManager } from '../systems/HighScoreManager';
 import {
   getRunModeRules,
@@ -102,7 +115,7 @@ interface CrateObject extends Phaser.Physics.Arcade.Sprite {
   dropKind?: PickupKind;
 }
 
-type ActiveBoss = TerraDreadnought | VulcanBoss;
+type ActiveBoss = TerraDreadnought | VulcanBoss | Leviathan;
 
 interface MagmaHazardRuntime {
   readonly def: MagmaHazardDef;
@@ -134,6 +147,10 @@ export class GameScene extends Phaser.Scene {
   private lavaTiles: Phaser.GameObjects.TileSprite[] = [];
   private hazardGraphics!: Phaser.GameObjects.Graphics;
   private magmaHazards: MagmaHazardRuntime[] = [];
+  private tide: TideEffects | null = null;
+  private mine: MineDecor | null = null;
+  private equipment: MineEquipment | null = null;
+  private dynamosDestroyed = 0;
 
   private crates!: Phaser.Physics.Arcade.StaticGroup;
   private projectiles!: Phaser.Physics.Arcade.Group;
@@ -216,7 +233,7 @@ export class GameScene extends Phaser.Scene {
 
   public create(): void {
     soundManager.bindAutoUnlock();
-    soundManager.playMusic(this.stageConfig.id === 2 ? 'stage2' : 'stage1');
+    soundManager.playMusic(`stage${this.stageConfig.id}`);
 
     this.cameraLockX = 0;
     this.score = this.carryOverState?.score ?? 0;
@@ -252,6 +269,7 @@ export class GameScene extends Phaser.Scene {
     this.magmaHazards = [];
     this.openingShield = null;
     this.meleeHint = null;
+    this.dynamosDestroyed = 0;
     this.idleAdvanceX = this.stageConfig.spawnX;
     this.idleTimerMs = 0;
     this.lastSafePos = {
@@ -274,12 +292,30 @@ export class GameScene extends Phaser.Scene {
     };
 
     this.createParallaxBackground();
+    this.mine = this.stageConfig.id === 1 ? new MineDecor(this, this.bgFar, this.bgMid) : null;
+    this.tide = this.stageConfig.id === 4 ? new TideEffects(this) : null;
     this.createStageGeometry();
     this.createLavaAndHazards();
     this.createCrates();
     this.createParticleEmitters();
     this.createEntityPools();
     this.createPlayer();
+    this.equipment = this.mine ? new MineEquipment(this, this.oneWayPlatforms, {
+      text: (x,y,label,color) => this.spawnFloatingText(
+        Phaser.Math.Clamp(x, this.cameraLockX+65, this.cameraLockX+415), y,label,color),
+      award: (points, life) => {
+        this.score += points;
+        this.stageOtherScore += points;
+        if (life) this.player.addLife();
+        this.emitHudState();
+      },
+      blast: (x,y,r,d) => this.triggerExplosion(x,y,r,d),
+      puff: (x,y) => {
+        this.smokeEmitter.emitParticleAt(x,y,4);
+        this.sparkEmitter.emitParticleAt(x,y,5);
+      },
+      enemies: () => this.enemies.getChildren() as Enemy[],
+    }) : null;
     this.populateStageEntities();
     this.createWaveManager();
     this.setupCollisions();
@@ -337,12 +373,20 @@ export class GameScene extends Phaser.Scene {
       ? this.cameraLockX + GAME_CONFIG.WIDTH
       : this.stageConfig.worldWidth;
 
-    this.player.updatePlayer(now, delta, this.cameraLockX, maxPlayerX);
+    if (this.tide) {
+      const wasSubmerged = this.tide.submerged;
+      this.tide.update(now, this.player, this.cameraLockX);
+      if (wasSubmerged !== this.tide.submerged) this.emitHudState();
+    }
+    this.player.updatePlayer(now, delta, this.cameraLockX, maxPlayerX, this.tide?.surfaceY);
+    if (this.isStageEnding || this.isGameOver || this.isContinueActive) return;
     this.updateLastSafePosition();
     this.waveManager.update(this.player.x);
     this.updateCamera();
     this.updateMeleeHint();
     this.updateParallax();
+    this.mine?.update(now, delta, this.cameraLockX, this.waveManager.isLocked());
+    this.equipment?.update(now, this.player.x, this.projectiles);
     this.animateLavaSurface(delta);
 
     const scrollX = this.cameras.main.scrollX;
@@ -364,8 +408,7 @@ export class GameScene extends Phaser.Scene {
         hasLava &&
         enemy.active &&
         !enemy.getIsDead() &&
-        !(enemy instanceof TerraDreadnought) &&
-        !(enemy instanceof VulcanBoss) &&
+        enemy !== this.boss &&
         enemy.y > lavaSurfaceY + 12
       ) {
         this.waveManager.notifyEnemyKilled(enemy);
@@ -510,10 +553,31 @@ export class GameScene extends Phaser.Scene {
       .setDepth(DEPTHS.BG_MID);
 
     this.add
-      .rectangle(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x080c14, 0.25)
+      .rectangle(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x080c14, this.stageConfig.id === 4 ? 0.2 : 0.25)
       .setOrigin(0)
       .setScrollFactor(0)
       .setDepth(DEPTHS.BG_MID + 0.5);
+
+    if (this.stageConfig.id === 1) {
+      for (const sector of MINE_SECTORS) {
+        createHangingSectorSign(this, sector.sign, {
+          label: sector.name, theme: sector.sign > 4320 ? 'boss' : 'industrial',
+          signY: 53, depth: DEPTHS.PLATFORMS - 1,
+        });
+      }
+      return;
+    }
+    if (this.stageConfig.id === 4) {
+      for (const [x, label] of ABYSS_SIGNS) {
+        createHangingSectorSign(this, x, {
+          label,
+          theme: x >= this.stageConfig.boss.arenaLeftX ? 'boss' : 'industrial',
+          signY: 55,
+          depth: DEPTHS.BG_MID + 1,
+        });
+      }
+      return;
+    }
 
     for (let x = 160; x < worldW; x += 400) {
       const meters = Math.round((x / 3200) * 1000);
@@ -583,6 +647,7 @@ export class GameScene extends Phaser.Scene {
     const volcanic = this.stageConfig.id === 2;
 
     const markWalkableEdge = (x: number, y: number, width: number): void => {
+      if (this.stageConfig.id === 4) return; // Inlaid directly in the brass tiles.
       surfaceEdges.fillStyle(volcanic ? 0xfed7aa : 0xbae6fd, 0.9);
       surfaceEdges.fillRect(x, y, width, 1);
       surfaceEdges.fillStyle(volcanic ? 0x9a3412 : 0x1e3a52, 0.88);
@@ -620,6 +685,11 @@ export class GameScene extends Phaser.Scene {
         .setDepth(DEPTHS.PLATFORMS);
 
       markWalkableEdge(def.x, def.y, def.width);
+      if (this.mine) {
+        for (const x of [def.x, def.x + def.width - 16]) {
+          this.add.image(x,def.y,ASSET_KEYS.MINE_CAP).setOrigin(0).setDepth(DEPTHS.PLATFORMS+1);
+        }
+      }
       if (def.solid) {
         this.groundGroup.add(tile);
         const body = tile.body as Phaser.Physics.Arcade.StaticBody;
@@ -636,7 +706,12 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Structural support trusses / scaffold poles
-    if (this.stageConfig.scaffoldPoles.length > 0) {
+    if (this.mine || this.stageConfig.id === 4) {
+      for (const pole of this.stageConfig.scaffoldPoles) {
+        this.add.tileSprite(pole.x, pole.y, 12, pole.height, this.mine ? ASSET_KEYS.MINE_POST : ASSET_KEYS.S4_POLE)
+          .setOrigin(0).setDepth(DEPTHS.PLATFORMS - 1);
+      }
+    } else if (this.stageConfig.scaffoldPoles.length > 0) {
       const poles = this.add.graphics().setDepth(DEPTHS.PLATFORMS - 1);
       poles.fillStyle(pal.scaffoldPoleColor, 0.9);
       for (const pole of this.stageConfig.scaffoldPoles) {
@@ -814,6 +889,7 @@ export class GameScene extends Phaser.Scene {
       {
         onFire: (event) => this.handlePlayerFire(event),
         onGrenade: (event) => this.handlePlayerGrenade(event),
+        onSwimStroke: (x, y) => this.tide?.stroke(x, y),
         onMelee: (event) => this.handlePlayerMelee(event),
         onInventoryChanged: () => this.emitHudState(),
         onDamaged: () => this.handlePlayerDamaged(),
@@ -836,32 +912,38 @@ export class GameScene extends Phaser.Scene {
     );
   }
 
-  private populateStageEntities(): void {
-    for (const def of this.stageConfig.roamingEnemies) {
-      let enemy: Enemy;
-      if (def.kind === 'SPIDER_DRONE') {
-        enemy = new SpiderDrone(this, def.x, def.y, this.enemyCallbacks);
-      } else if (def.kind === 'MECH_WALKER') {
-        enemy = new MechWalker(this, def.x, def.y, this.enemyCallbacks, {
-          patrolMinX: def.patrolMinX,
-          patrolMaxX: def.patrolMaxX,
-        });
-      } else if (def.kind === 'RIFLEMAN') {
-        enemy = new Rifleman(this, def.x, def.y, this.enemyCallbacks, {
-          patrolMinX: def.patrolMinX,
-          patrolMaxX: def.patrolMaxX,
-        });
-      } else {
-        const trooper = new ShieldTrooper(this, def.x, def.y, this.enemyCallbacks, {
-          variant: def.variant,
+  private createEnemy(def: RoamingEnemyDef): Enemy {
+    const { x, y, patrolMinX, patrolMaxX } = def;
+    const patrol = { patrolMinX, patrolMaxX };
+    const waterline = () => this.tide?.surfaceY ?? TIDE.low;
+    switch (def.kind) {
+      case 'VOLT_RAY':
+        return new VoltRay(this, x, y, this.enemyCallbacks, waterline, patrol);
+      case 'DEPTH_MINE':
+        return new DepthMine(this, x, y, this.enemyCallbacks, waterline, patrol);
+      case 'SPIDER_DRONE':
+        return new SpiderDrone(this, x, y, this.enemyCallbacks);
+      case 'MECH_WALKER':
+        return new MechWalker(this, x, y, this.enemyCallbacks, { ...patrol, industrial: !!this.mine });
+      case 'RIFLEMAN':
+        return new Rifleman(this, x, y, this.enemyCallbacks, patrol);
+      case 'SHIELD_TROOPER': {
+        const trooper = new ShieldTrooper(this, x, y, this.enemyCallbacks, {
+          ...patrol, variant: def.variant,
           firstShotDelayMs: def.introducesMelee ? 2600 : undefined,
-          patrolMinX: def.patrolMinX,
-          patrolMaxX: def.patrolMaxX,
         });
         if (def.introducesMelee) this.openingShield = trooper;
-        enemy = trooper;
+        return trooper;
       }
-      this.enemies.add(enemy);
+    }
+  }
+
+  private populateStageEntities(): void {
+    if (this.tide) {
+      for (const x of DYNAMO_SITES) this.enemies.add(new Dynamo(this, x, this.enemyCallbacks));
+    }
+    for (const def of this.stageConfig.roamingEnemies) {
+      this.enemies.add(this.createEnemy(def));
     }
 
     const allyCallbacks = {
@@ -905,7 +987,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     const touch = touchControls.isTouchEnabled();
-    const plate = this.add.rectangle(0, 0, 278, 31, 0x101722, 0.96)
+    const plate = this.add.rectangle(0, 0, 278, 28, 0x101722, 0.96)
       .setStrokeStyle(1, 0xfbbf24);
     const label = createPixelText(this, 0, -7, 'EL ESCUDO BLOQUEA DE FRENTE', 8, 0xfde68a)
       .setOrigin(0.5);
@@ -918,7 +1000,7 @@ export class GameScene extends Phaser.Scene {
       0xe2e8f0
     ).setOrigin(0.5);
 
-    this.meleeHint = this.add.container(GAME_CONFIG.WIDTH / 2, 99, [plate, label, instruction])
+    this.meleeHint = this.add.container(GAME_CONFIG.WIDTH / 2, 254, [plate, label, instruction])
       .setScrollFactor(0)
       .setDepth(DEPTHS.FLOATING_TEXT - 1);
   }
@@ -927,7 +1009,8 @@ export class GameScene extends Phaser.Scene {
     this.waveManager = new WaveManager(this, this.stageConfig.waveZones, {
       spawnEnemy: (spawn, lockScrollX) =>
         this.spawnWaveEnemy(spawn, lockScrollX),
-      onZoneLocked: () => {
+      onZoneLocked: zone => {
+        this.mine?.alarm(zone.id, this.gameClock.now);
         this.idleTimerMs = 0;
       },
       onZoneCleared: () => {
@@ -942,6 +1025,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleBossArenaEntered(): void {
+    this.mine?.alarm('boss-arena', this.gameClock.now);
+    if (this.tide) {
+      this.bgFar.setTint(0xbaacef);
+      this.bgMid.setTint(0xd0b5d8);
+    }
     if (typeof document !== 'undefined') {
       document.documentElement.dataset.bossArena = 'true';
     }
@@ -956,14 +1044,17 @@ export class GameScene extends Phaser.Scene {
     this.game.events.emit(HUD_EVENTS.BOSS_WARNING, payload);
 
     this.bossSpawnTimer?.remove(false);
-    this.bossSpawnTimer = this.time.delayedCall(1200, () => {
+    const delay = this.mine ? ENEMY_CONFIG.TERRA_DREADNOUGHT.ENTRY_DELAY_MS : this.tide ? 1900 : 1200;
+    this.bossSpawnTimer = this.time.delayedCall(delay, () => {
       if (this.isGameOver || this.isStageEnding || this.boss) return;
       this.spawnStageBoss();
     });
   }
 
   private spawnStageBoss(): void {
-    if (this.stageConfig.boss.type === 'VULCAN_02') {
+    if (this.stageConfig.boss.type === 'LEVIATHAN') {
+      this.spawnLeviathan();
+    } else if (this.stageConfig.boss.type === 'VULCAN_02') {
       this.spawnVulcanBoss();
     } else {
       this.spawnTerraDreadnought();
@@ -975,6 +1066,7 @@ export class GameScene extends Phaser.Scene {
     const boss = new TerraDreadnought(this, GAME_CONFIG.GROUND_Y, {
       ...this.enemyCallbacks,
       onMortar: (req) => this.handleBossMortar(req),
+      onCritical: (x,y) => this.spawnFloatingText(x-18,y-22,'REACTOR x2','#ffe375'),
       onBeamChargeStart: () => {
         soundManager.playBossLaserCharge();
       },
@@ -992,7 +1084,8 @@ export class GameScene extends Phaser.Scene {
         soundManager.playExplosion(true);
         this.spawnExplosionFx(bx, by, 44);
         this.cameras.main.shake(260, 0.016);
-        this.spawnFloatingText(bx, by - 16, 'CRITICAL!', '#ef4444');
+        this.mine?.breach();
+        this.spawnFloatingText(bx-24, by - 16, 'REACTOR ABIERTO','#fbbf24');
       },
     });
 
@@ -1003,11 +1096,49 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.shake(380, 0.008);
     this.emitBossHp(true, boss.hp, boss.maxHp, false);
 
-    // Stage 1 periodic supply drop onto left scaffolding
+    this.startSupplyDrops(cfg.SUPPLY_DROP_INTERVAL_MS);
+  }
+
+  private spawnLeviathan(): void {
+    const cfg = ENEMY_CONFIG.LEVIATHAN;
+    const left = this.stageConfig.boss.arenaLeftX;
+    let lastCritCue = -Infinity;
+    const boss = new Leviathan(this, left, {
+      ...this.enemyCallbacks,
+      onBeamChargeStart: () => soundManager.playBossLaserCharge(),
+      onBeamFireStart: () => {
+        soundManager.playBossLaserFire();
+        this.cameras.main.shake(cfg.BEAM_ACTIVE_MS, 0.009);
+      },
+      onHazardHitPlayer: (x) => this.player.takeHit(this.gameClock.now, x),
+      onCoreCritHit: (x, y) => {
+        this.laserSparkEmitter.emitParticleAt(x, y, 9);
+        if (this.gameClock.now - lastCritCue > 750) {
+          this.spawnFloatingText(x - 24, y - 19, 'HIT x2', '#fef08a');
+          lastCritCue = this.gameClock.now;
+        }
+      },
+      onHpChanged: (hp, max, angry) => this.emitBossHp(hp > 0, hp, max, angry),
+      onPhase2Triggered: (x, y) => {
+        soundManager.playExplosion(true);
+        this.cameras.main.shake(280, 0.018);
+        this.spawnExplosionFx(x, y, 46);
+        this.spawnFloatingText(x, y - 16, 'ARMOR BREACH!', '#facc15');
+        this.bgFar.setTint(0xff9aad);
+      },
+    });
+    this.boss = boss;
+    this.enemies.add(boss);
+    boss.forceActivate(this.gameClock.now, true);
+    this.emitBossHp(true, boss.hp, boss.maxHp, false);
+    this.startSupplyDrops(cfg.SUPPLY_DROP_INTERVAL_MS);
+  }
+
+  private startSupplyDrops(intervalMs: number): void {
     const weaponCycle: PickupKind[] = ['ROCKET', 'LASER', 'SHOTGUN'];
     const fullCycle: PickupKind[] = ['ROCKET', 'LASER', 'BOMB', 'SHOTGUN'];
     this.bossSupplyEvent = this.time.addEvent({
-      delay: cfg.SUPPLY_DROP_INTERVAL_MS,
+      delay: intervalMs,
       loop: true,
       callback: () => {
         if (
@@ -1030,7 +1161,7 @@ export class GameScene extends Phaser.Scene {
         const kind = pool[this.bossSupplyIndex % pool.length];
         this.bossSupplyIndex += 1;
 
-        const dropX = this.stageConfig.boss.arenaLeftX + 94;
+        const dropX = this.stageConfig.boss.arenaLeftX + (this.tide ? 122 : 94);
         const pickup = new Pickup(this, dropX, 42, kind, false);
         this.pickups.add(pickup);
         this.spawnFloatingText(dropX, 56, 'SUPPLY DROP!', '#38bdf8');
@@ -1239,7 +1370,11 @@ export class GameScene extends Phaser.Scene {
     const mortar = this.bossMortars.get(req.x, req.y) as BossMortar | null;
     if (!mortar) return;
     soundManager.playBossMortar();
-    mortar.launch(req.x, req.y, req.vx, req.vy, req.gravityY);
+    const hit = mortarImpact(req.x, req.y, req.vx, req.vy, req.gravityY,
+      this.stageConfig.platforms, GAME_CONFIG.GROUND_Y);
+    mortar.launch(req.x, req.y, req.vx, req.vy, req.gravityY, {
+      impact: hit, onSmoke: (x,y) => this.smokeEmitter.emitParticleAt(x,y,1),
+    });
   }
 
   private handleVulcanProjectile(req: VulcanProjectileRequest): void {
@@ -1288,45 +1423,11 @@ export class GameScene extends Phaser.Scene {
       16,
       this.stageConfig.worldWidth - 16
     );
-    let enemy: Enemy;
-
-    if (spawn.kind === 'SPIDER_DRONE') {
-      enemy = new SpiderDrone(this, x, spawn.y, this.enemyCallbacks);
-    } else if (spawn.kind === 'MECH_WALKER') {
-      enemy = new MechWalker(this, x, spawn.y, this.enemyCallbacks, {
-        patrolMinX:
-          spawn.patrolMinOffset !== undefined
-            ? lockScrollX + spawn.patrolMinOffset
-            : undefined,
-        patrolMaxX:
-          spawn.patrolMaxOffset !== undefined
-            ? lockScrollX + spawn.patrolMaxOffset
-            : undefined,
-      });
-    } else if (spawn.kind === 'RIFLEMAN') {
-      enemy = new Rifleman(this, x, spawn.y, this.enemyCallbacks, {
-        patrolMinX:
-          spawn.patrolMinOffset !== undefined
-            ? lockScrollX + spawn.patrolMinOffset
-            : undefined,
-        patrolMaxX:
-          spawn.patrolMaxOffset !== undefined
-            ? lockScrollX + spawn.patrolMaxOffset
-            : undefined,
-      });
-    } else {
-      enemy = new ShieldTrooper(this, x, spawn.y, this.enemyCallbacks, {
-        variant: spawn.variant,
-        patrolMinX:
-          spawn.patrolMinOffset !== undefined
-            ? lockScrollX + spawn.patrolMinOffset
-            : undefined,
-        patrolMaxX:
-          spawn.patrolMaxOffset !== undefined
-            ? lockScrollX + spawn.patrolMaxOffset
-            : undefined,
-      });
-    }
+    const enemy = this.createEnemy({
+      x, y: spawn.y, kind: spawn.kind, variant: spawn.variant,
+      patrolMinX: spawn.patrolMinOffset === undefined ? undefined : lockScrollX + spawn.patrolMinOffset,
+      patrolMaxX: spawn.patrolMaxOffset === undefined ? undefined : lockScrollX + spawn.patrolMaxOffset,
+    });
 
     this.enemies.add(enemy);
     enemy.forceActivate(this.gameClock.now, true);
@@ -1339,7 +1440,7 @@ export class GameScene extends Phaser.Scene {
       spawn.kind === 'MECH_WALKER';
     const isInsideViewport =
       spawn.offsetX >= 24 && spawn.offsetX <= GAME_CONFIG.WIDTH - 24;
-    if (isGroundWaveEnemy && isInsideViewport) {
+    if (isGroundWaveEnemy && isInsideViewport && !(this.mine && enemy instanceof MechWalker)) {
       this.startEnemyRopeRappel(enemy, spawn.y, spawn.kind === 'MECH_WALKER');
     }
 
@@ -2181,6 +2282,9 @@ export class GameScene extends Phaser.Scene {
     const scrollX = this.cameras.main.scrollX;
     this.bgFar.tilePositionX = scrollX * PARALLAX_CONFIG.FAR_FACTOR;
     this.bgMid.tilePositionX = scrollX * PARALLAX_CONFIG.MID_FACTOR;
+    if (this.tide && !this.waveManager.isInBossArena()) {
+      this.bgFar.setTint(cityTint(scrollX));
+    }
   }
 
   private updateIdleGoPrompt(delta: number, scrollX: number): void {
@@ -2302,7 +2406,10 @@ export class GameScene extends Phaser.Scene {
         !(
           enemy instanceof ShieldTrooper ||
           enemy instanceof Rifleman ||
-          enemy instanceof SpiderDrone
+          enemy instanceof SpiderDrone ||
+          enemy instanceof VoltRay ||
+          enemy instanceof DepthMine ||
+          enemy instanceof Dynamo
         )
       ) {
         continue;
@@ -2381,6 +2488,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handlePlayerGrenade(event: PlayerGrenadeEvent): void {
+    if (this.tide?.submerged) {
+      const x = this.player.x;
+      const y = this.player.getTorsoY();
+      this.tide.pulse(x, y);
+      for (const shot of this.enemyProjectiles.getChildren() as EnemyProjectile[]) {
+        if (shot.active && Math.hypot(shot.x - x, shot.y - y) <= TIDE.pulseRadius) {
+          this.laserSparkEmitter.emitParticleAt(shot.x, shot.y, 4);
+          shot.deactivate();
+        }
+      }
+      this.triggerExplosion(x, y, TIDE.pulseRadius, PLAYER_CONFIG.GRENADE_DAMAGE, true);
+      return;
+    }
     const grenade = this.grenades.get(event.x, event.y) as Grenade | null;
     if (!grenade) return;
     grenade.launch(event.x, event.y, event.facing, event.aimingUp);
@@ -2398,7 +2518,8 @@ export class GameScene extends Phaser.Scene {
       req.y,
       req.angleRad,
       req.speed,
-      req.textureKey
+      req.textureKey === TEXTURE_KEYS.ENEMY_BULLET ? ASSET_KEYS.MINE_ROUND :
+        req.textureKey === TEXTURE_KEYS.ENEMY_HEAVY_BULLET ? ASSET_KEYS.MINE_HEAVY : req.textureKey
     );
   }
 
@@ -2414,9 +2535,22 @@ export class GameScene extends Phaser.Scene {
     const ex = enemy.x;
     const ey = getEntityCenterY(enemy);
 
-    if (enemy instanceof TerraDreadnought || enemy instanceof VulcanBoss) {
-      this.handleBossDefeated(enemy, ex, ey, enemy.scoreValue);
+    if (enemy === this.boss) {
+      this.handleBossDefeated(this.boss, ex, ey, enemy.scoreValue);
       return;
+    }
+
+    if (enemy instanceof Dynamo) {
+      const count = ++this.dynamosDestroyed;
+      const total = DYNAMO_SITES.length;
+      const complete = count === total;
+      if (complete) {
+        this.player.addLife();
+        soundManager.playExtraLife();
+      }
+      const left = this.cameras.main.scrollX;
+      const textX = Phaser.Math.Clamp(ex, left + 62, left + GAME_CONFIG.WIDTH - 62);
+      this.spawnFloatingText(textX, ey - 32, `DINAMOS ${count}/${total}${complete ? '  1UP!' : ''}`, '#67e8f9');
     }
 
     if (enemy instanceof MechWalker) {
@@ -2467,11 +2601,28 @@ export class GameScene extends Phaser.Scene {
     this.spawnFloatingText(bx - 12, by - 24, `+${scoreValue}`, '#fbbf24');
     this.emitHudState();
 
-    // Vulcan-02 sinks dramatically back down into the molten lake while exploding!
-    if (defeatedBoss instanceof VulcanBoss && defeatedBoss.active) {
+    if (defeatedBoss instanceof TerraDreadnought) {
+      const hull = this.add.image(bx, GAME_CONFIG.GROUND_Y, ASSET_KEYS.MINE_WRECK)
+        .setOrigin(0.5,1).setDepth(DEPTHS.ENEMIES);
+      const turret = this.add.image(bx, GAME_CONFIG.GROUND_Y-80, ASSET_KEYS.MINE_TURRET,
+        isRealAssetLoaded(ASSET_KEYS.MINE_TURRET) ? 60 : undefined)
+        .setDepth(DEPTHS.ENEMIES+1);
+      this.tweens.add({targets:hull,angle:-9,y:GAME_CONFIG.GROUND_Y+12,duration:530});
+      this.tweens.addCounter({from:0,to:1,duration:1220,onUpdate: t => {
+        const p = t.progress;
+        turret.setPosition(bx-160*p,GAME_CONFIG.GROUND_Y-80-384*p+450*p*p).setRotation(-p*7);
+      },onComplete: () => turret.destroy()});
+      throwMetal(this,bx,171,12);
+      this.time.delayedCall(970, () => {
+        hull.destroy();
+        this.mine?.collapse();
+        this.cameras.main.flash(110,255,186,76);
+      });
+    }
+    if ((defeatedBoss instanceof VulcanBoss || defeatedBoss instanceof Leviathan) && defeatedBoss.active) {
       this.tweens.add({
         targets: defeatedBoss,
-        y: defeatedBoss.y + 140,
+        y: defeatedBoss.y + (defeatedBoss instanceof Leviathan ? 260 : 140),
         duration: 1580,
         ease: 'Quad.easeIn',
         onComplete: () => {
@@ -2512,8 +2663,37 @@ export class GameScene extends Phaser.Scene {
     }
 
     const nextStageId = this.stageConfig.nextStageId;
-    this.stageTransitionTimer = this.time.delayedCall(1600, () => {
+    if (nextStageId === null) {
+      this.finishCampaign();
+      return;
+    }
+    this.stageTransitionTimer = this.time.delayedCall(this.mine ? 2360 : 1600, () => {
       this.presentStageClearTally(nextStageId);
+    });
+  }
+
+  private finishCampaign(): void {
+    this.isTransitioning = true;
+    this.tide?.drain();
+    this.bgFar.clearTint();
+    this.bgMid.clearTint();
+    soundManager.stopMusic();
+    soundManager.playMissionComplete();
+    // VictoryScene applies the final time, rescue and lives bonuses exactly once.
+    const data: VictorySceneData = {
+      stageScore: this.score,
+      rescuedAllies: this.rescuedAllies,
+      livesRemaining: this.player.getLives(),
+      characterId: this.characterId,
+      stageTally: this.buildCurrentStageTallyInput(),
+    };
+    this.stageTransitionTimer = this.time.delayedCall(1750, () => {
+      this.scene.get(SCENE_KEYS.HUD).cameras.main.fadeOut(450, 0, 0, 0);
+      this.cameras.main.fadeOut(450, 0, 0, 0);
+      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+        this.scene.stop(SCENE_KEYS.HUD);
+        this.scene.start(SCENE_KEYS.VICTORY, data);
+      });
     });
   }
 
@@ -2681,7 +2861,8 @@ export class GameScene extends Phaser.Scene {
     this.rescuedAllies += 1;
     this.score += ally.scoreValue;
     this.stageOtherScore += ally.scoreValue;
-    this.spawnFloatingText(ax, ay - 10, `+${ally.scoreValue}`, '#4ade80');
+    const label = this.tide || this.mine ? `RESCUE +${ally.scoreValue}` : `+${ally.scoreValue}`;
+    this.spawnFloatingText(ax, ay - 10, label, '#4ade80');
     this.emitHudState();
   }
 
@@ -2901,6 +3082,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnExplosionFx(x: number, y: number, radius: number): void {
+    this.mine?.shake();
     spawnExplosionSprite(this, x, y, radius);
     this.sparkEmitter.emitParticleAt(x, y, 16);
     this.smokeEmitter.emitParticleAt(x, y, 10);
@@ -2920,15 +3102,19 @@ export class GameScene extends Phaser.Scene {
     x: number,
     y: number,
     radius: number,
-    damage: number
+    damage: number,
+    sonar = false
   ): void {
-    soundManager.playExplosion(radius >= 45);
-    this.spawnExplosionFx(x, y, radius);
+    if (!sonar) {
+      soundManager.playExplosion(radius >= 45);
+      this.spawnExplosionFx(x, y, radius);
+    }
     this.cameras.main.shake(
       CAMERA_CONFIG.SHAKE_DURATION_MS,
       CAMERA_CONFIG.SHAKE_INTENSITY
     );
 
+    this.equipment?.blast(x,y,radius,damage);
     const crateChildren = this.crates.getChildren() as CrateObject[];
     for (const crate of [...crateChildren]) {
       if (!crate.active) continue;
@@ -2942,9 +3128,7 @@ export class GameScene extends Phaser.Scene {
     for (const enemy of [...enemyChildren]) {
       if (!enemy.active || enemy.getIsDead()) continue;
       const enemyCenterY = getEntityCenterY(enemy);
-      const isBoss =
-        enemy instanceof TerraDreadnought || enemy instanceof VulcanBoss;
-      const extraRadius = isBoss ? 58 : 20;
+      const extraRadius = enemy === this.boss ? 58 : 20;
       const dist = Phaser.Math.Distance.Between(x, y, enemy.x, enemyCenterY);
       if (dist <= radius + extraRadius) {
         enemy.takeDamage(damage, {
@@ -3030,6 +3214,7 @@ export class GameScene extends Phaser.Scene {
       weaponBadge: this.player.getWeaponBadge(),
       ammo: this.player.getAmmo(),
       bombs: this.player.getBombs(),
+      sonar: this.tide?.submerged,
       elapsedSeconds: getElapsedSeconds(this.gameClock.now),
       stage: this.stageConfig.name,
       isGameOver: this.isGameOver,

@@ -88,8 +88,8 @@ export class BootScene extends Phaser.Scene {
     const initialStage = getInitialStageFromUrl();
     if (initialStage === 3) {
       this.scene.start(SCENE_KEYS.CONVOY);
-    } else if (initialStage === 2) {
-      this.scene.start(SCENE_KEYS.GAME, { stageId: 2 });
+    } else if (initialStage === 2 || initialStage === 4) {
+      this.scene.start(SCENE_KEYS.GAME, { stageId: initialStage });
     } else {
       this.scene.start(SCENE_KEYS.TITLE);
     }
@@ -181,6 +181,59 @@ export class BootScene extends Phaser.Scene {
       TEXTURE_KEYS.ENEMY_SHIELD_TROOPER
     );
     this.copyFallbackTexture(ASSET_KEYS.CONVOY_DECK_FIRE, TEXTURE_KEYS.VULCAN_FIREBALL);
+    this.copyFallbackTexture(ASSET_KEYS.MINE_TURRET, TEXTURE_KEYS.BOSS_HULL_DAMAGED);
+    this.copyFallbackTexture(ASSET_KEYS.MINE_TERRA, TEXTURE_KEYS.BOSS_HULL);
+    this.copyFallbackTexture(ASSET_KEYS.MINE_WRECK, TEXTURE_KEYS.BOSS_HULL_DAMAGED);
+    this.copyFallbackTexture(ASSET_KEYS.MINE_SHOCK, TEXTURE_KEYS.ENEMY_ORB);
+    this.copyFallbackTexture(ASSET_KEYS.MINE_WALKER_DAMAGED, TEXTURE_KEYS.ENEMY_MECH_WALKER);
+    this.copyFallbackTexture(ASSET_KEYS.MINE_STOMP, TEXTURE_KEYS.ENEMY_MECH_WALKER);
+    this.copyFallbackTexture(ASSET_KEYS.MINE_ROUND, TEXTURE_KEYS.ENEMY_BULLET);
+    this.copyFallbackTexture(ASSET_KEYS.MINE_HEAVY, TEXTURE_KEYS.ENEMY_HEAVY_BULLET);
+    for (const asset of IMAGE_ASSETS) {
+      if (!asset.path.startsWith('assets/mine/') || this.textures.exists(asset.key)) continue;
+      // Preserve native extents for collision and anchoring even if art is missing.
+      const { width, height } = asset;
+      this.makeTexture(asset.key, width, height, g => {
+        if (asset.key === ASSET_KEYS.MINE_GLOW || asset.key === ASSET_KEYS.MINE_SHAFT) return;
+        g.fillStyle(0x252e3d).fillRoundedRect(0, 0, width, height, 3);
+        g.lineStyle(1, 0xffbc51).lineBetween(1, 1, width - 1, 1);
+        g.fillStyle(0xff582c).fillCircle(width / 2, height / 2, Math.min(width, height) / 5);
+      });
+    }
+    this.copyFallbackTexture(ASSET_KEYS.S4_BG_FAR, ASSET_KEYS.S1_BG_FAR);
+    this.copyFallbackTexture(ASSET_KEYS.S4_BG_MID, ASSET_KEYS.S1_BG_MID);
+    this.copyFallbackTexture(ASSET_KEYS.S4_GROUND, ASSET_KEYS.GROUND_TILE);
+    this.copyFallbackTexture(ASSET_KEYS.S4_PLATFORM, ASSET_KEYS.PLATFORM_TILE);
+    this.copyFallbackTexture(ASSET_KEYS.S4_POLE, ASSET_KEYS.PLATFORM_TILE);
+    this.copyFallbackTexture(ASSET_KEYS.VOLT_RAY_SHEET, TEXTURE_KEYS.ENEMY_SPIDER_DRONE);
+    this.copyFallbackTexture(ASSET_KEYS.DEPTH_MINE_SHEET, TEXTURE_KEYS.ENEMY_SPIDER_DRONE_TELEGRAPH);
+    this.makeTexture(ASSET_KEYS.S4_WATER, 256, 192, (g) => {
+      g.fillStyle(0x0ea5e9, 0.18).fillRect(0, 0, 256, 192);
+      g.fillStyle(0x67e8f9, 0.75).fillRect(0, 0, 256, 2);
+    });
+    this.makeTexture(ASSET_KEYS.S4_FOAM, 128, 12, (g) => {
+      g.lineStyle(1, 0xecfeff);
+      for (let i = 0; i < 128; i += 16) g.lineBetween(i, 6, i + 9, 5);
+    });
+    this.makeTexture(ASSET_KEYS.S4_BUBBLE, 6, 6, (g) => g.lineStyle(1, 0xa5f3fc).strokeCircle(3, 3, 2));
+    this.makeTexture(ASSET_KEYS.S4_FISH, 24, 12, (g) => {
+      g.fillStyle(0x154059).fillTriangle(2, 6, 14, 2, 14, 10).fillTriangle(12, 6, 21, 2, 21, 10);
+    });
+    this.makeTexture(ASSET_KEYS.S4_DYNAMO, 56, 48, (g) => {
+      g.fillStyle(0x22364a).fillCircle(28, 24, 21);
+      g.lineStyle(3, 0xf59e0b).strokeCircle(28, 24, 17);
+      g.fillStyle(0xef4444).fillCircle(28, 24, 11);
+      g.fillStyle(0xffffff).fillTriangle(30, 15, 24, 26, 32, 25);
+    });
+    this.makeTexture(ASSET_KEYS.LEVIATHAN, 192, 152, (g) => {
+      g.fillStyle(0xb3622c).fillTriangle(92, 90, 188, 44, 188, 138);
+      g.fillStyle(0x34394d).fillEllipse(78, 90, 142, 104);
+      g.lineStyle(4, 0x926442).strokeEllipse(78, 90, 142, 104);
+      g.fillStyle(0x481424).fillTriangle(4, 78, 70, 98, 7, 118);
+      g.fillStyle(0xff6622).fillCircle(55, 66, 10).fillCircle(19, 21, 8);
+      g.lineStyle(4, 0xecaf60).lineBetween(19, 16, 71, 42);
+      for (let x = 16; x < 55; x += 8) g.fillStyle(0xffedb0).fillTriangle(x, 88, x + 6, 89, x + 3, 98);
+    });
   }
 
   private registerSpritesheetAnimations(): void {

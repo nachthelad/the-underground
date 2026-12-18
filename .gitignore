@@ -23,6 +23,8 @@ Thumbs.db
 # Playwright artifacts
 playwright-report/
 test-results/
+output/playwright/
+output/Stage-4.html
 
 .vercel
 __pycache__/

@@ -26,7 +26,9 @@ test('ConvoyScene loads assets via the central manifest and emits Stage 1-2 HUD 
   assert.doesNotMatch(convoySrc, /public preload\(/);
   assert.match(convoySrc, /HUD_EVENTS\.BOSS_WARNING/);
   assert.match(convoySrc, /soundManager\.playShieldBlock\(/);
-  assert.match(convoySrc, /soundManager\.playMissionComplete\(/);
+  assert.match(convoySrc, /soundManager\.playStageClear\(/);
+  assert.match(convoySrc, /HUD_EVENTS\.STAGE_CLEAR_COMPLETE/);
+  assert.doesNotMatch(convoySrc, /SCENE_KEYS\.VICTORY/);
 });
 
 test('ConvoyScene renders hanging industrial sector signs using the shared Stage 1-2 helper', () => {

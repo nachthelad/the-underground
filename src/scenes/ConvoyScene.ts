@@ -23,13 +23,14 @@ import {
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
-import type { CarryOverState } from '../config/levels';
+import { STAGE_4 } from '../config/abyss';
+import type { CarryOverState, GameSceneInitData } from '../config/levels';
 import {
   WEAPONS,
   type BossHpSnapshot,
   type BossWarningPayload,
   type HudSnapshot,
-  type VictorySceneData,
+  type StageClearSnapshot,
   type WeaponId,
 } from '../config/weapons';
 import { AllyNpc } from '../entities/AllyNpc';
@@ -54,6 +55,7 @@ import { inputManager } from '../systems/InputManager';
 import { createPixelText } from '../systems/PixelFont';
 import { resolveRunMode, submitScoreForMode } from '../systems/runMode';
 import { soundManager } from '../systems/SoundManager';
+import { buildStageTally } from '../systems/stageTally';
 import { computeTimeBonus, getElapsedSeconds } from '../systems/stageTime';
 import {
   createWeaponInventory,
@@ -609,7 +611,7 @@ export class ConvoyScene extends Phaser.Scene {
   }
 
   public override update(_time: number, delta: number): void {
-    if (this.state !== 'play' || this.manualPause || this.portraitPause) return;
+    if (this.manualPause || this.portraitPause) return;
 
     if (this.hitstopRemainingMs > 0) {
       this.hitstopRemainingMs = Math.max(0, this.hitstopRemainingMs - delta);
@@ -619,6 +621,7 @@ export class ConvoyScene extends Phaser.Scene {
       return;
     }
 
+    if (this.state !== 'play') return;
     const frame = Math.min(delta, 40);
     const now = this.clock.advance(frame);
     const dt = frame / 1000;
@@ -2254,7 +2257,7 @@ export class ConvoyScene extends Phaser.Scene {
     this.spawnFloatingText(CORE_X, coreY - 28, `BOSS +${BOSS_SCORE}`, '#fde047');
 
     soundManager.stopMusic();
-    soundManager.playMissionComplete();
+    soundManager.playStageClear();
     this.triggerHitstop(GAME_CONFIG.BOSS_HITSTOP_MS);
 
     this.render(now);
@@ -2279,32 +2282,63 @@ export class ConvoyScene extends Phaser.Scene {
       });
     }
 
-    const elapsedMs = now;
-    const data: VictorySceneData = {
+    const tally = buildStageTally({
+      startScore: this.startScore,
+      killsCount: this.killsCount,
+      killsScore: this.killsScore,
+      bossScore: BOSS_SCORE,
+      otherScore: this.otherScore,
+      elapsedSeconds: getElapsedSeconds(now),
+      timeBonus: computeTimeBonus(now),
+    });
+    this.time.delayedCall(1750, () => {
+      // The tally owns the time bonus. Even a double tap transfers it only once.
+      const summary: StageClearSnapshot = {
+        stageName: STAGE_LABEL,
+        bossName: BOSS_NAME,
+        nextStageName: `${STAGE_4.name} — ${STAGE_4.subtitle}`,
+        score: tally.totalScore,
+        tally,
+      };
+      const syncBonus = (): void => {
+        this.score = tally.totalScore;
+        this.emitHud();
+      };
+      this.game.events.once(HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY, syncBonus);
+      this.game.events.once(HUD_EVENTS.STAGE_CLEAR_COMPLETE, this.leaveConvoy, this);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.game.events.off(HUD_EVENTS.STAGE_CLEAR_BONUS_APPLY, syncBonus);
+        this.game.events.off(HUD_EVENTS.STAGE_CLEAR_COMPLETE, this.leaveConvoy, this);
+      });
+      this.game.events.emit(HUD_EVENTS.STAGE_CLEAR, summary);
+    });
+  }
+
+  private leaveConvoy(): void {
+    const data: GameSceneInitData = {
+      stageId: 4,
       characterId: this.char.id,
-      stageScore: this.score,
-      rescuedAllies: this.rescued,
-      livesRemaining: this.lives,
-      practice: this.settings.practice,
-      stageTally: {
-        startScore: this.startScore,
-        killsCount: this.killsCount,
-        killsScore: this.killsScore,
-        bossScore: BOSS_SCORE,
-        otherScore: this.otherScore,
-        elapsedSeconds: getElapsedSeconds(elapsedMs),
-        timeBonus: computeTimeBonus(elapsedMs),
+      carryOverState: {
+        characterId: this.char.id,
+        score: this.score,
+        rescuedAllies: this.rescued,
+        lives: this.lives,
+        credits: this.credits,
+        bombs: this.bombs,
+        weaponId: this.inventory.active.id,
+        ammo: this.inventory.active.ammo,
+        weaponStash: this.inventory.stash.map(slot => ({ ...slot })),
       },
     };
-
-    this.time.delayedCall(1750, () => {
-      const hudScene = this.scene.get(SCENE_KEYS.HUD);
-      hudScene?.cameras?.main?.fadeOut(450, 0, 0, 0);
-      this.cameras.main.fadeOut(450, 0, 0, 0);
-      this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-        this.scene.stop(SCENE_KEYS.HUD);
-        this.scene.start(SCENE_KEYS.VICTORY, data);
-      });
+    this.scene.get(SCENE_KEYS.HUD).cameras.main.fadeOut(450, 0, 0, 0);
+    this.cameras.main.fadeOut(450, 0, 0, 0);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.scene.stop(SCENE_KEYS.HUD);
+      if (this.settings.practice) {
+        this.scene.start(SCENE_KEYS.CONTROLS);
+      } else {
+        this.scene.start(SCENE_KEYS.GAME, data);
+      }
     });
   }
 
@@ -2371,6 +2405,7 @@ export class ConvoyScene extends Phaser.Scene {
       }
     };
     const orientation = (locked: boolean): void => {
+      if (this.state !== 'play') return;
       this.portraitPause = locked;
       inputManager.reset();
       if (locked) {

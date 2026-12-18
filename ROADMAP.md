@@ -16,7 +16,9 @@ Ideas y features planificadas para futuras iteraciones (post-implementación de 
 ## 2. Contenido (personajes, armas, niveles y enemigos)
 
 - [ ] **2do personaje jugable (`slot_2` en `src/config/characters.ts`)**: aprovechar la arquitectura ya armada (`CharacterSelectScene` + `stats`) para sumar un personaje más ágil (mayor velocidad/salto o doble salto, menor armadura o distinta arma base).
-- [ ] **Stage 3 (ej. *Orbital Elevator* o *Bio-Reactor Core*) y nuevos enemigos**:
+- [x] **Stage 3 — El Convoy**. Abordajes, soldados con propulsores y combate contra la locomotora.
+- [x] **Stage 4 — Ciudad Sumergida**. Cuatro zonas con mareas, natación, pulso sónico, dínamos y combate final contra Leviathan.
+- [ ] **Otras ideas de enemigos**
   - **Sniper / Lanzagranadas en plataformas elevadas** (para explotar `aim_up` y `jump_up`).
   - **Torreta de techo/pared** y/o **enemigo kamikaze rápido** para variar el ritmo entre `ShieldTrooper` y `SpiderDrone`.
 - [ ] **Nuevas armas**:

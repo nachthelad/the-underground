@@ -1,6 +1,6 @@
 import type { WeaponId } from '../config/weapons';
 
-export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'victory';
+export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'boss' | 'victory';
 
 interface MusicPattern {
   readonly bpm: number;
@@ -113,6 +113,34 @@ const MUSIC_PATTERNS: Record<MusicTrackId, MusicPattern> = {
       1, 3, 3, 1, 2, 3, 1, 3, 1, 3, 2, 3, 2, 3, 1, 3,
       1, 3, 3, 1, 2, 3, 1, 3, 1, 3, 3, 1, 2, 3, 1, 3,
       1, 3, 1, 3, 2, 3, 1, 3, 1, 2, 1, 2, 2, 2, 1, 3,
+    ],
+  },
+
+  // Undertow: B minor, rolling 12/8. High sonar answers over a descending bass.
+  stage4: {
+    bpm: 144,
+    leadWave: 'triangle',
+    bassWave: 'square',
+    leadVol: 0.45,
+    bassVol: 0.22,
+    drumVol: 0.19,
+    lead: [
+      71, 0, 78, 0, 74, 0, 71, 0, 0, 83, 0, 0,  0, 0, 78, 76, 0, 74, 73, 0, 0, 66, 0, 0,
+      67, 0, 74, 0, 71, 0, 67, 0, 0, 79, 0, 0,  0, 0, 74, 73, 0, 71, 69, 0, 0, 64, 0, 0,
+      71, 0, 78, 0, 74, 0, 71, 0, 0, 83, 0, 0,  86, 0, 0, 85, 0, 83, 81, 0, 0, 78, 0, 0,
+      76, 0, 71, 0, 67, 0, 64, 0, 0, 71, 0, 0,  73, 0, 78, 0, 73, 0, 70, 0, 66, 70, 0, 73,
+    ],
+    bass: [
+      35, 0, 0, 47, 0, 42, 35, 0, 42, 47, 0, 0,  33, 0, 0, 45, 0, 40, 33, 0, 40, 45, 0, 0,
+      31, 0, 0, 43, 0, 38, 31, 0, 38, 43, 0, 0,  33, 0, 0, 45, 0, 40, 33, 0, 40, 45, 0, 0,
+      35, 0, 0, 47, 0, 42, 35, 0, 42, 47, 0, 0,  38, 0, 0, 50, 0, 45, 38, 0, 45, 50, 0, 0,
+      40, 0, 0, 52, 0, 47, 40, 0, 47, 52, 0, 0,  42, 0, 0, 49, 0, 42, 46, 0, 49, 46, 0, 42,
+    ],
+    drums: [
+      1, 0, 3, 3, 0, 1, 2, 0, 3, 1, 0, 3,  1, 0, 3, 3, 0, 1, 2, 0, 3, 3, 0, 3,
+      1, 0, 3, 3, 0, 1, 2, 0, 3, 1, 0, 3,  1, 0, 3, 3, 0, 1, 2, 0, 3, 2, 3, 3,
+      1, 0, 3, 3, 0, 1, 2, 0, 3, 1, 0, 3,  1, 0, 3, 3, 0, 1, 2, 0, 3, 3, 0, 3,
+      1, 0, 3, 3, 0, 1, 2, 0, 3, 1, 0, 3,  1, 0, 3, 1, 0, 3, 2, 0, 2, 2, 3, 2,
     ],
   },
 
@@ -757,6 +785,47 @@ export class SoundManager {
 
     this.playTone(ctx, 'sawtooth', 620, 140, 0.55, 0.13, now);
     this.playNoise(ctx, 0.55, 0.13, 1400, 'bandpass', now);
+  }
+
+  public playMachinery(kind: 'step' | 'vent' | 'gate' | 'alarm' | 'chain'): void {
+    const ctx = this.getThrottledContext(kind, 160);
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (kind === 'step') {
+      this.playTone(ctx, 'triangle', 112, 35, 0.2, 0.22, t);
+      this.playNoise(ctx, 0.15, 0.1, 410, 'lowpass', t);
+    } else if (kind === 'vent') {
+      this.playNoise(ctx, 0.68, 0.16, 2350, 'bandpass', t);
+    } else if (kind === 'alarm') {
+      this.playTone(ctx, 'triangle', 380, 740, 0.34, 0.11, t);
+      this.playTone(ctx, 'triangle', 740, 380, 0.28, 0.1, t+0.34);
+    } else if (kind === 'gate') {
+      this.playNoise(ctx, 0.87, 0.11, 650, 'bandpass', t);
+      this.playTone(ctx, 'sawtooth', 43, 79, 0.68, 0.045, t);
+    } else {
+      for (let i = 0; i < 4; i++) this.playTone(ctx, 'triangle', 1320 - 170*i, 520, 0.08, 0.09, t+i*0.065);
+    }
+  }
+
+  public playSwim(): void {
+    const ctx = this.getThrottledContext('swim', 250);
+    if (!ctx) return;
+    this.playNoise(ctx, 0.15, 0.048, 760, 'bandpass', ctx.currentTime);
+    this.playTone(ctx, 'sine', 320, 640, 0.09, 0.055, ctx.currentTime + 0.03);
+  }
+
+  public playDischarge(): void {
+    const ctx = this.getThrottledContext('discharge', 190);
+    if (!ctx) return;
+    this.playTone(ctx, 'sawtooth', 880, 100, 0.24, 0.09, ctx.currentTime);
+    this.playNoise(ctx, 0.32, 0.1, 1950, 'bandpass', ctx.currentTime);
+  }
+
+  public playSonar(): void {
+    const ctx = this.getThrottledContext('sonar', 210);
+    if (!ctx) return;
+    this.playTone(ctx, 'sine', 1300, 988, 0.26, 0.15, ctx.currentTime);
+    this.playTone(ctx, 'sine', 1000, 988, 0.37, 0.08, ctx.currentTime + 0.13);
   }
 
   public playLavaSplash(): void {
