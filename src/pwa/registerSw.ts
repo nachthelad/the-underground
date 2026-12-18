@@ -1,15 +1,34 @@
 import { SCENE_KEYS } from '../config/constants';
+import { mountPwaUpdateBanner } from './updateBanner';
+import {
+  PwaUpdateController,
+  pwaUpdateManager,
+  UPDATE_CHECK_COOLDOWN_MS,
+} from './updateState';
 
 export function registerServiceWorker(): void {
   if (!import.meta.env.PROD) return;
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
-  let hadController = Boolean(navigator.serviceWorker.controller);
-  let reloadTriggered = false;
-  let pendingReload = false;
+  mountPwaUpdateBanner();
+
   let registrationRef: ServiceWorkerRegistration | null = null;
   let lastUpdateCheckAt = 0;
-  const UPDATE_CHECK_COOLDOWN_MS = 5 * 60 * 1000;
+
+  const isInActiveGameplay = (): boolean => {
+    const scene = document.documentElement.dataset.scene;
+    return scene === SCENE_KEYS.GAME || scene === SCENE_KEYS.CONVOY;
+  };
+
+  const controller = new PwaUpdateController({
+    hadInitialController: Boolean(navigator.serviceWorker.controller),
+    isInActiveGameplay,
+    scheduleTimeout: (fn, ms) => window.setTimeout(fn, ms),
+    reload: () => window.location.reload(),
+    onStatusChange: (status) => {
+      pwaUpdateManager.setStatus(status);
+    },
+  });
 
   const checkForUpdates = (): void => {
     if (!registrationRef) return;
@@ -19,47 +38,23 @@ export function registerServiceWorker(): void {
     void registrationRef.update().catch(() => {});
   };
 
-  const performReload = (): void => {
-    if (reloadTriggered) return;
-    reloadTriggered = true;
-    window.location.reload();
-  };
-
-  const isInActiveGameplay = (): boolean => {
-    const scene = document.documentElement.dataset.scene;
-    return scene === SCENE_KEYS.GAME || scene === SCENE_KEYS.CONVOY;
-  };
-
-  const flushPendingReload = (): void => {
-    if (!pendingReload || reloadTriggered) return;
-    if (!isInActiveGameplay()) {
-      performReload();
-    }
-  };
-
-  const scheduleUpdateReload = (): void => {
-    if (reloadTriggered) return;
-    if (!isInActiveGameplay()) {
-      performReload();
-      return;
-    }
-    pendingReload = true;
+  const watchInstallingWorker = (worker: ServiceWorker | null): void => {
+    if (!worker) return;
+    controller.onUpdateFound();
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'redundant') {
+        controller.onInstallFailed();
+      }
+    });
   };
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController) {
-      hadController = true;
-      return;
-    }
-    scheduleUpdateReload();
+    controller.onControllerChange();
   });
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-      if (pendingReload) {
-        performReload();
-        return;
-      }
+      controller.onVisible();
       if (!isInActiveGameplay()) {
         checkForUpdates();
       }
@@ -67,7 +62,10 @@ export function registerServiceWorker(): void {
   });
 
   const sceneObserver = new MutationObserver(() => {
-    flushPendingReload();
+    controller.onSceneChanged();
+    if (document.documentElement.dataset.scene === SCENE_KEYS.TITLE) {
+      checkForUpdates();
+    }
   });
   sceneObserver.observe(document.documentElement, {
     attributes: true,
@@ -83,6 +81,15 @@ export function registerServiceWorker(): void {
         .then((registration) => {
           registrationRef = registration;
           lastUpdateCheckAt = Date.now();
+
+          if (registration.installing) {
+            watchInstallingWorker(registration.installing);
+          }
+
+          registration.addEventListener('updatefound', () => {
+            watchInstallingWorker(registration.installing);
+          });
+
           void registration.update().catch(() => {});
         })
         .catch(() => {});
