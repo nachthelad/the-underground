@@ -1,4 +1,7 @@
 import { ASSET_KEYS } from './assets';
+import { CRATE_MAX_HP, getCrateHitDamage } from '../systems/crateDamage';
+
+export { getCrateHitDamage };
 
 export const GAME_CONFIG = {
   WIDTH: 480,
@@ -144,7 +147,7 @@ export const ALLY_CONFIG = {
 export const CRATE_CONFIG = {
   WIDTH: 24,
   HEIGHT: 24,
-  MAX_HP: 3,
+  MAX_HP: CRATE_MAX_HP,
   SCORE_VALUE: 100,
 } as const;
 

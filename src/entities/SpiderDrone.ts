@@ -12,12 +12,16 @@ import type { Player } from './Player';
 type DroneState = 'patrol' | 'telegraph';
 
 export class SpiderDrone extends Enemy {
+  public override readonly dealsContactDamage = false;
+
   private readonly baseY: number;
   private readonly hoverPhase: number;
   private readonly usesRealSheet: boolean;
 
   private aiState: DroneState = 'patrol';
+  private stateStartedAt = 0;
   private stateEndsAt = 0;
+  private lockedAimAngle = Math.PI;
 
   constructor(
     scene: Phaser.Scene,
@@ -57,6 +61,7 @@ export class SpiderDrone extends Enemy {
 
   protected override onActivated(time: number): void {
     this.aiState = 'patrol';
+    this.stateStartedAt = time;
     this.stateEndsAt = time + 1100;
   }
 
@@ -71,6 +76,7 @@ export class SpiderDrone extends Enemy {
 
     if (player.getIsDead()) {
       body.setVelocity(0, 0);
+      this.setChargeTint(0);
       return;
     }
 
@@ -81,6 +87,7 @@ export class SpiderDrone extends Enemy {
     body.setVelocityY((targetY - this.y) * 5);
 
     if (this.aiState === 'patrol') {
+      this.setChargeTint(0);
       // Gently drift horizontally to stay comfortably in camera firing range
       const desiredX = Phaser.Math.Clamp(
         player.x + 125,
@@ -96,7 +103,15 @@ export class SpiderDrone extends Enemy {
 
       if (time >= this.stateEndsAt) {
         this.aiState = 'telegraph';
+        this.stateStartedAt = time;
         this.stateEndsAt = time + cfg.TELEGRAPH_MS;
+        // Commit aim angle BEFORE starting telegraph (no mid-telegraph homing)
+        this.lockedAimAngle = Phaser.Math.Angle.Between(
+          this.x,
+          this.y,
+          player.x,
+          player.getTorsoY()
+        );
         body.setVelocityX(0);
         if (this.usesRealSheet) {
           safePlay(this, ANIM_KEYS.DRONE_TELEGRAPH);
@@ -107,17 +122,18 @@ export class SpiderDrone extends Enemy {
       return;
     }
 
-    // Telegraphing phase: hold still and blink crimson core before firing aimed orb
+    // Telegraphing phase: hold still and heat up via setChargeTint (never clobbers hit flash)
     body.setVelocityX(0);
+    const heat = Phaser.Math.Clamp(
+      (time - this.stateStartedAt) / Math.max(1, cfg.TELEGRAPH_MS),
+      0,
+      1
+    );
+    this.setChargeTint(heat);
+
     const pulse = Math.floor(time / 70) % 2 === 0;
     if (this.usesRealSheet) {
-      if (!safePlay(this, ANIM_KEYS.DRONE_TELEGRAPH)) {
-        if (pulse) {
-          this.setTint(0xff6b6b);
-        } else {
-          this.restoreBaseTint();
-        }
-      }
+      safePlay(this, ANIM_KEYS.DRONE_TELEGRAPH);
     } else {
       this.setTexture(
         pulse
@@ -127,26 +143,19 @@ export class SpiderDrone extends Enemy {
     }
 
     if (time >= this.stateEndsAt) {
-      const targetAimY = player.getTorsoY();
-      const angleRad = Phaser.Math.Angle.Between(
-        this.x,
-        this.y,
-        player.x,
-        targetAimY
-      );
-
       this.callbacks.onFire({
         x: this.x,
         y: this.usesRealSheet ? this.y : this.y + 4,
-        angleRad,
+        angleRad: this.lockedAimAngle,
         speed: cfg.ORB_SPEED,
         textureKey: TEXTURE_KEYS.ENEMY_ORB,
       });
 
       this.aiState = 'patrol';
+      this.stateStartedAt = time;
       this.stateEndsAt = time + cfg.FIRE_COOLDOWN_MS;
+      this.setChargeTint(0);
       if (this.usesRealSheet) {
-        this.restoreBaseTint();
         safePlay(this, ANIM_KEYS.DRONE_HOVER);
       } else {
         this.setTexture(TEXTURE_KEYS.ENEMY_SPIDER_DRONE);

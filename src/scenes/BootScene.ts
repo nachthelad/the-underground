@@ -181,6 +181,49 @@ export class BootScene extends Phaser.Scene {
       TEXTURE_KEYS.ENEMY_SHIELD_TROOPER
     );
     this.copyFallbackTexture(ASSET_KEYS.CONVOY_DECK_FIRE, TEXTURE_KEYS.VULCAN_FIREBALL);
+    this.copyFallbackTexture(ASSET_KEYS.CONVOY_LOCOMOTIVE_SHEET, ASSET_KEYS.CONVOY_LOCOMOTIVE_CLOSED);
+    this.copyFallbackTexture(ASSET_KEYS.CONVOY_CART_HOME_SHEET, ASSET_KEYS.CONVOY_CART_HOME);
+    this.copyFallbackTexture(ASSET_KEYS.CONVOY_WAGON_RESCUE_SHEET, ASSET_KEYS.CONVOY_WAGON_RESCUE);
+    this.copyFallbackTexture(ASSET_KEYS.CONVOY_WAGON_GUARD_SHEET, ASSET_KEYS.CONVOY_WAGON_GUARD);
+    this.makeTexture(ASSET_KEYS.CONVOY_SEMAPHORE, 32, 64, (g) => {
+      g.fillStyle(0x202634).fillRect(13, 28, 6, 36);
+      g.fillStyle(0x3a4354).fillRect(7, 4, 18, 30);
+      g.fillStyle(0xef4444).fillCircle(16, 13, 3);
+      g.fillStyle(0xfacc15).fillCircle(16, 25, 3);
+    });
+    this.makeTexture(ASSET_KEYS.CONVOY_SIGNAL_BEACON, 32, 36, (g) => {
+      g.fillStyle(0x6e3824).fillRoundedRect(6, 10, 20, 18, 2);
+      g.fillStyle(0xfacc15).fillCircle(16, 19, 4);
+    });
+    this.makeTexture(ASSET_KEYS.CONVOY_EXHAUST_FAN, 64, 64, (g) => {
+      g.fillStyle(0x202634).fillRect(2, 2, 60, 60);
+      g.fillStyle(0x4c6c7c).fillCircle(32, 32, 22);
+      g.fillStyle(0x6e3824).fillCircle(32, 32, 7);
+    });
+    for (const asset of IMAGE_ASSETS) {
+      if (!asset.path.startsWith('assets/convoy/') || this.textures.exists(asset.key)) continue;
+      const { width, height } = asset;
+      this.makeTexture(asset.key, width, height, (g) => {
+        if (
+          asset.key === ASSET_KEYS.CONVOY_GLOW ||
+          asset.key === ASSET_KEYS.CONVOY_TUNNEL_HAZE ||
+          asset.key === ASSET_KEYS.CONVOY_LIGHT_SHAFT
+        ) {
+          return;
+        }
+        const isValve =
+          asset.key === ASSET_KEYS.CONVOY_STEAM_VALVE ||
+          asset.key === ASSET_KEYS.CONVOY_STEAM_VALVE_OPEN ||
+          asset.key === ASSET_KEYS.CONVOY_STEAM_PUFF;
+        g.fillStyle(isValve ? 0x195670 : 0x2b3140).fillRoundedRect(0, 0, width, height, 2);
+        g.lineStyle(1, isValve ? 0x6edbf0 : 0xfbbf24).lineBetween(1, 1, width - 1, 1);
+        g.fillStyle(isValve ? 0x22d3ee : 0xef4444).fillCircle(
+          width / 2,
+          height / 2,
+          Math.max(2, Math.min(width, height) / 5)
+        );
+      });
+    }
     this.copyFallbackTexture(ASSET_KEYS.MINE_TURRET, TEXTURE_KEYS.BOSS_HULL_DAMAGED);
     this.copyFallbackTexture(ASSET_KEYS.MINE_TERRA, TEXTURE_KEYS.BOSS_HULL);
     this.copyFallbackTexture(ASSET_KEYS.MINE_WRECK, TEXTURE_KEYS.BOSS_HULL_DAMAGED);
@@ -234,6 +277,29 @@ export class BootScene extends Phaser.Scene {
       g.lineStyle(4, 0xecaf60).lineBetween(19, 16, 71, 42);
       for (let x = 16; x < 55; x += 8) g.fillStyle(0xffedb0).fillTriangle(x, 88, x + 6, 89, x + 3, 98);
     });
+    // Stage 2 Foundry procedural fallbacks (exact native dimensions)
+    this.copyFallbackTexture(ASSET_KEYS.VULCAN_SHEET, TEXTURE_KEYS.VULCAN_HULL);
+    this.copyFallbackTexture(ASSET_KEYS.VULCAN_CLAW_SHEET, TEXTURE_KEYS.VULCAN_CLAW);
+    this.copyFallbackTexture(ASSET_KEYS.FOUNDRY_MAGMA_ORB, TEXTURE_KEYS.MAGMA_ORB);
+    this.makeTexture(ASSET_KEYS.FOUNDRY_LAVA_SURGE, 48, 28, (g) => {
+      g.fillStyle(0xea580c, 0.9).fillRect(0, 10, 48, 18);
+      g.fillStyle(0xfef08a, 0.95).fillRect(0, 8, 48, 4);
+    });
+    this.makeTexture(ASSET_KEYS.FOUNDRY_SLAG_POUR, 32, 112, (g) => {
+      g.fillStyle(0xea580c, 0.9).fillRect(6, 0, 20, 112);
+      g.fillStyle(0xfef08a, 0.95).fillRect(12, 0, 8, 112);
+    });
+    for (const asset of IMAGE_ASSETS) {
+      if (!asset.path.startsWith('assets/foundry/') || this.textures.exists(asset.key)) continue;
+      const { width, height } = asset;
+      this.makeTexture(asset.key, width, height, (g) => {
+        if (asset.key === ASSET_KEYS.FOUNDRY_GLOW || asset.key === ASSET_KEYS.FOUNDRY_HEAT_HAZE) return;
+        const isCryo = asset.key === ASSET_KEYS.FOUNDRY_CRYO_VALVE || asset.key === ASSET_KEYS.FOUNDRY_CRYO_VALVE_OPEN || asset.key === ASSET_KEYS.FOUNDRY_CRYO_MIST;
+        g.fillStyle(isCryo ? 0x164e63 : 0x3b1f1c).fillRoundedRect(0, 0, width, height, 2);
+        g.lineStyle(1, isCryo ? 0x67e8f9 : 0xf97316).lineBetween(1, 1, width - 1, 1);
+        g.fillStyle(isCryo ? 0x22d3ee : 0xfacc15).fillCircle(width / 2, height / 2, Math.max(2, Math.min(width, height) / 5));
+      });
+    }
   }
 
   private registerSpritesheetAnimations(): void {
