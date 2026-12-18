@@ -26,9 +26,10 @@ test.describe('Mobile right-half touch gestures and bomb controls', () => {
     await expect(page.locator('#tc-gesture-zone')).toBeHidden();
     await expect(page.locator('#tc-btn-bomb')).toBeHidden();
 
+    // Tap NEW GAME button on TitleScene (game coords 240, 124 -> viewport 422, 179)
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
-      touchPoints: [{ x: 422, y: 234, id: 1 }],
+      touchPoints: [{ x: 422, y: 179, id: 1 }],
     });
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchEnd',

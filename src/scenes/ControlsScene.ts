@@ -190,7 +190,7 @@ export class ControlsScene extends Phaser.Scene {
     const footerMsg = this.isTouchMode
       ? 'CONVOY: JOYSTICK ARRIBA + SALTO | ABAJO + SALTO PARA VOLVER'
       : 'PROBAR INICIA PRACTICA EN STAGE 1 SIN PERDER VIDAS NI SCORE';
-    createPixelText(this, cx, 254, footerMsg, 8, 0x94a3b8).setOrigin(0.5);
+    createPixelText(this, cx, 258, footerMsg, 8, 0x94a3b8).setOrigin(0.5);
   }
 
   private createKeyboardGuide(cx: number): void {
@@ -217,9 +217,9 @@ export class ControlsScene extends Phaser.Scene {
     ).setOrigin(0.5);
 
     const leftRows: ReadonlyArray<readonly [string, string]> = [
-      ['WASD / FLECHAS', 'MOVER'],
-      ['W / S', 'APUNTAR / AGACHAR'],
-      ['J / CLICK', 'DISPARAR / MELEE'],
+      ['WASD/FLECHAS', 'MOVER'],
+      ['W / S', 'APUNTAR/AGACHAR'],
+      ['J / CLICK', 'DISPARO/MELEE'],
       ['K / ESPACIO', 'SALTAR'],
     ];
 
@@ -227,7 +227,7 @@ export class ControlsScene extends Phaser.Scene {
       ['L', 'LANZAR GRANADA'],
       ['P / ESC', 'PAUSA'],
       ['M', 'SILENCIAR AUDIO'],
-      ['W/S + SALTO', 'CONVOY SUBIR/BAJAR'],
+      ['W/S+SALTO', 'CONVOY SUBIR'],
     ];
 
     leftRows.forEach(([key, action], idx) => {
@@ -464,12 +464,17 @@ export class ControlsScene extends Phaser.Scene {
 
   private bindInputs(): void {
     const kb = this.input.keyboard!;
+    const handledEvents = new WeakSet<KeyboardEvent>();
     const focusCount = this.getFocusCount();
     const focusProbar = this.getFocusProbar();
     const focusVolver = this.getFocusVolver();
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (this.isLeaving || touchControls.isPortraitLocked()) return;
+      if (handledEvents.has(event)) return;
+      handledEvents.add(event);
+      if (this.isLeaving || touchControls.isPortraitLocked() || event.repeat) {
+        return;
+      }
 
       if (event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();

@@ -330,6 +330,10 @@ export class TitleScene extends Phaser.Scene {
 
   private refreshMenuVisuals(): void {
     const installed = this.pwaStatus === 'installed';
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.menuFocus =
+        this.menuItems[this.focusIndex]?.id ?? '';
+    }
 
     this.menuItems.forEach((item, idx) => {
       const focused = idx === this.focusIndex;
@@ -671,9 +675,14 @@ export class TitleScene extends Phaser.Scene {
 
   private bindInputs(): void {
     const kb = this.input.keyboard!;
+    const handledEvents = new WeakSet<KeyboardEvent>();
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (this.isTransitioning || touchControls.isPortraitLocked()) return;
+      if (handledEvents.has(event)) return;
+      handledEvents.add(event);
+      if (this.isTransitioning || touchControls.isPortraitLocked() || event.repeat) {
+        return;
+      }
 
       if (this.installModal) {
         if (

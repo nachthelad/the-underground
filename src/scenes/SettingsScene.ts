@@ -563,8 +563,13 @@ export class SettingsScene extends Phaser.Scene {
 
   private bindInputs(): void {
     const kb = this.input.keyboard!;
+    const handledEvents = new WeakSet<KeyboardEvent>();
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (this.isLeaving || touchControls.isPortraitLocked()) return;
+      if (handledEvents.has(event)) return;
+      handledEvents.add(event);
+      if (this.isLeaving || touchControls.isPortraitLocked() || event.repeat) {
+        return;
+      }
 
       if (event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();

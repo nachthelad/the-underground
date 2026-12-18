@@ -85,8 +85,13 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
     );
     await expect(page.locator('html')).not.toHaveAttribute('data-practice', 'true');
 
-    // Open CONTROLES screen from TitleScene (button centered at game coords 240, 222)
-    await tapCanvasGamePoint(page, cdp, 240, 222, 1);
+    // Open CONFIGURACION -> CONTROLES from TitleScene
+    await tapCanvasGamePoint(page, cdp, 240, 159, 1);
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'SettingsScene'
+    );
+    await tapCanvasGamePoint(page, cdp, 240, 182, 11);
     await expect(page.locator('html')).toHaveAttribute(
       'data-scene',
       'ControlsScene'
@@ -119,8 +124,13 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
     );
     expect(storedAfterReload).toBe('classic');
 
-    // Re-open CONTROLES -> verify classic still active -> enter PROBAR
-    await tapCanvasGamePoint(page, cdp, 240, 222, 3);
+    // Re-open CONFIGURACION -> CONTROLES -> verify classic still active -> enter PROBAR
+    await tapCanvasGamePoint(page, cdp, 240, 159, 3);
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'SettingsScene'
+    );
+    await tapCanvasGamePoint(page, cdp, 240, 182, 12);
     await expect(page.locator('html')).toHaveAttribute(
       'data-scene',
       'ControlsScene'
@@ -181,8 +191,13 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
     );
     expect(hsAfterPractice).toBe('12345');
 
-    // VOLVER (left button centered at game coords 137, 228) returns to TitleScene
+    // VOLVER (left button centered at game coords 137, 228) returns to SettingsScene, then VOLVER returns to TitleScene
     await tapCanvasGamePoint(page, cdp, 137, 228, 10);
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'SettingsScene'
+    );
+    await tapCanvasGamePoint(page, cdp, 240, 229, 13);
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute('data-high-score', '012345');
 
@@ -202,7 +217,9 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
     const cdp = await context.newCDPSession(page);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
-    await tapCanvasGamePoint(page, cdp, 240, 222, 1);
+    await tapCanvasGamePoint(page, cdp, 240, 159, 1);
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'SettingsScene');
+    await tapCanvasGamePoint(page, cdp, 240, 182, 11);
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'ControlsScene');
     await tapCanvasGamePoint(page, cdp, 343, 228, 2);
     await expect(page.locator('html')).toHaveAttribute('data-practice', 'true');
