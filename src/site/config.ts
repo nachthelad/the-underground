@@ -5,6 +5,8 @@ export interface SiteConfig {
   readonly githubRepoUrl: string;
   readonly windowsDownloadUrl: string;
   readonly liveUrl: string;
+  readonly authorName: string;
+  readonly authorUrl: string;
   readonly storageLangKey: string;
   readonly heroVideo: {
     readonly mp4: string;
@@ -22,6 +24,8 @@ export const SITE_CONFIG: SiteConfig = {
   windowsDownloadUrl:
     'https://github.com/nachthelad/the-underground/releases/latest',
   liveUrl: 'https://the-underground.nachthelad.com.ar/',
+  authorName: 'nachthelad.com.ar',
+  authorUrl: 'https://nachthelad.com.ar',
   storageLangKey: 'the_underground_site_lang',
   heroVideo: {
     mp4: './site/video/hero-reel.mp4',

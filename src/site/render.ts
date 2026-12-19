@@ -875,8 +875,14 @@ function buildFooter(locale: Locale): HTMLElement {
     el('span', 'brand-wordmark', 'THE UNDERGROUND'),
     el('span', 'footer-version', `v${SITE_CONFIG.version}`)
   );
-  const note = el('p', 'footer-note', t(locale, 'footer.note'));
-  setI18n(note, 'footer.note');
+  const note = el('p', 'footer-note');
+  const devLabel = el('span', undefined, t(locale, 'footer.developedBy'));
+  setI18n(devLabel, 'footer.developedBy');
+  const authorLink = el('a', 'footer-author-link', SITE_CONFIG.authorName);
+  authorLink.href = SITE_CONFIG.authorUrl;
+  authorLink.target = '_blank';
+  authorLink.rel = 'noopener noreferrer';
+  note.append(devLabel, document.createTextNode(' '), authorLink);
   brand.append(titleRow, note);
 
   const links = el('div', 'footer-links');

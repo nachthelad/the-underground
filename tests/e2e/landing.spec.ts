@@ -36,6 +36,10 @@ test.describe('Official website landing page (/)', () => {
       'target',
       '_blank'
     );
+    await expect(page.locator('.footer-author-link')).toHaveAttribute(
+      'href',
+      'https://nachthelad.com.ar'
+    );
 
     // Zero horizontal overflow on desktop
     const desktopOverflow = await page.evaluate(

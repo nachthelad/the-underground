@@ -1370,6 +1370,20 @@
   color: var(--ink-light-dim);
 }
 
+.footer-author-link {
+  color: var(--ink-light-muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--rule-dark-strong);
+  transition:
+    color var(--dur-fast) var(--ease-out-quart),
+    border-color var(--dur-fast) var(--ease-out-quart);
+}
+
+.footer-author-link:hover {
+  color: var(--accent-amber);
+  border-color: var(--accent-amber);
+}
+
 .footer-links {
   display: flex;
   flex-wrap: wrap;

@@ -8,7 +8,7 @@ export const TRANSLATIONS = {
   es: {
     'meta.title': 'The Underground — Arcade Run & Gun 16-Bit',
     'meta.description':
-      'Run-and-gun 16-bit inspirado en Metal Slug. Cuatro sectores subterráneos, jefes mecánicos, ranking online, versión web/PWA offline e instalador para Windows.',
+      'Run-and-gun 16-bit inspirado en Metal Slug. Cuatro sectores subterráneos, jefes mecánicos, ranking online, versión para navegador, celular y Windows.',
     'skip.content': 'Saltar al contenido',
 
     'nav.missions': 'Sectores',
@@ -26,12 +26,12 @@ export const TRANSLATIONS = {
     'hero.ctaPlay': 'Jugar online',
     'hero.ctaPlaySub': 'Gratis en el navegador · Sin registro',
     'hero.ctaWindows': 'Descargar para Windows',
-    'hero.ctaWindowsSub': 'Instalador .exe · GitHub Releases',
+    'hero.ctaWindowsSub': 'Instalador para PC · Gratis',
     'hero.pauseReel': 'Pausar video',
     'hero.playReel': 'Reproducir video',
     'hero.specRes': '480×270 NATIVO',
     'hero.specStages': '4 SECTORES + 4 JEFES',
-    'hero.specPlatforms': 'WEB · PWA OFFLINE · WINDOWS',
+    'hero.specPlatforms': 'WEB · CELULAR · WINDOWS',
     'hero.specInput': 'TECLADO · GAMEPAD · TÁCTIL',
 
     'descent.eyebrow': 'CAMPAÑA ARCADE // EL DESCENSO',
@@ -95,7 +95,7 @@ export const TRANSLATIONS = {
     'operatives.eyebrow': 'SELECCIÓN DE OPERATIVO',
     'operatives.title': 'DOS VETERANOS. TODO EL PLOMO.',
     'operatives.lead':
-      'Cada personaje cuenta con hojas completas de 20 cuadros por arma, poses de disparo en 4 direcciones y combate cuerpo a cuerpo.',
+      'Dos estilos de juego distintos, animaciones completas para cada arma, disparo en 4 direcciones y combate cuerpo a cuerpo.',
     'operatives.statFire': 'Potencia',
     'operatives.statSpeed': 'Velocidad',
     'operatives.statArmor': 'Blindaje',
@@ -190,7 +190,7 @@ export const TRANSLATIONS = {
     'gallery.prev': 'Captura anterior',
     'gallery.next': 'Captura siguiente',
 
-    'shot.01.caption': 'Pantalla principal — Menú arcade, ranking online y acceso PWA',
+    'shot.01.caption': 'Pantalla principal — Menú arcade, ranking online y acceso rápido',
     'shot.02.caption': 'Selección de operativo — Nacho Cheese y Ken Burgees',
     'shot.03.caption': 'Sector 01: La Mina — Combate entre válvulas, cajas y grúas',
     'shot.04.caption': 'Jefe Sector 01 — Terra-Dreadnought MK-IV en fase de brecha',
@@ -202,31 +202,30 @@ export const TRANSLATIONS = {
     'download.eyebrow': 'DESPLIEGUE INMEDIATO',
     'download.title': 'ELEGÍ CÓMO BAJAR AL SUBSUELO',
     'download.lead':
-      'Jugalo ahora mismo desde cualquier navegador, descargá el instalador nativo para Windows o instalalo en tu celular para jugar sin conexión.',
+      'Jugalo ahora mismo desde el navegador, descargá el instalador para Windows o llevalo en tu celular.',
 
     'hub.web.badge': 'INSTANTÁNEO',
     'hub.web.title': 'Jugar Online',
     'hub.web.desc':
-      'Abre directo en pantalla completa en tu navegador. Incluye ranking global online, guardado de récords y audio 16-bit sintetizado.',
+      'Abre directo en pantalla completa en tu navegador, con ranking global online, guardado de récords y sonido arcade clásico.',
     'hub.web.cta': 'Iniciar partida ahora',
     'hub.web.meta': 'Chrome · Firefox · Edge · Safari',
 
-    'hub.win.badge': 'ESCRITORIO x64',
+    'hub.win.badge': 'WINDOWS',
     'hub.win.title': 'Instalador Windows',
     'hub.win.desc':
-      'Aplicación de escritorio (Electron NSIS) con acceso directo, pantalla completa (F11 / Alt+Enter) y soporte nativo de gamepad.',
-    'hub.win.cta': 'Descargar .exe (GitHub)',
+      'Versión instalable para PC con acceso directo en el escritorio, pantalla completa (F11 / Alt+Enter) y soporte nativo de joystick.',
+    'hub.win.cta': 'Descargar para Windows',
     'hub.win.meta': 'Windows 10/11 · v0.1.0 · GitHub Releases',
 
-    'hub.pwa.badge': 'OFFLINE',
-    'hub.pwa.title': 'App Móvil (PWA)',
+    'hub.pwa.badge': 'CELULAR',
+    'hub.pwa.title': 'Descargar en el celular',
     'hub.pwa.desc':
-      'Entrá a /play desde Android (Chrome → Instalar app) o iOS (Safari → Compartir → Agregar a inicio). Después de la primera carga corre 100% offline.',
-    'hub.pwa.cta': 'Abrir versión móvil',
-    'hub.pwa.meta': 'Android Chrome · iOS Safari · Offline',
+      'Jugá desde el teléfono con controles táctiles a pantalla completa y guardalo en tu pantalla de inicio para jugar incluso sin conexión.',
+    'hub.pwa.cta': 'Abrir en el celular',
+    'hub.pwa.meta': 'Android · iOS · Pantalla completa',
 
-    'footer.note':
-      'Hecho con Phaser 3, TypeScript, arte 16-bit nativo y audio procedural Web Audio.',
+    'footer.developedBy': 'Desarrollado por',
     'footer.repo': 'Ver código en GitHub',
     'footer.releases': 'Releases',
     'footer.play': 'Jugar',
@@ -234,7 +233,7 @@ export const TRANSLATIONS = {
   en: {
     'meta.title': 'The Underground — 16-Bit Arcade Run & Gun',
     'meta.description':
-      '16-bit Metal Slug–inspired run-and-gun. Four subterranean sectors, mechanical bosses, online leaderboard, offline web/PWA play, and Windows installer.',
+      '16-bit Metal Slug–inspired run-and-gun. Four subterranean sectors, mechanical bosses, online leaderboard, playable on browser, mobile, and Windows.',
     'skip.content': 'Skip to content',
 
     'nav.missions': 'Sectors',
@@ -252,12 +251,12 @@ export const TRANSLATIONS = {
     'hero.ctaPlay': 'Play online',
     'hero.ctaPlaySub': 'Free in browser · No signup',
     'hero.ctaWindows': 'Download for Windows',
-    'hero.ctaWindowsSub': '.exe installer · GitHub Releases',
+    'hero.ctaWindowsSub': 'PC installer · Free',
     'hero.pauseReel': 'Pause video',
     'hero.playReel': 'Play video',
     'hero.specRes': '480×270 NATIVE',
     'hero.specStages': '4 SECTORS + 4 BOSSES',
-    'hero.specPlatforms': 'WEB · OFFLINE PWA · WINDOWS',
+    'hero.specPlatforms': 'WEB · MOBILE · WINDOWS',
     'hero.specInput': 'KEYBOARD · GAMEPAD · TOUCH',
 
     'descent.eyebrow': 'ARCADE CAMPAIGN // THE DESCENT',
@@ -321,7 +320,7 @@ export const TRANSLATIONS = {
     'operatives.eyebrow': 'OPERATIVE ROSTER',
     'operatives.title': 'TWO VETERANS. ALL FIREPOWER.',
     'operatives.lead':
-      'Each playable character ships with full 20-frame per-weapon sprite sheets, 4-way aiming poses, and close-quarters melee.',
+      'Two distinct playstyles, full animations for every weapon, 4-directional aiming, and close-quarters melee.',
     'operatives.statFire': 'Firepower',
     'operatives.statSpeed': 'Speed',
     'operatives.statArmor': 'Armor',
@@ -416,7 +415,7 @@ export const TRANSLATIONS = {
     'gallery.prev': 'Previous screenshot',
     'gallery.next': 'Next screenshot',
 
-    'shot.01.caption': 'Title screen — Arcade menu, online ranking & PWA install',
+    'shot.01.caption': 'Title screen — Arcade menu, online ranking & quick launch',
     'shot.02.caption': 'Operative select — Nacho Cheese & Ken Burgees',
     'shot.03.caption': 'Sector 01: The Mine — Steam valves, crates & overhead cranes',
     'shot.04.caption': 'Sector 01 Boss — Terra-Dreadnought MK-IV breached reactor phase',
@@ -428,31 +427,30 @@ export const TRANSLATIONS = {
     'download.eyebrow': 'READY TO DEPLOY',
     'download.title': 'CHOOSE HOW YOU DROP IN',
     'download.lead':
-      'Play immediately in any browser, grab the native Windows desktop installer, or install it as an offline mobile app.',
+      'Play immediately in your browser, grab the Windows installer, or take it on your phone.',
 
     'hub.web.badge': 'INSTANT',
     'hub.web.title': 'Play Online',
     'hub.web.desc':
-      'Launches straight into fullscreen in your browser with global online leaderboards, local high scores, and synthesized 16-bit audio.',
+      'Launches straight into fullscreen in your browser with global online leaderboards, local high scores, and classic arcade sound.',
     'hub.web.cta': 'Launch game now',
     'hub.web.meta': 'Chrome · Firefox · Edge · Safari',
 
-    'hub.win.badge': 'DESKTOP x64',
+    'hub.win.badge': 'WINDOWS',
     'hub.win.title': 'Windows Installer',
     'hub.win.desc':
-      'Standalone desktop app (Electron NSIS) with desktop shortcut, true fullscreen (F11 / Alt+Enter), and plug-and-play gamepad support.',
-    'hub.win.cta': 'Download .exe (GitHub)',
+      'Standalone PC version with desktop shortcut, true fullscreen (F11 / Alt+Enter), and plug-and-play gamepad support.',
+    'hub.win.cta': 'Download for Windows',
     'hub.win.meta': 'Windows 10/11 · v0.1.0 · GitHub Releases',
 
-    'hub.pwa.badge': 'OFFLINE',
-    'hub.pwa.title': 'Mobile App (PWA)',
+    'hub.pwa.badge': 'MOBILE',
+    'hub.pwa.title': 'Download on mobile',
     'hub.pwa.desc':
-      'Open /play on Android (Chrome → Install app) or iOS (Safari → Share → Add to Home Screen). Plays 100% offline after first load.',
-    'hub.pwa.cta': 'Open mobile version',
-    'hub.pwa.meta': 'Android Chrome · iOS Safari · Offline',
+      'Play on your phone with fullscreen touch controls and add it to your home screen to play even offline.',
+    'hub.pwa.cta': 'Open on mobile',
+    'hub.pwa.meta': 'Android · iOS · Fullscreen',
 
-    'footer.note':
-      'Built with Phaser 3, TypeScript, native 16-bit pixel art, and procedural Web Audio.',
+    'footer.developedBy': 'Developed by',
     'footer.repo': 'View source on GitHub',
     'footer.releases': 'Releases',
     'footer.play': 'Play',
