@@ -1,3 +1,4 @@
+import { createBossPreview } from './bossPreview.ts';
 import { SITE_CONFIG } from './config.ts';
 import {
   ARSENAL_ITEMS,
@@ -197,27 +198,7 @@ function buildHero(locale: Locale): HTMLElement {
 
 function buildBossVisual(sector: SectorInfo): HTMLElement {
   const box = el('div', 'boss-visual-box');
-  const { bossSprite } = sector;
-  if (bossSprite.frames > 1) {
-    const sheet = el('div', 'boss-sprite-sheet');
-    sheet.setAttribute('role', 'img');
-    sheet.setAttribute('aria-label', sector.id);
-    sheet.style.aspectRatio = `${bossSprite.width} / ${bossSprite.height}`;
-    sheet.style.backgroundImage = `url('${bossSprite.src}')`;
-    sheet.style.backgroundSize = `${bossSprite.frames * 100}% 100%`;
-    const previewFrames = bossSprite.previewFrames ?? 4;
-    const endPct = (previewFrames / (bossSprite.frames - 1)) * 100;
-    sheet.style.setProperty('--boss-preview-end', `${endPct.toFixed(4)}%`);
-    box.append(sheet);
-  } else {
-    const img = el('img', 'boss-sprite-img pixelated');
-    img.src = bossSprite.src;
-    img.alt = '';
-    img.width = bossSprite.width;
-    img.height = bossSprite.height;
-    img.loading = 'lazy';
-    box.append(img);
-  }
+  box.append(createBossPreview(sector));
   return box;
 }
 

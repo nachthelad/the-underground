@@ -8,11 +8,15 @@ export interface BossSpriteSpec {
   readonly src: string;
   readonly width: number;
   readonly height: number;
-  /** Number of horizontal frames if the texture is a spritesheet (1 for single image). */
+  /** Total frame count across every row of the game sheet. */
   readonly frames: number;
-  /** Frame count used for the idle preview loop when frames > 1. */
-  readonly previewFrames?: number;
 }
+
+export const BOSS_PARTS = {
+  turret: { src: './assets/mine/turret.png', width: 136, height: 72, frames: 110 },
+  arm: { src: './assets/bosses/vulcan_arm.png', width: 32, height: 12, frames: 1 },
+  claw: { src: './assets/foundry/vulcan_claw_sheet.png', width: 44, height: 30, frames: 4 },
+} as const satisfies Record<string, BossSpriteSpec>;
 
 export interface SectorInfo {
   readonly id: BiomeId;
@@ -98,10 +102,10 @@ export const SECTORS: readonly SectorInfo[] = [
     poster: './site/video/stage1-poster.webp',
     fallbackBg: './assets/backgrounds/stage1_far.png',
     bossSprite: {
-      src: './assets/bosses/terra_dreadnought.png',
+      src: './assets/mine/terra.png',
       width: 136,
       height: 116,
-      frames: 1,
+      frames: 20,
     },
   },
   {
@@ -124,10 +128,10 @@ export const SECTORS: readonly SectorInfo[] = [
     poster: './site/video/stage2-poster.webp',
     fallbackBg: './assets/backgrounds/stage2_far.png',
     bossSprite: {
-      src: './assets/bosses/vulcan_02.png',
+      src: './assets/foundry/vulcan_sheet.png',
       width: 140,
       height: 132,
-      frames: 1,
+      frames: 16,
     },
   },
   {
@@ -150,10 +154,10 @@ export const SECTORS: readonly SectorInfo[] = [
     poster: './site/video/stage3-poster.webp',
     fallbackBg: './assets/convoy/far.png',
     bossSprite: {
-      src: './assets/convoy/locomotive.png',
+      src: './assets/convoy/locomotive_sheet.png',
       width: 235,
       height: 75,
-      frames: 1,
+      frames: 16,
     },
   },
   {
@@ -176,7 +180,6 @@ export const SECTORS: readonly SectorInfo[] = [
       width: 192,
       height: 152,
       frames: 16,
-      previewFrames: 4,
     },
   },
 ];

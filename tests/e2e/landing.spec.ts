@@ -1,6 +1,27 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Official website landing page (/)', () => {
+  test('all four boss previews animate and respect reduced motion', async ({ page }) => {
+    await page.goto('/');
+    const previews = page.locator('canvas.boss-preview');
+    await expect(previews).toHaveCount(4);
+    for (const preview of await previews.all()) {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await preview.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const snapshot = () => preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+      const first = await snapshot();
+      await expect.poll(async () => (await snapshot()) !== first).toBe(true);
+      const next = await snapshot();
+      await expect.poll(async () => (await snapshot()) !== next).toBe(true);
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.waitForTimeout(100);
+      const still = await snapshot();
+      await page.waitForTimeout(350);
+      expect((await snapshot()) === still).toBe(true);
+    }
+  });
+
   test('renders cleanly in Spanish on desktop, loads real media without 404s, switches language, and navigates to /play', async ({
     page,
   }) => {

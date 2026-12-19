@@ -5,6 +5,7 @@ import test from 'node:test';
 import { SITE_CONFIG } from '../src/site/config.ts';
 import {
   ARSENAL_ITEMS,
+  BOSS_PARTS,
   CONTROL_TABS,
   GALLERY_SHOTS,
   OPERATIVES,
@@ -131,6 +132,18 @@ test('Leviathan boss sprite metadata protects against 16-frame strip distortion'
   assert.equal(abyss.bossSprite.frames, 16);
   assert.equal(abyss.bossSprite.width, 192);
   assert.equal(abyss.bossSprite.height, 152);
+});
+
+test('boss previews use complete native sprite grids, including turret and claw layers', () => {
+  const hulls = SECTORS.map(sector => sector.bossSprite);
+  for (const hull of hulls) assert.ok(hull.frames >= 4, hull.src);
+  for (const sheet of [...hulls, ...Object.values(BOSS_PARTS)]) {
+    const png = fs.readFileSync(publicPath(sheet.src));
+    const columns = png.readUInt32BE(16) / sheet.width;
+    const rows = png.readUInt32BE(20) / sheet.height;
+    assert.ok(Number.isInteger(columns) && Number.isInteger(rows), sheet.src);
+    assert.equal(columns * rows, sheet.frames, sheet.src);
+  }
 });
 
 test('site CSS enforces anti-AI-slop visual invariants (no gradient text, no thick side-stripe borders)', () => {
