@@ -76,7 +76,7 @@ test.describe('Arcade RankingScene', () => {
       );
     });
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     // Navigate to RANKING (index 2)

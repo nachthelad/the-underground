@@ -44,7 +44,7 @@ test.describe('Gamepad navigation, Joystick controls view, and Desktop PC bridge
       };
     });
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     // Navigate to CONFIGURACION -> CONTROLES via keyboard first (no gamepad connected)
@@ -159,7 +159,7 @@ test.describe('Gamepad navigation, Joystick controls view, and Desktop PC bridge
       };
     });
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     // Navigate to 4th menu item -> quit (replaces PWA install in desktop build)

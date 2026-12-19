@@ -1,10 +1,42 @@
-import { defineConfig } from 'vite';
+import { resolve } from 'node:path';
+import { defineConfig, type Connect, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+function playRouteRewritePlugin(): Plugin {
+  const rewrite: Connect.NextHandleFunction = (req, _res, next) => {
+    req.url = req.url?.replace(/^\/play\/?(?=\?|$)/, '/play.html');
+    next();
+  };
+
+  return {
+    name: 'play-route-rewrite',
+    configureServer(server) {
+      server.middlewares.use(rewrite);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(rewrite);
+    },
+    transformIndexHtml(_html, ctx) {
+      if (ctx.path !== '/play.html') return;
+      // The preload scanner resolves module URLs before scripts run. The SW
+      // also uses location.href, so normalize /play/ before the game boots.
+      return [
+        { tag: 'base', attrs: { href: '/' }, injectTo: 'head-prepend' },
+        {
+          tag: 'script',
+          children: "if (location.pathname === '/play/') history.replaceState(null, '', '/play' + location.search + location.hash)",
+          injectTo: 'head-prepend',
+        },
+      ];
+    },
+  };
+}
 
 export default defineConfig({
   base: './',
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   plugins: [
+    playRouteRewritePlugin(),
     VitePWA({
       strategies: 'generateSW',
       registerType: 'autoUpdate',
@@ -12,7 +44,7 @@ export default defineConfig({
       includeManifestIcons: false,
       manifestFilename: 'manifest.webmanifest',
       manifest: {
-        id: './',
+        id: './play.html',
         name: 'The Underground',
         short_name: 'The Underground',
         description: '16-bit arcade run-and-gun action game',
@@ -20,7 +52,7 @@ export default defineConfig({
         dir: 'ltr',
         categories: ['games', 'action', 'arcade'],
         prefer_related_applications: false,
-        start_url: './',
+        start_url: './play.html',
         scope: './',
         display: 'fullscreen',
         display_override: ['fullscreen', 'standalone'],
@@ -58,12 +90,14 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        globIgnores: ['site/**', 'index.html'],
         globPatterns: [
           '**/*.{js,css,html,ico,png,jpg,jpeg,webp,svg,ogg,mp3,wav}',
         ],
-        dontCacheBustURLsMatching: /^assets\/index-[a-zA-Z0-9_-]+\.(js|css)$/,
+        dontCacheBustURLsMatching: /^assets\/(?:main|play|index)-[a-zA-Z0-9_-]+\.(js|css)$/,
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-        navigateFallback: 'index.html',
+        navigateFallback: 'play.html',
+        navigateFallbackAllowlist: [/^\/play(?:\/|\.html)?(?:\?.*)?$/],
       },
     }),
   ],
@@ -73,5 +107,11 @@ export default defineConfig({
   },
   build: {
     assetsInlineLimit: 0,
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        play: resolve(__dirname, 'play.html'),
+      },
+    },
   },
 });

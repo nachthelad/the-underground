@@ -23,7 +23,7 @@ async function meleeHintVisible(page: Page): Promise<boolean> {
 test('introduces the shield punch on approach and retires the cue after the encounter', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 540 });
   await page.clock.install();
-  await page.goto('/');
+  await page.goto('/play');
   await page.clock.runFor(1200);
   await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
   await page.keyboard.press('Enter');

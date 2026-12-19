@@ -2,6 +2,10 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/play", "destination": "/play.html" },
+    { "source": "/play/", "destination": "/play.html" }
+  ],
   "headers": [
     {
       "source": "/sw.js",
