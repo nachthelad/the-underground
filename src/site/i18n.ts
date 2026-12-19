@@ -8,7 +8,7 @@ export const TRANSLATIONS = {
   es: {
     'meta.title': 'The Underground — Arcade Run & Gun 16-Bit',
     'meta.description':
-      'Run-and-gun 16-bit inspirado en Metal Slug. Cuatro sectores subterráneos, jefes mecánicos, ranking online, versión para navegador, celular y Windows.',
+      'Run-and-gun 16-bit inspirado en Metal Slug. 4 sectores jugables hoy y más niveles en desarrollo, jefes mecánicos, ranking online y versión para navegador, celular y Windows.',
     'skip.content': 'Saltar al contenido',
 
     'nav.missions': 'Sectores',
@@ -22,7 +22,7 @@ export const TRANSLATIONS = {
     'hero.eyebrow': 'NEO GEO 16-BIT RUN & GUN · ARCHIVO DE OPERACIÓN',
     'hero.title': 'THE UNDERGROUND',
     'hero.subtitle':
-      'Cuatro sectores bajo tierra. Del pozo minero a una ciudad sumergida, abriéndote paso a plomo, granadas y puro reflejo arcade.',
+      'Descendé desde el pozo minero hasta una ciudad sumergida a puro plomo, granadas y reflejo arcade. 4 sectores jugables hoy y más niveles en camino.',
     'hero.ctaPlay': 'Jugar online',
     'hero.ctaPlaySub': 'Gratis en el navegador · Sin registro',
     'hero.ctaWindows': 'Descargar para Windows',
@@ -30,14 +30,22 @@ export const TRANSLATIONS = {
     'hero.pauseReel': 'Pausar video',
     'hero.playReel': 'Reproducir video',
     'hero.specRes': '480×270 NATIVO',
-    'hero.specStages': '4 SECTORES + 4 JEFES',
+    'hero.specStages': '4 SECTORES + PRÓXIMOS NIVELES',
     'hero.specPlatforms': 'WEB · CELULAR · WINDOWS',
     'hero.specInput': 'TECLADO · GAMEPAD · TÁCTIL',
 
     'descent.eyebrow': 'CAMPAÑA ARCADE // EL DESCENSO',
-    'descent.title': 'CUATRO SECTORES. SIN RESPIRO.',
+    'descent.title': 'EL DESCENSO NO TERMINA ACÁ.',
     'descent.lead':
-      'Cada nivel cambia las reglas del terreno: válvulas de vapor, lava activa, persecución sobre rieles y combate bajo mareas crecientes.',
+      'Por ahora podés jugar 4 sectores completos con sus jefes, y la campaña sigue creciendo con nuevos niveles más largos y difíciles.',
+    'descent.upcoming.code': 'SECTOR 05+',
+    'descent.upcoming.depth': 'PROFUNDIDAD CLASIFICADA',
+    'descent.upcoming.title': 'PRÓXIMOS SECTORES EN DESARROLLO',
+    'descent.upcoming.desc':
+      'La Ciudad Sumergida no es el final. Ya estamos preparando nuevos sectores más largos y exigentes, junto a más opciones para conseguir vidas y continues.',
+    'descent.upcoming.tag1': 'Nuevos sectores en camino',
+    'descent.upcoming.tag2': 'Desafío de alta dificultad',
+    'descent.upcoming.tag3': 'Más vidas y continues',
     'descent.bossLabel': 'AMENAZA DE SECTOR',
     'descent.weakPoint': 'Punto débil x2',
     'descent.depthLabel': 'PROFUNDIDAD',
@@ -197,7 +205,7 @@ export const TRANSLATIONS = {
     'shot.05.caption': 'Jefe Sector 02 — Magma-Crusher "Vulcan-02" en el Núcleo Fundido',
     'shot.06.caption': 'Sector 03: El Convoy — Persecución en vagoneta junto al tren blindado',
     'shot.07.caption': 'Sector 04: Ciudad Sumergida — Nado táctico con marea alta',
-    'shot.08.caption': 'Jefe Final — Leviathan en la Fosa Abisal',
+    'shot.08.caption': 'Jefe Sector 04 — Leviathan en la Fosa Abisal',
 
     'download.eyebrow': 'DESPLIEGUE INMEDIATO',
     'download.title': 'ELEGÍ CÓMO BAJAR AL SUBSUELO',
@@ -235,7 +243,7 @@ export const TRANSLATIONS = {
   en: {
     'meta.title': 'The Underground — 16-Bit Arcade Run & Gun',
     'meta.description':
-      '16-bit Metal Slug–inspired run-and-gun. Four subterranean sectors, mechanical bosses, online leaderboard, playable on browser, mobile, and Windows.',
+      '16-bit Metal Slug–inspired run-and-gun. 4 playable sectors today with deeper stages in development, mechanical bosses, online leaderboard, and browser, mobile, and Windows builds.',
     'skip.content': 'Skip to content',
 
     'nav.missions': 'Sectors',
@@ -249,7 +257,7 @@ export const TRANSLATIONS = {
     'hero.eyebrow': 'NEO GEO 16-BIT RUN & GUN · FIELD DOSSIER',
     'hero.title': 'THE UNDERGROUND',
     'hero.subtitle':
-      'Four subterranean sectors. Fight from the mining shaft to a flooded abyssal city with heavy firepower, grenades, and pure arcade reflexes.',
+      'Fight from the mining shaft to a flooded abyssal city with heavy firepower, grenades, and pure arcade reflexes. 4 playable sectors today, with deeper stages on the way.',
     'hero.ctaPlay': 'Play online',
     'hero.ctaPlaySub': 'Free in browser · No signup',
     'hero.ctaWindows': 'Download for Windows',
@@ -257,14 +265,22 @@ export const TRANSLATIONS = {
     'hero.pauseReel': 'Pause video',
     'hero.playReel': 'Play video',
     'hero.specRes': '480×270 NATIVE',
-    'hero.specStages': '4 SECTORS + 4 BOSSES',
+    'hero.specStages': '4 SECTORS + MORE COMING',
     'hero.specPlatforms': 'WEB · MOBILE · WINDOWS',
     'hero.specInput': 'KEYBOARD · GAMEPAD · TOUCH',
 
     'descent.eyebrow': 'ARCADE CAMPAIGN // THE DESCENT',
-    'descent.title': 'FOUR SECTORS. NO BREATHER.',
+    'descent.title': 'THE DESCENT KEEPS GOING.',
     'descent.lead':
-      'Every stage rewires the battlefield: scalding steam valves, rising magma, armored train chases, and shifting underwater tides.',
+      'Four complete sectors and bosses are playable right now — and the campaign keeps expanding with longer, tougher stages deeper underground.',
+    'descent.upcoming.code': 'SECTOR 05+',
+    'descent.upcoming.depth': 'DEPTH CLASSIFIED',
+    'descent.upcoming.title': 'DEEPER SECTORS IN DEVELOPMENT',
+    'descent.upcoming.desc':
+      'The flooded city is not the end. Longer, harder sectors beyond the abyss are in the works, along with new ways to earn extra lives and continues.',
+    'descent.upcoming.tag1': 'New sectors on the way',
+    'descent.upcoming.tag2': 'Higher endgame difficulty',
+    'descent.upcoming.tag3': 'More lives & continues',
     'descent.bossLabel': 'SECTOR THREAT',
     'descent.weakPoint': '2x Weak Point',
     'descent.depthLabel': 'DEPTH',
@@ -424,7 +440,7 @@ export const TRANSLATIONS = {
     'shot.05.caption': 'Sector 02 Boss — Magma-Crusher "Vulcan-02" in the Molten Core',
     'shot.06.caption': 'Sector 03: El Convoy — Mine cart firefight alongside the armored train',
     'shot.07.caption': 'Sector 04: Ciudad Sumergida — Tactical swimming under high tide',
-    'shot.08.caption': 'Final Boss — Leviathan in the Abyssal Trench',
+    'shot.08.caption': 'Sector 04 Boss — Leviathan in the Abyssal Trench',
 
     'download.eyebrow': 'READY TO DEPLOY',
     'download.title': 'CHOOSE HOW YOU DROP IN',

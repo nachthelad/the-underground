@@ -577,6 +577,46 @@
   color: var(--ink-light-muted);
 }
 
+/* Upcoming Sector 05+ Teaser Band */
+.sector-upcoming-band {
+  --sector-plate: var(--surface-plate);
+  --sector-rule: var(--rule-dark-strong);
+
+  padding-block: var(--space-2xl);
+  background-color: var(--surface-void);
+  border-bottom: 1px solid var(--rule-dark);
+}
+
+.sector-upcoming-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: var(--space-xl);
+  padding: var(--space-xl);
+  border: 1px dashed var(--rule-dark-strong);
+  background-color: var(--surface-base);
+}
+
+.sector-upcoming-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+
+.sector-upcoming-num {
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 4.5vw, 4rem);
+  font-weight: 900;
+  line-height: 0.85;
+  color: var(--accent-amber);
+}
+
+.sector-upcoming-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
 /* ==========================================================================
    4. Operative Roster — Interactive Dossier
    ========================================================================== */
@@ -1425,6 +1465,7 @@
   .descent-intro-grid,
   .sector-layout,
   .sector-band.is-reversed .sector-layout,
+  .sector-upcoming-inner,
   .manual-grid,
   .hub-strip {
     grid-template-columns: 1fr;

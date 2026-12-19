@@ -348,6 +348,39 @@ function buildDescentSection(locale: Locale): HTMLElement {
     wrapper.append(buildSectorBand(sector, index, locale));
   });
 
+  // Compact Sector 05+ upcoming teaser strip
+  const upcoming = el('div', 'sector-upcoming-band');
+  const upInner = el('div', 'container sector-upcoming-inner reveal');
+
+  const upHead = el('div', 'sector-upcoming-head');
+  const upNum = el('span', 'sector-upcoming-num', '05+');
+  const upTitles = el('div', 'sector-titles');
+  const upKicker = el('span', 'sector-kicker', t(locale, 'descent.upcoming.depth'));
+  setI18n(upKicker, 'descent.upcoming.depth');
+  const upTitle = el('h3', 'sector-name', t(locale, 'descent.upcoming.title'));
+  setI18n(upTitle, 'descent.upcoming.title');
+  upTitles.append(upKicker, upTitle);
+  upHead.append(upNum, upTitles);
+
+  const upBody = el('div', 'sector-upcoming-body');
+  const upDesc = el('p', 'sector-desc', t(locale, 'descent.upcoming.desc'));
+  setI18n(upDesc, 'descent.upcoming.desc');
+  const upTags = el('ul', 'sector-tags');
+  for (const tagKey of [
+    'descent.upcoming.tag1',
+    'descent.upcoming.tag2',
+    'descent.upcoming.tag3',
+  ] as const) {
+    const li = el('li', 'sector-tag', t(locale, tagKey));
+    setI18n(li, tagKey);
+    upTags.append(li);
+  }
+  upBody.append(upDesc, upTags);
+
+  upInner.append(upHead, upBody);
+  upcoming.append(upInner);
+  wrapper.append(upcoming);
+
   return wrapper;
 }
 
