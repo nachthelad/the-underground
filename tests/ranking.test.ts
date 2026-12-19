@@ -4,11 +4,16 @@ import { describe, it } from 'node:test';
 import {
   ARCADE_TAG_CHARS,
   canQualifyForRanking,
+  formatLoadingLabel,
   formatStageCode,
   getDefaultTagForCharacter,
+  getLoadingDotCount,
   mergeRankingEntries,
   parseStoredRankingEntry,
+  RANKING_LOADER_MAX_DOTS,
+  RANKING_LOADER_STEP_MS,
   RANKING_TAG_LENGTH,
+  resolveRankingTableState,
   sanitizeTag,
   slotsToTag,
   sortRankingEntries,
@@ -479,5 +484,78 @@ describe('RankingScene one-shot entryRun lifecycle guard', () => {
       /this\.sys\.settings\.data\s*=\s*\{\s*\}/,
       'RankingScene must clear this.sys.settings.data after consuming entryRun'
     );
+  });
+
+  it('sets remoteStatus to loading before rendering leaderboard rows on initial open', () => {
+    const rankingSrc = fs.readFileSync('src/scenes/RankingScene.ts', 'utf8');
+    const buildIdx = rankingSrc.indexOf('private buildViewMode(');
+    assert.ok(buildIdx >= 0);
+    const buildBody = rankingSrc.slice(buildIdx, buildIdx + 3000);
+    const loadingAssignIdx = buildBody.indexOf("this.remoteStatus = 'loading'");
+    const renderRowsIdx = buildBody.indexOf('this.renderLeaderboardRows(');
+
+    assert.ok(
+      loadingAssignIdx >= 0 && renderRowsIdx > loadingAssignIdx,
+      'RankingScene must enter loading state before calling renderLeaderboardRows so first-open never flashes SIN REGISTROS TODAVIA'
+    );
+  });
+});
+
+describe('Ranking 16-bit loading state & animated ellipsis', () => {
+  const sampleEntry: RankingEntry = {
+    id: 'e-load-1',
+    deviceId: 'dev-1',
+    userId: null,
+    tag: 'NACHO',
+    score: 25000,
+    characterId: 'nacho_cheese',
+    stage: 'CLEAR',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    synced: true,
+  };
+
+  it('resolves loading, rows, and empty table states cleanly across scopes', () => {
+    // Global loading always shows loader until remote results arrive (even with 0 or N local scores)
+    assert.equal(resolveRankingTableState('global', 'loading', null, 0), 'loading');
+    assert.equal(resolveRankingTableState('global', 'loading', null, 3), 'loading');
+
+    // Once resolved, displays rows or empty state accurately
+    assert.equal(resolveRankingTableState('global', 'live', [sampleEntry], 0), 'rows');
+    assert.equal(resolveRankingTableState('global', 'live', [], 0), 'empty');
+    assert.equal(resolveRankingTableState('global', 'offline', [], 0), 'empty');
+    assert.equal(resolveRankingTableState('global', 'offline', [sampleEntry], 1), 'rows');
+
+    // Local scope is synchronous and never blocks behind the remote loader
+    assert.equal(resolveRankingTableState('local', 'loading', null, 0), 'empty');
+    assert.equal(resolveRankingTableState('local', 'loading', null, 2), 'rows');
+  });
+
+  it('steps dots one by one (0 -> 1 -> 2 -> 3 -> 0) with constant-width monospace padding', () => {
+    const step = RANKING_LOADER_STEP_MS;
+    assert.equal(getLoadingDotCount(0), 0);
+    assert.equal(getLoadingDotCount(step - 1), 0);
+    assert.equal(getLoadingDotCount(step), 1);
+    assert.equal(getLoadingDotCount(step * 2), 2);
+    assert.equal(getLoadingDotCount(step * 3), 3);
+    assert.equal(getLoadingDotCount(step * 4), 0);
+    assert.equal(getLoadingDotCount(-100), 0);
+    assert.equal(getLoadingDotCount(Number.NaN), 0);
+
+    const frames = [0, 1, 2, 3].map((n) => formatLoadingLabel('CARGANDO', n));
+    assert.deepEqual(frames, [
+      'CARGANDO   ',
+      'CARGANDO.  ',
+      'CARGANDO.. ',
+      'CARGANDO...',
+    ]);
+    // Identical length across all frames keeps centered PixelFont text rock-steady
+    const expectedLen = 'CARGANDO'.length + RANKING_LOADER_MAX_DOTS;
+    for (const frame of frames) {
+      assert.equal(frame.length, expectedLen);
+    }
+
+    // Clamps out-of-bounds dot counts safely
+    assert.equal(formatLoadingLabel('CARGANDO', -5), 'CARGANDO   ');
+    assert.equal(formatLoadingLabel('CARGANDO', 99), 'CARGANDO...');
   });
 });

@@ -175,6 +175,7 @@ export class TitleScene extends Phaser.Scene {
       delete document.documentElement.dataset.practice;
       delete document.documentElement.dataset.rankingMode;
       delete document.documentElement.dataset.rankingScope;
+      delete document.documentElement.dataset.rankingStatus;
       delete document.documentElement.dataset.rankingTag;
       delete document.documentElement.dataset.rankingCount;
     }

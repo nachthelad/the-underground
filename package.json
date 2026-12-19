@@ -1,6 +1,6 @@
 {
   "name": "the-underground",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "16-bit Neo Geo arcade run-and-gun action game",
   "author": "The Underground",
   "private": true,

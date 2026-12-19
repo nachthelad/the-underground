@@ -3,6 +3,12 @@ import type { CharacterId } from '../config/characters';
 export const RANKING_TAG_LENGTH = 5;
 export const RANKING_DEFAULT_LIMIT = 10;
 export const RANKING_MAX_LOCAL_ENTRIES = 25;
+export const RANKING_LOADER_STEP_MS = 280;
+export const RANKING_LOADER_MAX_DOTS = 3;
+
+export type RankingScope = 'global' | 'local';
+export type RemoteRankingStatus = 'idle' | 'loading' | 'live' | 'offline';
+export type RankingTableState = 'loading' | 'rows' | 'empty';
 
 /**
  * Classic arcade character wheel for 5-letter tags.
@@ -260,4 +266,56 @@ export function parseStoredRankingEntry(raw: unknown): RankingEntry | null {
     createdAt,
     synced,
   };
+}
+
+/**
+ * Resolves whether the leaderboard table should show the loading indicator,
+ * score rows, or the empty state so first-open global fetches never flash
+ * "SIN REGISTROS TODAVIA" before the remote response arrives.
+ */
+export function resolveRankingTableState(
+  scope: RankingScope,
+  remoteStatus: RemoteRankingStatus,
+  remoteEntries: readonly RankingEntry[] | null,
+  localEntryCount: number
+): RankingTableState {
+  if (scope === 'global') {
+    if (remoteStatus === 'loading' && remoteEntries === null) {
+      return 'loading';
+    }
+    const count =
+      remoteEntries !== null ? remoteEntries.length : localEntryCount;
+    return count > 0 ? 'rows' : 'empty';
+  }
+  return localEntryCount > 0 ? 'rows' : 'empty';
+}
+
+/**
+ * Steps the 16-bit loading ellipsis from 0 to `maxDots` (0 -> 1 -> 2 -> 3 -> 0)
+ * so dots appear one by one at a crisp arcade cadence.
+ */
+export function getLoadingDotCount(
+  elapsedMs: number,
+  stepMs = RANKING_LOADER_STEP_MS,
+  maxDots = RANKING_LOADER_MAX_DOTS
+): number {
+  const safeStep = Math.max(1, stepMs);
+  const safeMax = Math.max(1, Math.floor(maxDots));
+  const safeElapsed =
+    Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : 0;
+  return Math.floor(safeElapsed / safeStep) % (safeMax + 1);
+}
+
+/**
+ * Formats a monospace loading label with trailing space padding so centered or
+ * right-aligned pixel text stays rock-steady as each dot appears.
+ */
+export function formatLoadingLabel(
+  baseLabel: string,
+  dotCount: number,
+  maxDots = RANKING_LOADER_MAX_DOTS
+): string {
+  const safeMax = Math.max(1, Math.floor(maxDots));
+  const clamped = Math.max(0, Math.min(safeMax, Math.floor(dotCount)));
+  return `${baseLabel}${'.'.repeat(clamped)}${' '.repeat(safeMax - clamped)}`;
 }

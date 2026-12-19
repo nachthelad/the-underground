@@ -11,22 +11,27 @@ import { createPixelText } from '../systems/PixelFont';
 import { gamepadManager } from '../systems/gamepad';
 import {
   formatCharacterShortLabel,
+  formatLoadingLabel,
   getDefaultTagForCharacter,
+  getLoadingDotCount,
   isAllowedTagChar,
   RANKING_DEFAULT_LIMIT,
   RANKING_TAG_LENGTH,
+  resolveRankingTableState,
   slotsToTag,
   stepTagChar,
   tagToSlots,
   type NewRankingRun,
   type RankingEntry,
+  type RankingScope,
+  type RankingTableState,
+  type RemoteRankingStatus,
 } from '../systems/ranking';
 import { rankingManager } from '../systems/RankingManager';
 import { soundManager } from '../systems/SoundManager';
 import { touchControls } from '../ui/TouchControls';
 
 type RankingMode = 'entry' | 'view';
-type RankingScope = 'global' | 'local';
 type ViewActionId = 'retry' | 'title';
 
 const SLOT_W = 42;
@@ -93,8 +98,12 @@ export class RankingScene extends Phaser.Scene {
   private viewFocusIndex = 0;
   private viewScope: RankingScope = 'local';
   private remoteEntries: RankingEntry[] | null = null;
-  private remoteStatus: 'idle' | 'loading' | 'live' | 'offline' = 'idle';
+  private remoteStatus: RemoteRankingStatus = 'idle';
   private remoteFetchSeq = 0;
+  private loaderElapsedMs = 0;
+  private lastLoaderDotCount = 0;
+  private loaderTitleText: Phaser.GameObjects.BitmapText | null = null;
+  private loaderShadowText: Phaser.GameObjects.BitmapText | null = null;
   private highlightTween: Phaser.Tweens.Tween | null = null;
   private sourceBadgeText!: Phaser.GameObjects.BitmapText;
   private footerHintText!: Phaser.GameObjects.BitmapText;
@@ -128,6 +137,10 @@ export class RankingScene extends Phaser.Scene {
     this.remoteEntries = null;
     this.remoteStatus = 'idle';
     this.remoteFetchSeq = 0;
+    this.loaderElapsedMs = 0;
+    this.lastLoaderDotCount = 0;
+    this.loaderTitleText = null;
+    this.loaderShadowText = null;
     this.cursorBlinkTween = null;
     this.highlightTween = null;
     this.upArrowGfx = null;
@@ -178,7 +191,23 @@ export class RankingScene extends Phaser.Scene {
     if (this.bgFar) this.bgFar.tilePositionX += dt * 10;
     if (this.bgMid) this.bgMid.tilePositionX += dt * 22;
 
+    this.updateLoadingDots(delta);
     this.pollGamepadMenu(time);
+  }
+
+  private updateLoadingDots(delta: number): void {
+    if (this.mode !== 'view' || this.remoteStatus !== 'loading') return;
+    this.loaderElapsedMs += delta;
+    const dotCount = getLoadingDotCount(this.loaderElapsedMs);
+    if (dotCount === this.lastLoaderDotCount) return;
+    this.lastLoaderDotCount = dotCount;
+
+    const loaderLabel = formatLoadingLabel('CARGANDO', dotCount);
+    this.loaderTitleText?.setText(loaderLabel);
+    this.loaderShadowText?.setText(loaderLabel);
+    if (this.viewScope === 'global' && rankingManager.hasRemoteProvider()) {
+      this.sourceBadgeText.setText(formatLoadingLabel('SINCRONIZANDO', dotCount));
+    }
   }
 
   private pollGamepadMenu(time: number): void {
@@ -239,11 +268,22 @@ export class RankingScene extends Phaser.Scene {
     document.documentElement.dataset.scene = SCENE_KEYS.RANKING;
     document.documentElement.dataset.rankingMode = this.mode;
     document.documentElement.dataset.rankingScope = this.viewScope;
+    document.documentElement.dataset.rankingStatus =
+      this.viewScope === 'global' ? this.remoteStatus : 'local';
     document.documentElement.dataset.rankingTag = slotsToTag(this.slots);
+    const localEntries = rankingManager.getLocalEntries(RANKING_DEFAULT_LIMIT);
+    const tableState = resolveRankingTableState(
+      this.viewScope,
+      this.remoteStatus,
+      this.remoteEntries,
+      localEntries.length
+    );
     const activeEntries =
-      this.viewScope === 'global' && this.remoteEntries !== null
-        ? this.remoteEntries
-        : rankingManager.getLocalEntries(RANKING_DEFAULT_LIMIT);
+      tableState === 'loading'
+        ? []
+        : this.viewScope === 'global' && this.remoteEntries !== null
+          ? this.remoteEntries
+          : localEntries;
     document.documentElement.dataset.rankingCount = String(activeEntries.length);
     delete document.documentElement.dataset.stage;
     delete document.documentElement.dataset.bossArena;
@@ -700,6 +740,14 @@ export class RankingScene extends Phaser.Scene {
       this.viewScope = 'local';
     }
 
+    const shouldStartRemoteFetch =
+      hasRemote && triggerRemoteFetch && this.remoteStatus === 'idle';
+    if (shouldStartRemoteFetch) {
+      this.remoteStatus = 'loading';
+      this.loaderElapsedMs = 0;
+      this.lastLoaderDotCount = 0;
+    }
+
     const tableY = hasRemote ? TABLE_Y_TABBED : TABLE_Y_COMPACT;
     const tableH = hasRemote ? TABLE_H_TABBED : TABLE_H_COMPACT;
     const titleY = hasRemote ? 28 : 33;
@@ -757,13 +805,21 @@ export class RankingScene extends Phaser.Scene {
       ),
     ]);
 
+    const localEntries = rankingManager.getLocalEntries(RANKING_DEFAULT_LIMIT);
+    const tableState = resolveRankingTableState(
+      this.viewScope,
+      this.remoteStatus,
+      this.remoteEntries,
+      localEntries.length
+    );
     const entries =
       this.viewScope === 'global' && this.remoteEntries !== null
         ? this.remoteEntries
-        : rankingManager.getLocalEntries(RANKING_DEFAULT_LIMIT);
+        : localEntries;
 
     this.renderLeaderboardRows(
       container,
+      tableState,
       entries,
       tableY,
       colRankX,
@@ -844,7 +900,7 @@ export class RankingScene extends Phaser.Scene {
             : 'ENTER O ESC: VOLVER AL TITULO'
     );
 
-    if (hasRemote && triggerRemoteFetch && this.remoteStatus === 'idle') {
+    if (shouldStartRemoteFetch) {
       this.refreshRemoteLeaderboard();
     }
   }
@@ -927,8 +983,14 @@ export class RankingScene extends Phaser.Scene {
         ) {
           return;
         }
+        this.remoteEntries = rankingManager.getLocalEntries(RANKING_DEFAULT_LIMIT);
         this.remoteStatus = 'offline';
-        this.updateSourceBadge();
+        if (this.mode === 'view') {
+          this.buildViewMode(false);
+          this.syncDocumentDataset();
+        } else {
+          this.updateSourceBadge();
+        }
       });
   }
 
@@ -944,7 +1006,8 @@ export class RankingScene extends Phaser.Scene {
       return;
     }
     if (this.remoteStatus === 'loading') {
-      this.sourceBadgeText.setText('SINCRONIZANDO...');
+      const dots = getLoadingDotCount(this.loaderElapsedMs);
+      this.sourceBadgeText.setText(formatLoadingLabel('SINCRONIZANDO', dots));
       this.sourceBadgeText.setTint(0xfacc15);
     } else if (this.remoteStatus === 'offline') {
       this.sourceBadgeText.setText('OFFLINE (LOCAL)');
@@ -957,6 +1020,7 @@ export class RankingScene extends Phaser.Scene {
 
   private renderLeaderboardRows(
     container: Phaser.GameObjects.Container,
+    tableState: RankingTableState,
     entries: readonly RankingEntry[],
     tableY: number,
     colRankX: number,
@@ -967,17 +1031,48 @@ export class RankingScene extends Phaser.Scene {
   ): void {
     const cx = GAME_CONFIG.WIDTH / 2;
 
-    if (entries.length === 0) {
-      const emptyTitle =
-        this.viewScope === 'global' && this.remoteStatus === 'loading'
-          ? 'CARGANDO RANKING...'
-          : 'SIN REGISTROS TODAVIA';
+    if (tableState === 'loading') {
+      const dotCount = getLoadingDotCount(this.loaderElapsedMs);
+      this.lastLoaderDotCount = dotCount;
+      const loadingLabel = formatLoadingLabel('CARGANDO', dotCount);
+      this.loaderShadowText = createPixelText(
+        this,
+        cx + 2,
+        tableY + 74,
+        loadingLabel,
+        16,
+        0x9a3412
+      ).setOrigin(0.5);
+      this.loaderTitleText = createPixelText(
+        this,
+        cx,
+        tableY + 72,
+        loadingLabel,
+        16,
+        0xfacc15
+      ).setOrigin(0.5);
+      container.add([
+        this.loaderShadowText,
+        this.loaderTitleText,
+        createPixelText(
+          this,
+          cx,
+          tableY + 98,
+          'CONSULTANDO RANKING GLOBAL',
+          8,
+          0x38bdf8
+        ).setOrigin(0.5),
+      ]);
+      return;
+    }
+
+    if (tableState === 'empty' || entries.length === 0) {
       container.add(
         createPixelText(
           this,
           cx,
           tableY + 72,
-          emptyTitle,
+          'SIN REGISTROS TODAVIA',
           16,
           0x94a3b8
         ).setOrigin(0.5)
@@ -1206,6 +1301,8 @@ export class RankingScene extends Phaser.Scene {
     this.upArrowZone = null;
     this.downArrowZone = null;
     this.previewTagText = null;
+    this.loaderTitleText = null;
+    this.loaderShadowText = null;
   }
 
   private bindInputs(): void {

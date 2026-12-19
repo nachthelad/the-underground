@@ -224,7 +224,7 @@ export const TRANSLATIONS = {
     'hub.win.desc':
       'Versión instalable para PC con acceso directo en el escritorio, pantalla completa (F11 / Alt+Enter) y soporte nativo de joystick.',
     'hub.win.cta': 'Descargar para Windows',
-    'hub.win.meta': 'Windows 10/11 · v0.2.0 · GitHub Releases',
+    'hub.win.meta': 'Windows 10/11 · v0.2.1 · GitHub Releases',
     'hub.win.smartscreen':
       'Si Windows avisa "editor desconocido": Más información → Ejecutar de todas formas.',
 
@@ -459,7 +459,7 @@ export const TRANSLATIONS = {
     'hub.win.desc':
       'Standalone PC version with desktop shortcut, true fullscreen (F11 / Alt+Enter), and plug-and-play gamepad support.',
     'hub.win.cta': 'Download for Windows',
-    'hub.win.meta': 'Windows 10/11 · v0.2.0 · GitHub Releases',
+    'hub.win.meta': 'Windows 10/11 · v0.2.1 · GitHub Releases',
     'hub.win.smartscreen':
       'If Windows shows "unknown publisher": click More info → Run anyway.',
 

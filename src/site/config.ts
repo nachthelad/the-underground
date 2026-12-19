@@ -18,7 +18,7 @@ export interface SiteConfig {
 
 export const SITE_CONFIG: SiteConfig = {
   gameTitle: 'The Underground',
-  version: '0.2.0',
+  version: '0.2.1',
   playUrl: './play',
   githubRepoUrl: 'https://github.com/nachthelad/the-underground',
   windowsDownloadUrl:
