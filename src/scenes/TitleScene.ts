@@ -318,8 +318,23 @@ export class TitleScene extends Phaser.Scene {
         soundManager.unlock();
         this.focusIndex = idx;
         this.refreshMenuVisuals();
-        this.activateMenuItem(def.id);
+        if (def.id !== 'install') {
+          this.activateMenuItem(def.id);
+        }
       });
+
+      if (def.id === 'install') {
+        // Trigger PWA install prompt on pointerup/touchend so Android Chrome preserves user activation
+        hitZone.on('pointerup', () => {
+          if (this.isTransitioning || this.installModal || touchControls.isPortraitLocked()) {
+            return;
+          }
+          soundManager.unlock();
+          this.focusIndex = idx;
+          this.refreshMenuVisuals();
+          this.activateMenuItem(def.id);
+        });
+      }
 
       return {
         id: def.id,

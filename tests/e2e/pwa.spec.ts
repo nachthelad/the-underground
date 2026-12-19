@@ -256,6 +256,65 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
     expect(pageErrors).toEqual([]);
   });
 
+  test('captures beforeinstallprompt even when fired before Phaser boots and invokes prompt on pointerup tap', async ({
+    page,
+  }) => {
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err));
+
+    // Simulate Chrome Android firing beforeinstallprompt during HTML parsing (before main.ts runs)
+    await page.addInitScript(() => {
+      (window as unknown as { __earlyPromptCalled?: boolean }).__earlyPromptCalled =
+        false;
+      document.addEventListener('DOMContentLoaded', () => {
+        const evt = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
+          platforms: string[];
+          userChoice: Promise<{ outcome: 'accepted'; platform: string }>;
+          prompt: () => Promise<void>;
+        };
+        evt.platforms = ['web'];
+        evt.prompt = async () => {
+          (
+            window as unknown as { __earlyPromptCalled?: boolean }
+          ).__earlyPromptCalled = true;
+        };
+        evt.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' });
+        window.dispatchEvent(evt);
+      });
+    });
+
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-pwa-state',
+      'prompt-ready'
+    );
+
+    // Click DESCARGAR AL CEL button at game coords (240, 229)
+    const pt = await page.evaluate(() => {
+      const canvas = document.querySelector('canvas');
+      if (!canvas) throw new Error('canvas not found');
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: Math.round(r.left + (240 / 480) * r.width),
+        y: Math.round(r.top + (229 / 270) * r.height),
+      };
+    });
+    await page.mouse.click(pt.x, pt.y);
+
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-pwa-state',
+      'installed'
+    );
+    const earlyCalled = await page.evaluate(
+      () =>
+        (window as unknown as { __earlyPromptCalled?: boolean })
+          .__earlyPromptCalled
+    );
+    expect(earlyCalled).toBe(true);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('activates service worker, boots offline from cache, and preserves localStorage high score', async ({
     page,
     context,
