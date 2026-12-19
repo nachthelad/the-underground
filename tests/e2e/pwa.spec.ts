@@ -315,6 +315,55 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
     expect(pageErrors).toEqual([]);
   });
 
+  test('auto-opens fullscreen install modal once per session on iPhone Safari', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+    });
+    const page = await context.newPage();
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err));
+
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-pwa-state',
+      'ios-safari'
+    );
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-install-modal',
+      'open'
+    );
+
+    // Dismiss modal -> stays closed if navigating to Settings and back in same session
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).not.toHaveAttribute(
+      'data-install-modal',
+      'open'
+    );
+
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'SettingsScene'
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await expect(page.locator('html')).not.toHaveAttribute(
+      'data-install-modal',
+      'open'
+    );
+
+    expect(pageErrors).toEqual([]);
+    await context.close();
+  });
+
   test('activates service worker, boots offline from cache, and preserves localStorage high score', async ({
     page,
     context,

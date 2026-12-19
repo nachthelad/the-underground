@@ -1924,8 +1924,8 @@ export class TouchControls {
       navigator.userAgent || ''
     );
     this.fsTipEl.textContent = isOtherIosBrowser
-      ? 'IPHONE FULLSCREEN: ABRI EN SAFARI -> COMPARTIR -> AGREGAR A INICIO'
-      : 'IPHONE FULLSCREEN: TOCA COMPARTIR -> AGREGAR A INICIO Y ABRI LA APP';
+      ? 'EN IPHONE SIN INSTALARLA NO HAY PANTALLA COMPLETA: ABRI EN SAFARI -> COMPARTIR -> AGREGAR A INICIO'
+      : 'EN IPHONE SIN INSTALARLA NO HAY PANTALLA COMPLETA: TOCA COMPARTIR -> AGREGAR A INICIO';
     this.fsTipEl.classList.add('is-visible');
     if (this.fsTipTimer !== null) {
       window.clearTimeout(this.fsTipTimer);
