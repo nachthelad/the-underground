@@ -8,9 +8,13 @@ files:
   - dist/**/*
   - "!dist/site/**"
   - "!dist/index.html"
+  - "!node_modules/**"
   - electron/**/*
   - build/icon.ico
   - package.json
+electronLanguages:
+  - es
+  - en-US
 win:
   target:
     - target: nsis

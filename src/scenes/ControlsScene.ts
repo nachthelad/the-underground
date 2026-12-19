@@ -447,27 +447,31 @@ export class ControlsScene extends Phaser.Scene {
     g.fillStyle(0xe2e8f0, 1);
     g.fillRect(dpx - 1, dpy - 1, 3, 3);
 
-    // Row 1: South button (Xbox A green / PS X blue)
+    // Row 1: South button (Xbox A green / PS Cross blue)
     this.drawPixelButtonBadge(g, badgeX, rowY(1), 0x22c55e, 0x86efac);
-    // Row 2: West button (Xbox X blue / PS Square)
+    this.drawPsButtonIcon(g, CARD_X + 49, rowY(1) - 1, 'cross');
+    // Row 2: West button (Xbox X blue / PS Square pink)
     this.drawPixelButtonBadge(g, badgeX, rowY(2), 0x38bdf8, 0xbae6fd);
-    // Row 3: East button (Xbox B red / PS Circle)
+    this.drawPsButtonIcon(g, CARD_X + 49, rowY(2) - 1, 'square');
+    // Row 3: East button (Xbox B red / PS Circle coral)
     this.drawPixelButtonBadge(g, badgeX, rowY(3), 0xef4444, 0xfca5a5);
+    this.drawPsButtonIcon(g, CARD_X + 49, rowY(3) - 1, 'circle');
 
-    // Right column Row 0: North button (Xbox Y amber / PS Triangle)
+    // Right column Row 0: North button (Xbox Y amber / PS Triangle mint)
     this.drawPixelButtonBadge(g, cx + 10, rowY(0), 0xf59e0b, 0xfef08a);
+    this.drawPsButtonIcon(g, cx + 47, rowY(0) - 1, 'triangle');
 
     container.add(g);
 
     const leftRows: ReadonlyArray<readonly [string, string]> = [
       ['PAD / STICK', 'MOVER'],
-      ['A / X', 'SALTAR'],
-      ['X / CUAD', 'DISPARAR/MELEE'],
-      ['B / CIRC', 'GRANADA/SONAR'],
+      ['A /', 'SALTAR'],
+      ['X /', 'DISPARAR/MELEE'],
+      ['B /', 'GRANADA/SONAR'],
     ];
 
     const rightRows: ReadonlyArray<readonly [string, string, boolean]> = [
-      ['Y / TRI', 'LIBRE', true],
+      ['Y /', 'LIBRE', true],
       ['START', 'PAUSA', false],
       ['BACK/SELECT', 'SILENCIAR', false],
       ['ARR/ABJ+A', 'CONVOY SUBIR', false],
@@ -525,6 +529,63 @@ export class ControlsScene extends Phaser.Scene {
     g.fillRect(x + 1, y, 7, 7);
     g.fillStyle(highlightColor, 1);
     g.fillRect(x + 2, y + 1, 3, 2);
+  }
+
+  private drawPsButtonIcon(
+    g: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    shape: 'cross' | 'square' | 'circle' | 'triangle'
+  ): void {
+    // 11x11 rounded dark pixel button housing
+    g.fillStyle(0x08121f, 1);
+    g.fillRect(x + 2, y, 7, 11);
+    g.fillRect(x + 1, y + 1, 9, 9);
+    g.fillRect(x, y + 2, 11, 7);
+
+    g.fillStyle(0x182235, 1);
+    g.fillRect(x + 2, y + 1, 7, 9);
+    g.fillRect(x + 1, y + 2, 9, 7);
+
+    // Subtle top rim bevel
+    g.fillStyle(0x334155, 1);
+    g.fillRect(x + 3, y + 1, 5, 1);
+
+    // 5x5 PlayStation symbol centered at (x + 3, y + 3)
+    const sx = x + 3;
+    const sy = y + 3;
+    if (shape === 'cross') {
+      g.fillStyle(0x60a5fa, 1);
+      g.fillRect(sx, sy, 1, 1);
+      g.fillRect(sx + 4, sy, 1, 1);
+      g.fillRect(sx + 1, sy + 1, 1, 1);
+      g.fillRect(sx + 3, sy + 1, 1, 1);
+      g.fillRect(sx + 2, sy + 2, 1, 1);
+      g.fillRect(sx + 1, sy + 3, 1, 1);
+      g.fillRect(sx + 3, sy + 3, 1, 1);
+      g.fillRect(sx, sy + 4, 1, 1);
+      g.fillRect(sx + 4, sy + 4, 1, 1);
+    } else if (shape === 'square') {
+      g.fillStyle(0xf472b6, 1);
+      g.fillRect(sx, sy, 5, 1);
+      g.fillRect(sx, sy + 4, 5, 1);
+      g.fillRect(sx, sy + 1, 1, 3);
+      g.fillRect(sx + 4, sy + 1, 1, 3);
+    } else if (shape === 'circle') {
+      g.fillStyle(0xf87171, 1);
+      g.fillRect(sx + 1, sy, 3, 1);
+      g.fillRect(sx + 1, sy + 4, 3, 1);
+      g.fillRect(sx, sy + 1, 1, 3);
+      g.fillRect(sx + 4, sy + 1, 1, 3);
+    } else {
+      g.fillStyle(0x34d399, 1);
+      g.fillRect(sx + 2, sy, 1, 1);
+      g.fillRect(sx + 1, sy + 1, 1, 2);
+      g.fillRect(sx + 3, sy + 1, 1, 2);
+      g.fillRect(sx, sy + 3, 1, 1);
+      g.fillRect(sx + 4, sy + 3, 1, 1);
+      g.fillRect(sx, sy + 4, 5, 1);
+    }
   }
 
   private setDesktopTab(tab: DesktopControlsTab, withSfx: boolean): void {

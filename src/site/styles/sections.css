@@ -1321,6 +1321,16 @@
   color: var(--ink-light-muted);
 }
 
+.hub-note {
+  margin-top: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--rule-dark);
+  background-color: var(--surface-plate);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-light-muted);
+}
+
 .hub-bottom {
   display: flex;
   flex-direction: column;

@@ -823,7 +823,9 @@ function buildDownloadHub(locale: Locale): HTMLElement {
   setI18n(winTitle, 'hub.win.title');
   const winDesc = el('p', 'hub-desc', t(locale, 'hub.win.desc'));
   setI18n(winDesc, 'hub.win.desc');
-  winTop.append(winBadge, winTitle, winDesc);
+  const winNote = el('p', 'hub-note', t(locale, 'hub.win.smartscreen'));
+  setI18n(winNote, 'hub.win.smartscreen');
+  winTop.append(winBadge, winTitle, winDesc, winNote);
 
   const winBottom = el('div', 'hub-bottom');
   const winCta = el('a', 'btn btn-secondary');
