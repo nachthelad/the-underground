@@ -153,3 +153,30 @@ test('site CSS enforces anti-AI-slop visual invariants (no gradient text, no thi
     );
   }
 });
+
+test('multi-page routing, Vercel rewrites, and Electron entry stay aligned with /play', () => {
+  const root = process.cwd();
+  assert.ok(fs.existsSync(path.join(root, 'play.html')), 'play.html must exist');
+
+  const vercel = JSON.parse(
+    fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')
+  ) as { rewrites?: Array<{ source: string; destination: string }> };
+  assert.ok(
+    vercel.rewrites?.some(
+      (r) => r.source === '/play' && r.destination === '/play.html'
+    ),
+    'vercel.json must rewrite /play -> /play.html'
+  );
+
+  const electronMain = fs.readFileSync(
+    path.join(root, 'electron', 'main.cjs'),
+    'utf8'
+  );
+  assert.match(electronMain, /play\.html/);
+
+  const electronBuilder = fs.readFileSync(
+    path.join(root, 'electron-builder.yml'),
+    'utf8'
+  );
+  assert.match(electronBuilder, /!dist\/site\/\*\*/);
+});

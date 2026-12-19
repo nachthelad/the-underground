@@ -1,14 +1,25 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Official website landing page (/)', () => {
-  test('renders cleanly in Spanish on desktop, switches to English with persistence, and supports interactive sections', async ({
+  test('renders cleanly in Spanish on desktop, loads real media without 404s, switches language, and navigates to /play', async ({
     page,
   }) => {
     const pageErrors: Error[] = [];
+    const notFoundUrls: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
+    page.on('response', (res) => {
+      if (res.status() === 404) {
+        notFoundUrls.push(res.url());
+      }
+    });
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
+
+    // Wait for hero gameplay reel to decode and expose its pause control
+    await expect(page.locator('[data-video-toggle="hero"]')).toBeVisible({
+      timeout: 10_000,
+    });
 
     // Spanish default
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
@@ -93,6 +104,15 @@ test.describe('Official website landing page (/)', () => {
     await page.keyboard.press('Escape');
     await expect(lightbox).toBeHidden();
 
+    // Clicking Play Online navigates cleanly to /play and boots Phaser TitleScene
+    await page.locator('[data-cta-play="hero"]').click();
+    await expect(page).toHaveURL(/\/play(?:\.html)?$/);
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+
+    expect(
+      notFoundUrls,
+      `Unexpected 404 responses on landing: ${notFoundUrls.join(', ')}`
+    ).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
 
