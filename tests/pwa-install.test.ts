@@ -4,6 +4,7 @@ import {
   computeInstallStatus,
   detectInstallPlatform,
   getInstallGuide,
+  shouldAutoPromptInstall,
   type PwaInstallStatus,
 } from '../src/pwa/installState.ts';
 
@@ -116,6 +117,22 @@ describe('PWA install state detection and guides', () => {
       }),
       'android-manual'
     );
+  });
+
+  it('auto-prompts only on non-installed iOS browsers and includes fullscreen warning', () => {
+    assert.equal(shouldAutoPromptInstall('ios-safari'), true);
+    assert.equal(shouldAutoPromptInstall('ios-other'), true);
+    assert.equal(shouldAutoPromptInstall('android-manual'), false);
+    assert.equal(shouldAutoPromptInstall('desktop-manual'), false);
+    assert.equal(shouldAutoPromptInstall('prompt-ready'), false);
+    assert.equal(shouldAutoPromptInstall('installed'), false);
+
+    for (const status of ['ios-safari', 'ios-other'] as const) {
+      const guide = getInstallGuide(status);
+      assert.ok(guide.warning && guide.warning.includes('PANTALLA COMPLETA'));
+      assert.match(guide.warning, /^[\x20-\x7E]+$/);
+      assert.match(guide.dismissLabel, /^[\x20-\x7E]+$/);
+    }
   });
 
   it('provides non-empty ASCII arcade install guide steps for every status', () => {

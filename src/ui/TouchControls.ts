@@ -156,6 +156,32 @@ const TOUCH_STYLES = `
   color: #7dd3fc;
 }
 
+.tc-fs-tip {
+  position: fixed;
+  top: calc(10px + var(--tc-sat));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 65;
+  display: none;
+  max-width: min(86vw, 420px);
+  padding: 8px 14px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 2px solid #facc15;
+  box-shadow: 0 0 0 2px #08121f, 0 8px 20px rgba(0, 0, 0, 0.65);
+  color: #fef08a;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-align: center;
+  text-transform: uppercase;
+  pointer-events: auto;
+}
+
+.tc-fs-tip.is-visible {
+  display: block;
+}
+
 .tc-gameplay-pads {
   position: absolute;
   z-index: 1;
@@ -817,6 +843,28 @@ function supportsFullscreen(): boolean {
   );
 }
 
+function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1)
+  );
+}
+
+function isStandaloneDisplay(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  if (nav.standalone === true) return true;
+  if (typeof window.matchMedia === 'function') {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches
+    );
+  }
+  return false;
+}
+
 export class TouchControls {
   private game: Phaser.Game | null = null;
   private mounted = false;
@@ -845,6 +893,8 @@ export class TouchControls {
   private muteIconEl: HTMLSpanElement | null = null;
   private fullscreenBtn: HTMLButtonElement | null = null;
   private fullscreenIconEl: HTMLSpanElement | null = null;
+  private fsTipEl: HTMLDivElement | null = null;
+  private fsTipTimer: number | null = null;
 
   private readonly inputModel = new TouchInputModel(controlScheme.get());
   private stickOriginX = 0;
@@ -1173,6 +1223,7 @@ export class TouchControls {
           <svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16"/><rect x="14" y="4" width="5" height="16"/></svg>
         </button>
       </div>
+      <div class="tc-fs-tip" id="tc-fs-tip" role="status" aria-live="polite"></div>
       <div class="tc-gameplay-pads tc-gameplay-only">
         <div class="tc-joystick-zone" id="tc-joystick-zone" role="group" aria-label="Pad direccional"></div>
         <div class="tc-joystick" id="tc-joystick" aria-hidden="true">
@@ -1272,8 +1323,17 @@ export class TouchControls {
     this.muteIconEl = root.querySelector<HTMLSpanElement>('.tc-mute-icon');
     this.fullscreenBtn = root.querySelector<HTMLButtonElement>('#tc-btn-fullscreen');
     this.fullscreenIconEl = root.querySelector<HTMLSpanElement>('.tc-fs-icon');
+    this.fsTipEl = root.querySelector<HTMLDivElement>('#tc-fs-tip');
 
-    if (this.fullscreenBtn && !supportsFullscreen()) {
+    if (this.fsTipEl) {
+      this.fsTipEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.hideIosFullscreenTip();
+      });
+    }
+
+    const showIosFallback = isIosDevice() && !isStandaloneDisplay();
+    if (this.fullscreenBtn && !supportsFullscreen() && !showIosFallback) {
       this.fullscreenBtn.hidden = true;
     }
   }
@@ -1834,6 +1894,13 @@ export class TouchControls {
   }
 
   private toggleFullscreen(): void {
+    if (!supportsFullscreen()) {
+      if (isIosDevice() && !isStandaloneDisplay()) {
+        this.showIosFullscreenTip();
+      }
+      return;
+    }
+
     const doc = document as FullscreenDocument;
 
     try {
@@ -1849,6 +1916,31 @@ export class TouchControls {
         this.requestFullscreenAndLandscape();
       }
     } catch {}
+  }
+
+  private showIosFullscreenTip(): void {
+    if (!this.fsTipEl) return;
+    const isOtherIosBrowser = /CriOS|FxiOS|OPiOS|EdgiOS/i.test(
+      navigator.userAgent || ''
+    );
+    this.fsTipEl.textContent = isOtherIosBrowser
+      ? 'EN IPHONE SIN INSTALARLA NO HAY PANTALLA COMPLETA: ABRI EN SAFARI -> COMPARTIR -> AGREGAR A INICIO'
+      : 'EN IPHONE SIN INSTALARLA NO HAY PANTALLA COMPLETA: TOCA COMPARTIR -> AGREGAR A INICIO';
+    this.fsTipEl.classList.add('is-visible');
+    if (this.fsTipTimer !== null) {
+      window.clearTimeout(this.fsTipTimer);
+    }
+    this.fsTipTimer = window.setTimeout(() => {
+      this.hideIosFullscreenTip();
+    }, 4500);
+  }
+
+  private hideIosFullscreenTip(): void {
+    if (this.fsTipTimer !== null) {
+      window.clearTimeout(this.fsTipTimer);
+      this.fsTipTimer = null;
+    }
+    this.fsTipEl?.classList.remove('is-visible');
   }
 
   private syncFullscreenState(): void {

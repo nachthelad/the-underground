@@ -20,6 +20,18 @@
     <link rel="icon" type="image/png" sizes="48x48" href="./icons/favicon-48.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
     <link rel="icon" href="./favicon.ico" sizes="any" />
+    <script>
+      window.__pwaDeferredPrompt = null;
+      window.__pwaAppInstalled = false;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__pwaDeferredPrompt = e;
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__pwaDeferredPrompt = null;
+        window.__pwaAppInstalled = true;
+      });
+    </script>
     <style>
       * {
         box-sizing: border-box;

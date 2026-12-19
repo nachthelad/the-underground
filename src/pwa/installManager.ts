@@ -16,6 +16,11 @@ export type PromptInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
 
 type InstallStatusListener = (status: PwaInstallStatus) => void;
 
+interface PwaBootWindow extends Window {
+  __pwaDeferredPrompt?: BeforeInstallPromptEvent | null;
+  __pwaAppInstalled?: boolean;
+}
+
 function readStandaloneMode(): boolean {
   if (typeof window === 'undefined') return false;
   const nav = window.navigator as Navigator & { standalone?: boolean };
@@ -42,17 +47,28 @@ export class PwaInstallManager {
     if (this.initialized || typeof window === 'undefined') return;
     this.initialized = true;
 
+    const bootWin = window as PwaBootWindow;
+    if (bootWin.__pwaAppInstalled) {
+      this.installedEventFired = true;
+      this.deferredPrompt = null;
+    } else if (bootWin.__pwaDeferredPrompt) {
+      this.deferredPrompt = bootWin.__pwaDeferredPrompt;
+    }
+
     this.recomputeStatus(false);
 
     window.addEventListener('beforeinstallprompt', (event: Event) => {
       event.preventDefault();
       this.deferredPrompt = event as BeforeInstallPromptEvent;
+      bootWin.__pwaDeferredPrompt = this.deferredPrompt;
       this.recomputeStatus(true);
     });
 
     window.addEventListener('appinstalled', () => {
       this.installedEventFired = true;
       this.deferredPrompt = null;
+      bootWin.__pwaDeferredPrompt = null;
+      bootWin.__pwaAppInstalled = true;
       this.recomputeStatus(true);
     });
 
@@ -87,26 +103,34 @@ export class PwaInstallManager {
   }
 
   public async promptInstall(): Promise<PromptInstallOutcome> {
-    const promptEvent = this.deferredPrompt;
+    const bootWin =
+      typeof window !== 'undefined' ? (window as PwaBootWindow) : null;
+    const promptEvent = this.deferredPrompt ?? bootWin?.__pwaDeferredPrompt ?? null;
     if (!promptEvent) {
       this.recomputeStatus(true);
       return 'unavailable';
     }
 
-    // Consume one-shot deferred prompt before awaiting user choice
-    this.deferredPrompt = null;
-
     try {
       await promptEvent.prompt();
+      // Consume one-shot deferred prompt once Chrome actually displays it
+      this.deferredPrompt = null;
+      if (bootWin) bootWin.__pwaDeferredPrompt = null;
       const choice = await promptEvent.userChoice;
       if (choice.outcome === 'accepted') {
         this.installedEventFired = true;
+        if (bootWin) bootWin.__pwaAppInstalled = true;
         this.recomputeStatus(true);
         return 'accepted';
       }
       this.recomputeStatus(true);
       return 'dismissed';
-    } catch {
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name !== 'NotAllowedError') {
+        this.deferredPrompt = null;
+        if (bootWin) bootWin.__pwaDeferredPrompt = null;
+      }
       this.recomputeStatus(true);
       return 'unavailable';
     }

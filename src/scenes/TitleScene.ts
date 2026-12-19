@@ -12,7 +12,11 @@ import {
   TEXTURE_KEYS,
 } from '../config/constants';
 import { pwaInstallManager } from '../pwa/installManager';
-import { getInstallGuide, type PwaInstallStatus } from '../pwa/installState';
+import {
+  getInstallGuide,
+  shouldAutoPromptInstall,
+  type PwaInstallStatus,
+} from '../pwa/installState';
 import {
   getUpdateBannerMessage,
   pwaUpdateManager,
@@ -42,6 +46,24 @@ const MENU_W = 300;
 const MENU_H = 29;
 const MENU_GAP = 6;
 const MENU_START_Y = 110;
+const IOS_PROMPT_SESSION_KEY = 'the_underground_ios_install_prompted';
+let iosPromptShownInMemory = false;
+
+function hasShownIosAutoPrompt(): boolean {
+  if (iosPromptShownInMemory) return true;
+  try {
+    return window.sessionStorage?.getItem(IOS_PROMPT_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markIosAutoPromptShown(): void {
+  iosPromptShownInMemory = true;
+  try {
+    window.sessionStorage?.setItem(IOS_PROMPT_SESSION_KEY, '1');
+  } catch {}
+}
 
 export class TitleScene extends Phaser.Scene {
   private bgFar: Phaser.GameObjects.TileSprite | null = null;
@@ -237,6 +259,11 @@ export class TitleScene extends Phaser.Scene {
     this.refreshMenuVisuals();
     this.syncUpdateBanner(pwaUpdateManager.getStatus());
     this.bindInputs();
+
+    if (shouldAutoPromptInstall(this.pwaStatus) && !hasShownIosAutoPrompt()) {
+      markIosAutoPromptShown();
+      this.openInstallModal();
+    }
   }
 
   public override update(_time: number, delta: number): void {
@@ -318,8 +345,23 @@ export class TitleScene extends Phaser.Scene {
         soundManager.unlock();
         this.focusIndex = idx;
         this.refreshMenuVisuals();
-        this.activateMenuItem(def.id);
+        if (def.id !== 'install') {
+          this.activateMenuItem(def.id);
+        }
       });
+
+      if (def.id === 'install') {
+        // Trigger PWA install prompt on pointerup/touchend so Android Chrome preserves user activation
+        hitZone.on('pointerup', () => {
+          if (this.isTransitioning || this.installModal || touchControls.isPortraitLocked()) {
+            return;
+          }
+          soundManager.unlock();
+          this.focusIndex = idx;
+          this.refreshMenuVisuals();
+          this.activateMenuItem(def.id);
+        });
+      }
 
       return {
         id: def.id,
@@ -570,24 +612,32 @@ export class TitleScene extends Phaser.Scene {
     container.add(blocker);
 
     // Centered Neo Geo modal plate
-    const mx = 32;
-    const my = 40;
-    const mw = 416;
-    const mh = 188;
+    const mx = 24;
+    const my = guide.warning ? 28 : 40;
+    const mw = 432;
+    const mh = guide.warning ? 214 : 188;
 
     const plate = this.add.graphics();
     plate.fillStyle(0x0f172a, 0.98);
     plate.fillRect(mx, my, mw, mh);
     plate.fillStyle(0x1e293b, 0.98);
     plate.fillRect(mx + 2, my + 2, mw - 4, 24);
-    plate.lineStyle(2, 0xfacc15, 1);
+    plate.lineStyle(2, guide.warning ? 0xf97316 : 0xfacc15, 1);
     plate.strokeRect(mx, my, mw, mh);
     plate.lineStyle(1, 0x38bdf8, 0.8);
     plate.lineBetween(mx + 2, my + 26, mx + mw - 2, my + 26);
 
+    if (guide.warning) {
+      plate.fillStyle(0x451a03, 0.96);
+      plate.fillRect(mx + 10, my + 32, mw - 20, 18);
+      plate.lineStyle(1, 0xf97316, 1);
+      plate.strokeRect(mx + 10, my + 32, mw - 20, 18);
+    }
+
     // Emblem pedestal on left
-    const frameX = mx + 16;
-    const frameY = my + 44;
+    const contentTop = guide.warning ? my + 60 : my + 44;
+    const frameX = mx + 14;
+    const frameY = contentTop;
     const frameS = 64;
     plate.fillStyle(0x090b10, 1);
     plate.fillRect(frameX, frameY, frameS, frameS);
@@ -599,6 +649,14 @@ export class TitleScene extends Phaser.Scene {
     container.add(
       createPixelText(this, cx, my + 14, guide.title, 8, 0xfacc15).setOrigin(0.5)
     );
+
+    if (guide.warning) {
+      container.add(
+        createPixelText(this, cx, my + 41, guide.warning, 8, 0xfef08a).setOrigin(
+          0.5
+        )
+      );
+    }
 
     // 16-bit PWA emblem preview
     if (this.textures.exists(ASSET_KEYS.UI_APP_EMBLEM)) {
@@ -629,38 +687,51 @@ export class TitleScene extends Phaser.Scene {
     );
 
     // 3 numbered installation steps
-    const stepX = frameX + frameS + 18;
+    const stepX = frameX + frameS + 16;
     guide.steps.forEach((step, idx) => {
-      const sy = my + 52 + idx * 26;
+      const sy = contentTop + 8 + idx * 26;
       const stepGfx = this.add.graphics();
       stepGfx.fillStyle(0x162032, 0.95);
-      stepGfx.fillRect(stepX - 6, sy - 8, 304, 20);
+      stepGfx.fillRect(stepX - 6, sy - 8, 324, 20);
       stepGfx.lineStyle(1, 0x334155, 0.9);
-      stepGfx.strokeRect(stepX - 6, sy - 8, 304, 20);
+      stepGfx.strokeRect(stepX - 6, sy - 8, 324, 20);
       container.add(stepGfx);
       container.add(
         createPixelText(this, stepX, sy + 2, step, 8, 0xf1f5f9).setOrigin(0, 0.5)
       );
     });
 
-    // Dismiss button
-    const btnW = 160;
-    const btnH = 30;
+    // Dismiss button (de-emphasized on iPhone so installing clearly reads as recommended)
+    const isSecondaryDismiss = Boolean(guide.warning);
+    const btnW = isSecondaryDismiss ? 228 : 160;
+    const btnH = isSecondaryDismiss ? 26 : 30;
     const btnX = cx - btnW / 2;
-    const btnY = my + mh - btnH - 12;
+    const btnY = my + mh - btnH - 10;
     const btnGfx = this.add.graphics();
-    btnGfx.fillStyle(0xb45309, 1);
-    btnGfx.fillRect(btnX, btnY, btnW, btnH);
-    btnGfx.fillStyle(0xf59e0b, 0.25);
-    btnGfx.fillRect(btnX + 2, btnY + 2, btnW - 4, 8);
-    btnGfx.lineStyle(2, 0xfef08a, 1);
-    btnGfx.strokeRect(btnX, btnY, btnW, btnH);
+    if (isSecondaryDismiss) {
+      btnGfx.fillStyle(0x1e293b, 0.96);
+      btnGfx.fillRect(btnX, btnY, btnW, btnH);
+      btnGfx.lineStyle(1, 0x64748b, 1);
+      btnGfx.strokeRect(btnX, btnY, btnW, btnH);
+    } else {
+      btnGfx.fillStyle(0xb45309, 1);
+      btnGfx.fillRect(btnX, btnY, btnW, btnH);
+      btnGfx.fillStyle(0xf59e0b, 0.25);
+      btnGfx.fillRect(btnX + 2, btnY + 2, btnW - 4, 8);
+      btnGfx.lineStyle(2, 0xfef08a, 1);
+      btnGfx.strokeRect(btnX, btnY, btnW, btnH);
+    }
     container.add(btnGfx);
 
     container.add(
-      createPixelText(this, cx, btnY + btnH / 2, 'ENTENDIDO', 16, 0xfefce8).setOrigin(
-        0.5
-      )
+      createPixelText(
+        this,
+        cx,
+        btnY + btnH / 2,
+        guide.dismissLabel,
+        isSecondaryDismiss ? 8 : 16,
+        isSecondaryDismiss ? 0xcbd5e1 : 0xfefce8
+      ).setOrigin(0.5)
     );
 
     const dismissZone = this.add
