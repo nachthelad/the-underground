@@ -13,7 +13,7 @@ export default defineConfig({
       manifest: {
         id: './',
         name: 'The Underground',
-        short_name: 'Underground',
+        short_name: 'The Underground',
         description: '16-bit arcade run-and-gun action game',
         lang: 'es',
         dir: 'ltr',

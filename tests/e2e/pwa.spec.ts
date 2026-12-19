@@ -69,7 +69,7 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
 
     expect(manifest.id).toBe('./');
     expect(manifest.name).toBe('The Underground');
-    expect(manifest.short_name).toBe('Underground');
+    expect(manifest.short_name).toBe('The Underground');
     expect(manifest.lang).toBe('es');
     expect(manifest.categories).toContain('games');
     expect(manifest.prefer_related_applications).toBe(false);
