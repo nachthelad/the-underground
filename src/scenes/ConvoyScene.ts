@@ -66,7 +66,11 @@ import { GameClock } from '../systems/GameClock';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { inputManager } from '../systems/InputManager';
 import { createPixelText } from '../systems/PixelFont';
-import { resolveRunMode, submitScoreForMode } from '../systems/runMode';
+import {
+  canPersistScoreForMode,
+  resolveRunMode,
+  submitScoreForMode,
+} from '../systems/runMode';
 import { soundManager } from '../systems/SoundManager';
 import { buildStageTally } from '../systems/stageTally';
 import { computeTimeBonus, getElapsedSeconds } from '../systems/stageTime';
@@ -2429,8 +2433,9 @@ export class ConvoyScene extends Phaser.Scene {
     this.state = 'over';
     soundManager.stopMusic();
     soundManager.playGameOver();
+    const mode = resolveRunMode(this.settings.practice);
     const isNewHighScore = submitScoreForMode(
-      resolveRunMode(this.settings.practice),
+      mode,
       this.score,
       highScoreManager
     );
@@ -2438,6 +2443,9 @@ export class ConvoyScene extends Phaser.Scene {
       finalScore: this.score,
       highScore: highScoreManager.getHighScore(),
       isNewHighScore,
+      characterId: this.settings.characterId,
+      stage: 'ST-3',
+      canSaveRanking: canPersistScoreForMode(mode) && this.score > 0,
     });
     this.emitHud();
   }

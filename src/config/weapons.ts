@@ -1,5 +1,6 @@
 import type { CharacterId } from './characters';
 import { TEXTURE_KEYS } from './constants';
+import type { NewRankingRun, RankingStageCode } from '../systems/ranking';
 import type { StageTally, StageTallyInput } from '../systems/stageTally';
 
 export type WeaponId = 'PISTOL' | 'SHOTGUN' | 'ROCKET' | 'LASER';
@@ -188,6 +189,15 @@ export interface GameOverPayload {
   finalScore: number;
   highScore: number;
   isNewHighScore: boolean;
+  characterId?: CharacterId;
+  stage?: RankingStageCode;
+  canSaveRanking?: boolean;
+}
+
+export interface RankingSceneData {
+  readonly entryRun?: NewRankingRun;
+  readonly highlightEntryId?: string;
+  readonly fromRun?: boolean;
 }
 
 export interface VictorySceneData {

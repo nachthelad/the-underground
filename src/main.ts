@@ -6,12 +6,15 @@ import { ControlsScene } from './scenes/ControlsScene';
 import { ConvoyScene } from './scenes/ConvoyScene';
 import { GameScene } from './scenes/GameScene';
 import { HudScene } from './scenes/HudScene';
+import { RankingScene } from './scenes/RankingScene';
 import { SettingsScene } from './scenes/SettingsScene';
 import { TitleScene } from './scenes/TitleScene';
 import { VictoryScene } from './scenes/VictoryScene';
 import { pwaInstallManager } from './pwa/installManager';
 import { registerServiceWorker } from './pwa/registerSw';
+import { rankingManager } from './systems/RankingManager';
 import { soundManager } from './systems/SoundManager';
+import { createSupabaseLeaderboardProviderFromEnv } from './systems/SupabaseLeaderboardProvider';
 import { touchControls } from './ui/TouchControls';
 
 const config: Phaser.Types.Core.GameConfig = {
@@ -43,6 +46,7 @@ const config: Phaser.Types.Core.GameConfig = {
     BootScene,
     TitleScene,
     SettingsScene,
+    RankingScene,
     ControlsScene,
     CharacterSelectScene,
     GameScene,
@@ -53,6 +57,12 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 pwaInstallManager.init();
+const supabaseRankingProvider = createSupabaseLeaderboardProviderFromEnv(
+  import.meta.env
+);
+if (supabaseRankingProvider) {
+  rankingManager.setRemoteProvider(supabaseRankingProvider);
+}
 soundManager.bindAutoUnlock();
 const game = new Phaser.Game(config);
 touchControls.mount(game);

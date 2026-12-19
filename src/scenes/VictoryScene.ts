@@ -11,9 +11,10 @@ import {
   SCENE_KEYS,
   TEXTURE_KEYS,
 } from '../config/constants';
-import type { VictorySceneData } from '../config/weapons';
+import type { RankingSceneData, VictorySceneData } from '../config/weapons';
 import { highScoreManager } from '../systems/HighScoreManager';
 import {
+  canPersistScoreForMode,
   resolveRunMode,
   submitScoreForMode,
   type RunMode,
@@ -475,11 +476,15 @@ export class VictoryScene extends Phaser.Scene {
       0xfb923c
     ).setOrigin(0.5);
 
+    const canSaveRanking =
+      canPersistScoreForMode(this.runMode) && this.totalScore > 0;
     this.epiloguePrompt = createPixelText(
       this,
       cx,
       cy + 52,
-      'TAP OR ENTER TO RETURN TO TITLE',
+      canSaveRanking
+        ? 'TAP OR ENTER TO SAVE RANKING'
+        : 'TAP OR ENTER TO RETURN TO TITLE',
       8,
       0xe2e8f0
     ).setOrigin(0.5);
@@ -560,12 +565,27 @@ export class VictoryScene extends Phaser.Scene {
     if (this.phase === 'epilogue') {
       this.phase = 'exiting';
       soundManager.playMenuConfirm();
+      const canSaveRanking =
+        canPersistScoreForMode(this.runMode) && this.totalScore > 0;
       this.cameras.main.fadeOut(460, 0, 0, 0);
       this.cameras.main.once(
         Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
         () => {
           soundManager.stopMusic();
-          this.scene.start(SCENE_KEYS.TITLE);
+          if (canSaveRanking) {
+            const rankingData: RankingSceneData = {
+              entryRun: {
+                score: this.totalScore,
+                characterId: this.characterId,
+                stage: 'CLEAR',
+                isNewHighScore: this.isNewHighScore,
+              },
+              fromRun: true,
+            };
+            this.scene.start(SCENE_KEYS.RANKING, rankingData);
+          } else {
+            this.scene.start(SCENE_KEYS.TITLE);
+          }
         }
       );
     }

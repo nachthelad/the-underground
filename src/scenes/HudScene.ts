@@ -18,6 +18,7 @@ import type {
   ContinuePromptPayload,
   GameOverPayload,
   HudSnapshot,
+  RankingSceneData,
   StageClearSnapshot,
 } from '../config/weapons';
 import { highScoreManager } from '../systems/HighScoreManager';
@@ -43,7 +44,18 @@ const PAUSE_OPTIONS = [
   'SALIR',
 ] as const;
 
-const GAME_OVER_OPTIONS = ['RETRY STAGE 1', 'EXIT TO TITLE'] as const;
+type GameOverActionId = 'ranking' | 'retry' | 'title';
+
+interface GameOverOptionDef {
+  readonly id: GameOverActionId;
+  readonly label: string;
+}
+
+const GAME_OVER_ALL_OPTIONS: readonly GameOverOptionDef[] = [
+  { id: 'ranking', label: 'GUARDAR EN RANKING' },
+  { id: 'retry', label: 'RETRY STAGE 1' },
+  { id: 'title', label: 'EXIT TO TITLE' },
+];
 
 export class HudScene extends Phaser.Scene {
   private characterId: CharacterId = DEFAULT_CHARACTER_ID;
@@ -129,6 +141,8 @@ export class HudScene extends Phaser.Scene {
   private newHighScoreBadge!: Phaser.GameObjects.BitmapText;
   private gameOverOptionTexts: Phaser.GameObjects.BitmapText[] = [];
   private gameOverHitZones: Phaser.GameObjects.Zone[] = [];
+  private gameOverVisibleOptions: GameOverOptionDef[] = [];
+  private lastGameOverPayload: GameOverPayload | null = null;
   private gameOverSelectedIndex = 0;
   private isGameOver = false;
 
@@ -314,6 +328,7 @@ export class HudScene extends Phaser.Scene {
       onGiveUpContinue: () => this.expireContinue(),
       onRetryFromGameOver: () =>
         this.triggerFadeRestart(HUD_EVENTS.RESTART_REQUESTED),
+      onSaveRanking: () => this.triggerOpenRankingFromGameOver(),
     });
 
     this.game.events.on(HUD_EVENTS.STATE_UPDATED, handleStateUpdate);
@@ -1064,14 +1079,14 @@ export class HudScene extends Phaser.Scene {
     backdrop.fillStyle(0x090b10, 0.84);
     backdrop.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
     backdrop.fillStyle(0x0f172a, 0.96);
-    backdrop.fillRect(cx - 144, cy - 78, 288, 156);
+    backdrop.fillRect(cx - 144, cy - 86, 288, 174);
     backdrop.lineStyle(2, 0xef4444, 0.95);
-    backdrop.strokeRect(cx - 144, cy - 78, 288, 156);
+    backdrop.strokeRect(cx - 144, cy - 86, 288, 174);
 
     const title = createPixelText(
       this,
       cx,
-      cy - 54,
+      cy - 62,
       'GAME OVER',
       16,
       0xef4444
@@ -1080,7 +1095,7 @@ export class HudScene extends Phaser.Scene {
     this.finalScoreText = createPixelText(
       this,
       cx,
-      cy - 26,
+      cy - 34,
       'FINAL SCORE: 000000',
       8,
       0xfbbf24
@@ -1089,7 +1104,7 @@ export class HudScene extends Phaser.Scene {
     this.highScoreText = createPixelText(
       this,
       cx,
-      cy - 10,
+      cy - 18,
       'HIGH SCORE:  000000',
       8,
       0xcbd5e1
@@ -1098,7 +1113,7 @@ export class HudScene extends Phaser.Scene {
     this.newHighScoreBadge = createPixelText(
       this,
       cx,
-      cy + 7,
+      cy - 2,
       '*** NEW HIGH SCORE! ***',
       8,
       0xfacc15
@@ -1122,8 +1137,9 @@ export class HudScene extends Phaser.Scene {
       this.newHighScoreBadge,
     ];
 
-    this.gameOverOptionTexts = GAME_OVER_OPTIONS.map((label, idx) => {
-      const rowY = cy + 32 + idx * 20;
+    this.gameOverVisibleOptions = [...GAME_OVER_ALL_OPTIONS];
+    this.gameOverOptionTexts = GAME_OVER_ALL_OPTIONS.map((opt, idx) => {
+      const rowY = cy + 20 + idx * 20;
       const hitZone = this.add
         .zone(cx, rowY, 240, 19)
         .setOrigin(0.5)
@@ -1134,6 +1150,7 @@ export class HudScene extends Phaser.Scene {
         if (!this.isGameOver || this.isTransitioning || touchControls.isPortraitLocked()) {
           return;
         }
+        if (idx >= this.gameOverVisibleOptions.length) return;
         if (this.gameOverSelectedIndex !== idx) {
           this.gameOverSelectedIndex = idx;
           soundManager.playMenuMove();
@@ -1145,6 +1162,7 @@ export class HudScene extends Phaser.Scene {
         if (!this.isGameOver || this.isTransitioning || touchControls.isPortraitLocked()) {
           return;
         }
+        if (idx >= this.gameOverVisibleOptions.length) return;
         soundManager.unlock();
         this.gameOverSelectedIndex = idx;
         this.refreshGameOverMenuLabels();
@@ -1155,7 +1173,7 @@ export class HudScene extends Phaser.Scene {
         this,
         cx,
         rowY,
-        label,
+        opt.label,
         8,
         0xcbd5e1
       ).setOrigin(0.5);
@@ -1187,6 +1205,14 @@ export class HudScene extends Phaser.Scene {
     this.bossWarningContainer.setVisible(false);
     this.bossHpContainer.setVisible(false);
 
+    this.lastGameOverPayload = payload;
+    const canSaveRanking = Boolean(
+      payload.canSaveRanking && !this.isPractice && payload.finalScore > 0
+    );
+    this.gameOverVisibleOptions = canSaveRanking
+      ? [...GAME_OVER_ALL_OPTIONS]
+      : GAME_OVER_ALL_OPTIONS.filter((opt) => opt.id !== 'ranking');
+
     const pad6 = (v: number): string =>
       String(Math.max(0, Math.floor(v))).padStart(6, '0');
 
@@ -1204,34 +1230,61 @@ export class HudScene extends Phaser.Scene {
       touchControls.showGameOverMenu(
         payload.finalScore,
         payload.highScore,
-        payload.isNewHighScore
+        payload.isNewHighScore,
+        canSaveRanking
       );
     } else {
       this.gameOverContainer.setVisible(true);
-      this.setZoneGroupEnabled(this.gameOverHitZones, true);
+      this.gameOverHitZones.forEach((zone, idx) => {
+        if (zone.input) {
+          zone.input.enabled = idx < this.gameOverVisibleOptions.length;
+        }
+      });
     }
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, true);
   }
 
   private refreshGameOverMenuLabels(): void {
+    const cy = GAME_CONFIG.HEIGHT / 2;
+    const count = this.gameOverVisibleOptions.length;
+    const startY = count === 3 ? cy + 20 : cy + 32;
+
     this.gameOverOptionTexts.forEach((txt, idx) => {
+      const opt = this.gameOverVisibleOptions[idx];
+      const zone = this.gameOverHitZones[idx];
+      if (!opt) {
+        txt.setVisible(false);
+        if (zone?.input) zone.input.enabled = false;
+        return;
+      }
+      const rowY = startY + idx * 20;
+      txt.setVisible(true).setY(rowY);
+      zone?.setY(rowY);
       const selected = idx === this.gameOverSelectedIndex;
-      const label = GAME_OVER_OPTIONS[idx];
-      txt.setText(selected ? `> ${label} <` : label);
-      txt.setTint(selected ? 0xfacc15 : 0xcbd5e1);
+      txt.setText(selected ? `> ${opt.label} <` : opt.label);
+      txt.setTint(
+        selected
+          ? 0xfacc15
+          : opt.id === 'ranking'
+            ? 0xfbbf24
+            : 0xcbd5e1
+      );
     });
   }
 
   private handleGameOverKeyDown(code: string, event: KeyboardEvent): void {
-    if (
-      code === 'ArrowUp' ||
-      code === 'KeyW' ||
-      code === 'ArrowDown' ||
-      code === 'KeyS'
-    ) {
+    const count = Math.max(1, this.gameOverVisibleOptions.length);
+    if (code === 'ArrowUp' || code === 'KeyW') {
       event.preventDefault();
-      this.gameOverSelectedIndex =
-        (this.gameOverSelectedIndex + 1) % GAME_OVER_OPTIONS.length;
+      this.gameOverSelectedIndex = (this.gameOverSelectedIndex - 1 + count) % count;
+      soundManager.playMenuMove();
+      this.refreshGameOverMenuLabels();
+      return;
+    }
+
+    if (code === 'ArrowDown' || code === 'KeyS') {
+      event.preventDefault();
+      this.gameOverSelectedIndex = (this.gameOverSelectedIndex + 1) % count;
       soundManager.playMenuMove();
       this.refreshGameOverMenuLabels();
       return;
@@ -1243,11 +1296,54 @@ export class HudScene extends Phaser.Scene {
   }
 
   private executeGameOverOption(index: number): void {
-    if (index === 0) {
+    const opt = this.gameOverVisibleOptions[index];
+    if (!opt) return;
+    if (opt.id === 'ranking') {
+      this.triggerOpenRankingFromGameOver();
+    } else if (opt.id === 'retry') {
       this.triggerFadeRestart(HUD_EVENTS.RESTART_REQUESTED);
     } else {
       this.triggerExitToTitle();
     }
+  }
+
+  private triggerOpenRankingFromGameOver(): void {
+    if (this.isTransitioning) return;
+    const payload = this.lastGameOverPayload;
+    if (!payload || payload.finalScore <= 0 || this.isPractice) {
+      this.triggerExitToTitle();
+      return;
+    }
+
+    this.isTransitioning = true;
+    this.isPaused = false;
+    this.isGameOver = false;
+    this.setZoneGroupEnabled(this.pauseHitZones, false);
+    this.setZoneGroupEnabled(this.continueHitZones, false);
+    this.setZoneGroupEnabled(this.gameOverHitZones, false);
+    touchControls.hideMenu();
+
+    soundManager.playMenuConfirm();
+    soundManager.stopMusic();
+
+    const rankingData: RankingSceneData = {
+      entryRun: {
+        score: payload.finalScore,
+        characterId: payload.characterId ?? this.characterId,
+        stage: payload.stage ?? 'ST-1',
+        isNewHighScore: payload.isNewHighScore,
+      },
+      fromRun: true,
+    };
+
+    this.cameras.main.fadeOut(300, 0, 0, 0);
+    this.cameras.main.once(
+      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+      () => {
+        this.scene.stop(this.gameplaySceneKey);
+        this.scene.start(SCENE_KEYS.RANKING, rankingData);
+      }
+    );
   }
 
   private triggerFadeRestart(eventKey: string): void {

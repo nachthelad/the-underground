@@ -90,12 +90,14 @@ import { TideEffects, cityTint } from '../systems/TideEffects';
 import { TIDE } from '../systems/tide';
 import { highScoreManager } from '../systems/HighScoreManager';
 import {
+  canPersistScoreForMode,
   getRunModeRules,
   resolveRunMode,
   submitScoreForMode,
   type RunMode,
   type RunModeRules,
 } from '../systems/runMode';
+import { formatStageCode } from '../systems/ranking';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import { computeTimeBonus, getElapsedSeconds } from '../systems/stageTime';
@@ -3117,6 +3119,9 @@ export class GameScene extends Phaser.Scene {
       finalScore: this.score,
       highScore,
       isNewHighScore,
+      characterId: this.characterId,
+      stage: formatStageCode(this.stageConfig.id, false),
+      canSaveRanking: canPersistScoreForMode(this.runMode) && this.score > 0,
     };
     this.game.events.emit(HUD_EVENTS.GAME_OVER, payload);
   }

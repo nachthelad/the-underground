@@ -32,6 +32,7 @@ export interface TouchMenuCallbacks {
   onAcceptContinue: () => void;
   onGiveUpContinue: () => void;
   onRetryFromGameOver: () => void;
+  onSaveRanking?: () => void;
 }
 
 type ActiveMenuMode = 'none' | 'pause' | 'continue' | 'gameover';
@@ -1082,12 +1083,23 @@ export class TouchControls {
   public showGameOverMenu(
     finalScore: number,
     highScore: number,
-    isNewHighScore: boolean
+    isNewHighScore: boolean,
+    canSaveRanking = false
   ): void {
     if (!this.touchEnabled || !this.menuRootEl) return;
     this.activeMenuMode = 'gameover';
     const pad6 = (v: number): string =>
       String(Math.max(0, Math.floor(v))).padStart(6, '0');
+    const saveBtn =
+      canSaveRanking && finalScore > 0
+        ? `
+          <div class="tm-row">
+            <button type="button" class="tm-btn tm-btn-primary" data-tm-action="gameover-ranking">
+              GUARDAR EN RANKING
+            </button>
+          </div>
+        `
+        : '';
     this.menuRootEl.innerHTML = `
       <div class="tm-card tm-theme-red" role="dialog" aria-modal="true" aria-label="Fin del juego">
         <div class="tm-stripe"></div>
@@ -1100,8 +1112,9 @@ export class TouchControls {
             <div class="tm-score-sub">HIGH SCORE: ${pad6(highScore)}</div>
             ${isNewHighScore ? '<div class="tm-new-record">*** NEW HIGH SCORE! ***</div>' : ''}
           </div>
+          ${saveBtn}
           <div class="tm-row">
-            <button type="button" class="tm-btn tm-btn-primary" data-tm-action="gameover-retry">
+            <button type="button" class="tm-btn ${canSaveRanking && finalScore > 0 ? '' : 'tm-btn-primary'}" data-tm-action="gameover-retry">
               RETRY STAGE 1
             </button>
             <button type="button" class="tm-btn tm-btn-danger" data-tm-action="exit-title">
@@ -1185,6 +1198,9 @@ export class TouchControls {
         break;
       case 'gameover-retry':
         cb.onRetryFromGameOver();
+        break;
+      case 'gameover-ranking':
+        cb.onSaveRanking?.();
         break;
     }
   }

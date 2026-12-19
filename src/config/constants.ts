@@ -169,6 +169,7 @@ export const SCENE_KEYS = {
   BOOT: 'BootScene',
   TITLE: 'TitleScene',
   SETTINGS: 'SettingsScene',
+  RANKING: 'RankingScene',
   CONTROLS: 'ControlsScene',
   CHARACTER_SELECT: 'CharacterSelectScene',
   GAME: 'GameScene',

@@ -25,6 +25,7 @@ import {
 import { controlScheme } from '../systems/ControlScheme';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
+import { rankingManager } from '../systems/RankingManager';
 import { soundManager } from '../systems/SoundManager';
 import { touchControls } from '../ui/TouchControls';
 import { safePlay } from '../utils/spriteHelpers';
@@ -160,6 +161,10 @@ export class TitleScene extends Phaser.Scene {
       delete document.documentElement.dataset.stage;
       delete document.documentElement.dataset.bossArena;
       delete document.documentElement.dataset.practice;
+      delete document.documentElement.dataset.rankingMode;
+      delete document.documentElement.dataset.rankingScope;
+      delete document.documentElement.dataset.rankingTag;
+      delete document.documentElement.dataset.rankingCount;
     }
     createPixelText(this, cx, 7, `HIGH SCORE ${highScoreStr}`, 8, 0xfbbf24).setOrigin(
       0.5,
@@ -291,7 +296,11 @@ export class TitleScene extends Phaser.Scene {
     }> = [
       { id: 'new-game', label: 'NEW GAME', badge: null },
       { id: 'settings', label: 'CONFIGURACION', badge: null },
-      { id: 'ranking', label: 'RANKING', badge: 'PROXIMAMENTE' },
+      {
+        id: 'ranking',
+        label: 'RANKING',
+        badge: rankingManager.hasRemoteProvider() ? 'GLOBAL' : 'TOP 10',
+      },
       {
         id: 'install',
         label: this.pwaStatus === 'installed' ? 'APP INSTALADA' : 'DESCARGAR AL CEL',
@@ -385,7 +394,7 @@ export class TitleScene extends Phaser.Scene {
 
     this.menuItems.forEach((item, idx) => {
       const focused = idx === this.focusIndex;
-      const isComingSoon = item.id === 'ranking';
+      const isComingSoon = false;
       const isInstalledItem = item.id === 'install' && installed;
       const isPrimary = item.id === 'new-game';
 
@@ -548,8 +557,7 @@ export class TitleScene extends Phaser.Scene {
         this.openSettings();
         break;
       case 'ranking':
-        soundManager.playMenuBlocked();
-        this.showFooterToast('RANKING GLOBAL -- PROXIMAMENTE', 0xfbbf24);
+        this.openRanking();
         break;
       case 'install':
         this.handleInstallAction();
@@ -876,6 +884,22 @@ export class TitleScene extends Phaser.Scene {
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
         this.scene.start(SCENE_KEYS.SETTINGS);
+      }
+    );
+  }
+
+  private openRanking(): void {
+    if (this.isTransitioning) return;
+    this.isTransitioning = true;
+
+    soundManager.unlock();
+    soundManager.playMenuConfirm();
+
+    this.cameras.main.fadeOut(220, 0, 0, 0);
+    this.cameras.main.once(
+      Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
+      () => {
+        this.scene.start(SCENE_KEYS.RANKING);
       }
     );
   }

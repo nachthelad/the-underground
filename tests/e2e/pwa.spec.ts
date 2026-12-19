@@ -124,6 +124,9 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
   }) => {
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
+    await page.route('**/rest/v1/ranking_scores*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+    );
 
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
@@ -185,13 +188,25 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
     await page.keyboard.press('Escape');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
-    // 2. Activate RANKING (PROXIMAMENTE) (index 2) — stays on TitleScene without errors
+    // 2. Activate RANKING (index 2) — opens RankingScene and returns via Escape
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-scene',
+      'RankingScene'
+    );
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-ranking-mode',
+      'view'
+    );
+
+    await page.keyboard.press('Escape');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     // 3. Activate DESCARGAR AL CEL (index 3) — opens manual install guide modal
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(page.locator('html')).toHaveAttribute(
@@ -214,6 +229,9 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
   }) => {
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
+    await page.route('**/rest/v1/ranking_scores*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+    );
 
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
@@ -328,6 +346,9 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
     const page = await context.newPage();
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
+    await page.route('**/rest/v1/ranking_scores*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+    );
 
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
