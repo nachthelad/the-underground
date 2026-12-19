@@ -8,6 +8,13 @@ import {
 } from '../config/constants';
 import { audioSettings } from '../systems/AudioSettings';
 import { controlScheme } from '../systems/ControlScheme';
+import {
+  getDesktopFullscreen,
+  isDesktopApp,
+  subscribeDesktopFullscreen,
+  toggleDesktopFullscreen,
+} from '../systems/desktopBridge';
+import { gamepadManager } from '../systems/gamepad';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import { getControlSchemeConfig } from '../ui/controlSchemes';
@@ -29,9 +36,14 @@ const STEP_BTN_H = 22;
 const FOCUS_MUSIC = 0;
 const FOCUS_SFX = 1;
 const FOCUS_MUTE = 2;
-const FOCUS_CONTROLS = 3;
-const FOCUS_BACK = 4;
-const FOCUS_COUNT = 5;
+
+type SettingsFocusItem =
+  | 'music'
+  | 'sfx'
+  | 'mute'
+  | 'fullscreen'
+  | 'controls'
+  | 'back';
 
 interface SliderRowVisual {
   readonly y: number;
@@ -50,6 +62,9 @@ export class SettingsScene extends Phaser.Scene {
   private muteGfx!: Phaser.GameObjects.Graphics;
   private muteLabelText!: Phaser.GameObjects.BitmapText;
   private muteStateText!: Phaser.GameObjects.BitmapText;
+  private fullscreenGfx: Phaser.GameObjects.Graphics | null = null;
+  private fullscreenLabelText: Phaser.GameObjects.BitmapText | null = null;
+  private fullscreenStateText: Phaser.GameObjects.BitmapText | null = null;
   private controlsGfx!: Phaser.GameObjects.Graphics;
   private controlsTitleText!: Phaser.GameObjects.BitmapText;
   private controlsSubText!: Phaser.GameObjects.BitmapText;
@@ -57,6 +72,15 @@ export class SettingsScene extends Phaser.Scene {
   private backGfx!: Phaser.GameObjects.Graphics;
   private backLabelText!: Phaser.GameObjects.BitmapText;
 
+  private isDesktop = false;
+  private isFullscreen = false;
+  private focusOrder: readonly SettingsFocusItem[] = [
+    'music',
+    'sfx',
+    'mute',
+    'controls',
+    'back',
+  ];
   private focusIndex = FOCUS_MUSIC;
   private isLeaving = false;
 
@@ -66,6 +90,14 @@ export class SettingsScene extends Phaser.Scene {
 
   public create(): void {
     this.isLeaving = false;
+    this.isDesktop = isDesktopApp();
+    this.isFullscreen = false;
+    this.fullscreenGfx = null;
+    this.fullscreenLabelText = null;
+    this.fullscreenStateText = null;
+    this.focusOrder = this.isDesktop
+      ? ['music', 'sfx', 'mute', 'fullscreen', 'controls', 'back']
+      : ['music', 'sfx', 'mute', 'controls', 'back'];
     this.focusIndex = FOCUS_MUSIC;
 
     touchControls.setGameplayVisible(false);
@@ -82,16 +114,94 @@ export class SettingsScene extends Phaser.Scene {
     this.createBackdrop(w, h);
     this.createHeader(w, cx);
     this.createAudioRows();
+    if (this.isDesktop) {
+      this.createFullscreenRow();
+    }
     this.createControlsCard();
     this.createBackButton(cx);
     this.refreshVisuals();
     this.bindInputs();
+    gamepadManager.syncMenuEdges();
+
+    if (this.isDesktop) {
+      void getDesktopFullscreen().then((fs) => {
+        if (!this.scene.isActive(SCENE_KEYS.SETTINGS)) return;
+        this.isFullscreen = fs;
+        this.refreshVisuals();
+      });
+    }
   }
 
-  public override update(_time: number, delta: number): void {
+  public override update(time: number, delta: number): void {
     const dt = delta / 1000;
     if (this.bgFar) this.bgFar.tilePositionX += dt * 10;
     if (this.bgMid) this.bgMid.tilePositionX += dt * 22;
+
+    this.pollGamepadMenu(time);
+  }
+
+  private getCurrentFocusItem(): SettingsFocusItem {
+    return this.focusOrder[this.focusIndex] ?? 'music';
+  }
+
+  private getFocusIndexOf(item: SettingsFocusItem): number {
+    const idx = this.focusOrder.indexOf(item);
+    return idx >= 0 ? idx : 0;
+  }
+
+  private pollGamepadMenu(time: number): void {
+    const pad = gamepadManager.pollMenu(time);
+    if (!pad.connected) return;
+    if (pad.anyPressed) {
+      soundManager.unlock();
+    }
+    if (this.isLeaving || touchControls.isPortraitLocked()) return;
+
+    if (pad.up) {
+      this.focusIndex =
+        (this.focusIndex - 1 + this.focusOrder.length) % this.focusOrder.length;
+      soundManager.playMenuMove();
+      this.refreshVisuals();
+      return;
+    }
+
+    if (pad.down) {
+      this.focusIndex = (this.focusIndex + 1) % this.focusOrder.length;
+      soundManager.playMenuMove();
+      this.refreshVisuals();
+      return;
+    }
+
+    const activeItem = this.getCurrentFocusItem();
+    if (pad.left) {
+      if (activeItem === 'music') this.stepMusic(-0.1);
+      else if (activeItem === 'sfx') this.stepSfx(-0.1);
+      else if (activeItem === 'mute') this.toggleGlobalMute();
+      else if (activeItem === 'fullscreen') this.handleToggleFullscreen();
+      return;
+    }
+
+    if (pad.right) {
+      if (activeItem === 'music') this.stepMusic(0.1);
+      else if (activeItem === 'sfx') this.stepSfx(0.1);
+      else if (activeItem === 'mute') this.toggleGlobalMute();
+      else if (activeItem === 'fullscreen') this.handleToggleFullscreen();
+      return;
+    }
+
+    if (pad.mute) {
+      this.toggleGlobalMute();
+      return;
+    }
+
+    if (pad.back) {
+      this.goBackToTitle();
+      return;
+    }
+
+    if (pad.confirm || pad.pause) {
+      this.activateFocusedItem();
+    }
   }
 
   private syncDocumentDataset(): void {
@@ -175,21 +285,25 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private createAudioRows(): void {
-    this.musicRow = this.makeSliderRow(52, 32, 'MUSICA', FOCUS_MUSIC, (vol) => {
+    const musicY = this.isDesktop ? 48 : 52;
+    const sliderH = this.isDesktop ? 28 : 32;
+    const sfxY = this.isDesktop ? 81 : 90;
+
+    this.musicRow = this.makeSliderRow(musicY, sliderH, 'MUSICA', FOCUS_MUSIC, (vol) => {
       this.adjustMusicTo(vol);
     }, (delta) => {
       this.stepMusic(delta);
     });
 
-    this.sfxRow = this.makeSliderRow(90, 32, 'EFECTOS', FOCUS_SFX, (vol) => {
+    this.sfxRow = this.makeSliderRow(sfxY, sliderH, 'EFECTOS', FOCUS_SFX, (vol) => {
       this.adjustSfxTo(vol);
     }, (delta) => {
       this.stepSfx(delta);
     });
 
     // Global mute toggle row
-    const muteY = 128;
-    const muteH = 28;
+    const muteY = this.isDesktop ? 114 : 128;
+    const muteH = this.isDesktop ? 24 : 28;
     this.muteGfx = this.add.graphics();
     this.muteLabelText = createPixelText(
       this,
@@ -218,6 +332,40 @@ export class SettingsScene extends Phaser.Scene {
       soundManager.unlock();
       this.focusIndex = FOCUS_MUTE;
       this.toggleGlobalMute();
+    });
+  }
+
+  private createFullscreenRow(): void {
+    const fsY = 143;
+    const fsH = 24;
+    this.fullscreenGfx = this.add.graphics();
+    this.fullscreenLabelText = createPixelText(
+      this,
+      PANEL_X + 12,
+      fsY + fsH / 2,
+      'PANTALLA (F11)',
+      8,
+      0xf8fafc
+    ).setOrigin(0, 0.5);
+    this.fullscreenStateText = createPixelText(
+      this,
+      PANEL_X + PANEL_W - 14,
+      fsY + fsH / 2,
+      'VENTANA',
+      8,
+      0x38bdf8
+    ).setOrigin(1, 0.5);
+
+    const fsZone = this.add
+      .zone(PANEL_X + PANEL_W / 2, fsY + fsH / 2, PANEL_W, fsH)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+
+    fsZone.on('pointerdown', () => {
+      if (this.isLeaving || touchControls.isPortraitLocked()) return;
+      soundManager.unlock();
+      this.focusIndex = this.getFocusIndexOf('fullscreen');
+      this.handleToggleFullscreen();
     });
   }
 
@@ -290,13 +438,13 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private createControlsCard(): void {
-    const y = 162;
-    const h = 40;
+    const y = this.isDesktop ? 172 : 162;
+    const h = this.isDesktop ? 36 : 40;
     this.controlsGfx = this.add.graphics();
     this.controlsTitleText = createPixelText(
       this,
       PANEL_X + 12,
-      y + 7,
+      y + (this.isDesktop ? 5 : 7),
       'CONTROLES',
       16,
       0xf8fafc
@@ -304,7 +452,7 @@ export class SettingsScene extends Phaser.Scene {
     this.controlsSubText = createPixelText(
       this,
       PANEL_X + 12,
-      y + 27,
+      y + (this.isDesktop ? 24 : 27),
       this.getControlsSubtitle(),
       8,
       0x94a3b8
@@ -325,15 +473,15 @@ export class SettingsScene extends Phaser.Scene {
     hitZone.on('pointerdown', () => {
       if (this.isLeaving || touchControls.isPortraitLocked()) return;
       soundManager.unlock();
-      this.focusIndex = FOCUS_CONTROLS;
+      this.focusIndex = this.getFocusIndexOf('controls');
       this.openControls();
     });
   }
 
   private createBackButton(cx: number): void {
     const w = 190;
-    const h = 34;
-    const y = 212;
+    const h = this.isDesktop ? 32 : 34;
+    const y = this.isDesktop ? 214 : 212;
 
     this.backGfx = this.add.graphics();
     this.backLabelText = createPixelText(
@@ -352,7 +500,7 @@ export class SettingsScene extends Phaser.Scene {
     hitZone.on('pointerdown', () => {
       if (this.isLeaving || touchControls.isPortraitLocked()) return;
       soundManager.unlock();
-      this.focusIndex = FOCUS_BACK;
+      this.focusIndex = this.getFocusIndexOf('back');
       this.goBackToTitle();
     });
   }
@@ -362,7 +510,33 @@ export class SettingsScene extends Phaser.Scene {
       const label = getControlSchemeConfig(controlScheme.get()).label;
       return `ESQUEMA ACTIVO: ${label}`;
     }
-    return 'GUIA DE TECLADO + MODO PRACTICA';
+    return 'TECLADO, JOYSTICK + MODO PRACTICA';
+  }
+
+  private handleToggleFullscreen(): void {
+    soundManager.playMenuConfirm();
+    void toggleDesktopFullscreen().then((fs) => {
+      if (!this.scene.isActive(SCENE_KEYS.SETTINGS)) return;
+      this.isFullscreen = fs;
+      this.refreshVisuals();
+    });
+  }
+
+  private activateFocusedItem(): void {
+    const active = this.getCurrentFocusItem();
+    if (active === 'mute') {
+      this.toggleGlobalMute();
+    } else if (active === 'fullscreen') {
+      this.handleToggleFullscreen();
+    } else if (active === 'controls') {
+      this.openControls();
+    } else if (active === 'back') {
+      this.goBackToTitle();
+    } else if (active === 'music') {
+      this.stepMusic(0.1);
+    } else if (active === 'sfx') {
+      this.stepSfx(0.1);
+    }
   }
 
   private stepMusic(delta: number): void {
@@ -417,12 +591,16 @@ export class SettingsScene extends Phaser.Scene {
     const musicVol = soundManager.getMusicVolume();
     const sfxVol = soundManager.getSfxVolume();
     const muted = soundManager.isMuted();
+    const active = this.getCurrentFocusItem();
 
-    this.drawSliderRow(this.musicRow, musicVol, this.focusIndex === FOCUS_MUSIC);
-    this.drawSliderRow(this.sfxRow, sfxVol, this.focusIndex === FOCUS_SFX);
-    this.drawMuteRow(muted, this.focusIndex === FOCUS_MUTE);
-    this.drawControlsCard(this.focusIndex === FOCUS_CONTROLS);
-    this.drawBackButton(this.focusIndex === FOCUS_BACK);
+    this.drawSliderRow(this.musicRow, musicVol, active === 'music');
+    this.drawSliderRow(this.sfxRow, sfxVol, active === 'sfx');
+    this.drawMuteRow(muted, active === 'mute');
+    if (this.isDesktop) {
+      this.drawFullscreenRow(this.isFullscreen, active === 'fullscreen');
+    }
+    this.drawControlsCard(active === 'controls');
+    this.drawBackButton(active === 'back');
   }
 
   private drawSliderRow(
@@ -495,8 +673,8 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   private drawMuteRow(muted: boolean, focused: boolean): void {
-    const y = 128;
-    const h = 28;
+    const y = this.isDesktop ? 114 : 128;
+    const h = this.isDesktop ? 24 : 28;
     const g = this.muteGfx;
     g.clear();
     g.fillStyle(focused ? 0x1e293b : 0x0f172a, focused ? 0.96 : 0.9);
@@ -525,9 +703,42 @@ export class SettingsScene extends Phaser.Scene {
     this.muteStateText.setTint(muted ? 0xfca5a5 : 0x86efac);
   }
 
+  private drawFullscreenRow(fullscreen: boolean, focused: boolean): void {
+    if (!this.fullscreenGfx || !this.fullscreenLabelText || !this.fullscreenStateText) {
+      return;
+    }
+    const y = 143;
+    const h = 24;
+    const g = this.fullscreenGfx;
+    g.clear();
+    g.fillStyle(focused ? 0x1e293b : 0x0f172a, focused ? 0.96 : 0.9);
+    g.fillRect(PANEL_X, y, PANEL_W, h);
+    if (focused) {
+      g.fillStyle(0xf97316, 1);
+      g.fillRect(PANEL_X, y, 4, h);
+    }
+    g.lineStyle(focused ? 2 : 1, focused ? 0xfacc15 : 0x334155, 1);
+    g.strokeRect(PANEL_X, y, PANEL_W, h);
+
+    const pillW = 86;
+    const pillH = 16;
+    const pillX = PANEL_X + PANEL_W - pillW - 10;
+    const pillY = y + Math.floor((h - pillH) / 2);
+    g.fillStyle(fullscreen ? 0x0c4a6e : 0x1e293b, 0.95);
+    g.fillRect(pillX, pillY, pillW, pillH);
+    g.lineStyle(1, fullscreen ? 0x38bdf8 : 0x64748b, 1);
+    g.strokeRect(pillX, pillY, pillW, pillH);
+
+    this.fullscreenLabelText.setTint(focused ? 0xfacc15 : 0xe2e8f0);
+    this.fullscreenStateText.setText(fullscreen ? 'COMPLETA' : 'VENTANA');
+    this.fullscreenStateText.setPosition(pillX + pillW / 2, pillY + pillH / 2);
+    this.fullscreenStateText.setOrigin(0.5);
+    this.fullscreenStateText.setTint(fullscreen ? 0x7dd3fc : 0xcbd5e1);
+  }
+
   private drawControlsCard(focused: boolean): void {
-    const y = 162;
-    const h = 40;
+    const y = this.isDesktop ? 172 : 162;
+    const h = this.isDesktop ? 36 : 40;
     const g = this.controlsGfx;
     g.clear();
     g.fillStyle(focused ? 0x1e293b : 0x0f172a, focused ? 0.96 : 0.92);
@@ -549,9 +760,9 @@ export class SettingsScene extends Phaser.Scene {
 
   private drawBackButton(focused: boolean): void {
     const w = 190;
-    const h = 34;
+    const h = this.isDesktop ? 32 : 34;
     const x = GAME_CONFIG.WIDTH / 2 - w / 2;
-    const y = 212;
+    const y = this.isDesktop ? 214 : 212;
     const g = this.backGfx;
     g.clear();
     g.fillStyle(focused ? 0x334155 : 0x1e293b, 0.96);
@@ -573,7 +784,8 @@ export class SettingsScene extends Phaser.Scene {
 
       if (event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();
-        this.focusIndex = (this.focusIndex - 1 + FOCUS_COUNT) % FOCUS_COUNT;
+        this.focusIndex =
+          (this.focusIndex - 1 + this.focusOrder.length) % this.focusOrder.length;
         soundManager.playMenuMove();
         this.refreshVisuals();
         return;
@@ -581,7 +793,7 @@ export class SettingsScene extends Phaser.Scene {
 
       if (event.code === 'ArrowDown' || event.code === 'KeyS') {
         event.preventDefault();
-        this.focusIndex = (this.focusIndex + 1) % FOCUS_COUNT;
+        this.focusIndex = (this.focusIndex + 1) % this.focusOrder.length;
         soundManager.playMenuMove();
         this.refreshVisuals();
         return;
@@ -590,12 +802,15 @@ export class SettingsScene extends Phaser.Scene {
       if (event.code === 'ArrowLeft' || event.code === 'KeyA') {
         event.preventDefault();
         soundManager.unlock();
-        if (this.focusIndex === FOCUS_MUSIC) {
+        const active = this.getCurrentFocusItem();
+        if (active === 'music') {
           this.stepMusic(-0.1);
-        } else if (this.focusIndex === FOCUS_SFX) {
+        } else if (active === 'sfx') {
           this.stepSfx(-0.1);
-        } else if (this.focusIndex === FOCUS_MUTE) {
+        } else if (active === 'mute') {
           this.toggleGlobalMute();
+        } else if (active === 'fullscreen') {
+          this.handleToggleFullscreen();
         }
         return;
       }
@@ -603,12 +818,15 @@ export class SettingsScene extends Phaser.Scene {
       if (event.code === 'ArrowRight' || event.code === 'KeyD') {
         event.preventDefault();
         soundManager.unlock();
-        if (this.focusIndex === FOCUS_MUSIC) {
+        const active = this.getCurrentFocusItem();
+        if (active === 'music') {
           this.stepMusic(0.1);
-        } else if (this.focusIndex === FOCUS_SFX) {
+        } else if (active === 'sfx') {
           this.stepSfx(0.1);
-        } else if (this.focusIndex === FOCUS_MUTE) {
+        } else if (active === 'mute') {
           this.toggleGlobalMute();
+        } else if (active === 'fullscreen') {
+          this.handleToggleFullscreen();
         }
         return;
       }
@@ -629,17 +847,7 @@ export class SettingsScene extends Phaser.Scene {
       if ((event.code === 'Enter' || event.code === 'Space') && !event.repeat) {
         event.preventDefault();
         soundManager.unlock();
-        if (this.focusIndex === FOCUS_MUTE) {
-          this.toggleGlobalMute();
-        } else if (this.focusIndex === FOCUS_CONTROLS) {
-          this.openControls();
-        } else if (this.focusIndex === FOCUS_BACK) {
-          this.goBackToTitle();
-        } else if (this.focusIndex === FOCUS_MUSIC) {
-          this.stepMusic(0.1);
-        } else if (this.focusIndex === FOCUS_SFX) {
-          this.stepSfx(0.1);
-        }
+        this.activateFocusedItem();
       }
     };
 
@@ -656,10 +864,16 @@ export class SettingsScene extends Phaser.Scene {
       this.refreshVisuals();
     });
 
+    const unsubscribeFullscreen = subscribeDesktopFullscreen((fs) => {
+      this.isFullscreen = fs;
+      this.refreshVisuals();
+    });
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       kb.off('keydown', onKeyDown);
       this.game.events.off(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
       unsubscribeAudio();
+      unsubscribeFullscreen();
     });
   }
 

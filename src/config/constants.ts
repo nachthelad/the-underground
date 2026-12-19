@@ -55,7 +55,7 @@ export const ENEMY_CONFIG = {
   ACTIVATION_MARGIN: 28,
   VOLT_RAY: { HP: 4, SCORE: 600 },
   DEPTH_MINE: { HP: 5, SCORE: 700 },
-  DYNAMO: { HP: 5, SCORE: 800 },
+  DYNAMO: { HP: 12, SCORE: 800 },
   LEVIATHAN: {
     NAME: 'LEVIATHAN',
     HP: 150,

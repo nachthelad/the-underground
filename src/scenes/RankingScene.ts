@@ -8,6 +8,7 @@ import {
 } from '../config/constants';
 import type { RankingSceneData } from '../config/weapons';
 import { createPixelText } from '../systems/PixelFont';
+import { gamepadManager } from '../systems/gamepad';
 import {
   formatCharacterShortLabel,
   getDefaultTagForCharacter,
@@ -107,6 +108,12 @@ export class RankingScene extends Phaser.Scene {
     this.highlightEntryId = data?.highlightEntryId ?? null;
     this.fromRun = Boolean(data?.fromRun || data?.entryRun);
     this.mode = this.entryRun && this.entryRun.score > 0 ? 'entry' : 'view';
+
+    // Consume one-shot run payload immediately so Phaser's cached scene.settings.data
+    // can never re-open arcade name entry when returning to RANKING from TitleScene.
+    if (this.sys?.settings) {
+      this.sys.settings.data = {};
+    }
   }
 
   public create(): void {
@@ -163,12 +170,68 @@ export class RankingScene extends Phaser.Scene {
 
     this.syncDocumentDataset();
     this.bindInputs();
+    gamepadManager.syncMenuEdges();
   }
 
-  public override update(_time: number, delta: number): void {
+  public override update(time: number, delta: number): void {
     const dt = delta / 1000;
     if (this.bgFar) this.bgFar.tilePositionX += dt * 10;
     if (this.bgMid) this.bgMid.tilePositionX += dt * 22;
+
+    this.pollGamepadMenu(time);
+  }
+
+  private pollGamepadMenu(time: number): void {
+    const pad = gamepadManager.pollMenu(time);
+    if (!pad.connected) return;
+    if (pad.anyPressed) {
+      soundManager.unlock();
+    }
+    if (this.isTransitioning || touchControls.isPortraitLocked()) return;
+
+    if (this.mode === 'entry') {
+      if (pad.up) {
+        this.stepActiveSlot(1);
+      } else if (pad.down) {
+        this.stepActiveSlot(-1);
+      } else if (pad.left) {
+        this.moveActiveSlot(-1);
+      } else if (pad.right) {
+        this.moveActiveSlot(1);
+      } else if (pad.confirm || pad.pause) {
+        this.confirmEntrySave();
+      } else if (pad.back) {
+        soundManager.playMenuMove();
+        this.switchToViewMode(null);
+      }
+      return;
+    }
+
+    if (pad.back) {
+      this.executeViewAction('title');
+      return;
+    }
+
+    if ((pad.tabPrev || pad.tabNext) && rankingManager.hasRemoteProvider()) {
+      soundManager.playMenuMove();
+      this.viewScope = this.viewScope === 'global' ? 'local' : 'global';
+      this.buildViewMode(false);
+      this.syncDocumentDataset();
+      return;
+    }
+
+    if ((pad.left || pad.right || pad.up || pad.down) && this.viewButtons.length > 1) {
+      this.viewFocusIndex =
+        (this.viewFocusIndex + 1) % this.viewButtons.length;
+      soundManager.playMenuMove();
+      this.refreshViewButtons();
+      return;
+    }
+
+    if (pad.confirm || pad.pause) {
+      const target = this.viewButtons[this.viewFocusIndex];
+      this.executeViewAction(target ? target.id : 'title');
+    }
   }
 
   private syncDocumentDataset(): void {
@@ -1172,6 +1235,12 @@ export class RankingScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.destroyActiveModeContainer();
+      this.entryRun = null;
+      this.fromRun = false;
+      this.mode = 'view';
+      if (this.sys?.settings) {
+        this.sys.settings.data = {};
+      }
       kb.off('keydown', onKeyDown);
       this.game.events.off(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
     });

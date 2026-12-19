@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { gamepadManager } from './gamepad';
 
 export type ControlAction =
   | 'left'
@@ -223,6 +224,7 @@ export class InputManager {
   public reset(): void {
     this.mouseShootHeld = false;
     this.resetTouchState();
+    gamepadManager.syncGameplayEdges();
     if (this.keys) {
       for (const key of Object.values(this.keys)) {
         key.reset();
@@ -232,46 +234,64 @@ export class InputManager {
   }
 
   /**
-   * Reads combined keyboard + mouse + touch state for the current simulation frame
+   * Reads combined keyboard + mouse + touch + gamepad state for the current simulation frame
    * and consumes latched one-shot button presses.
    */
   public poll(): Readonly<InputState> {
     const k = this.keys;
+    const pad = gamepadManager.pollGameplay();
 
-    const left = Boolean(k && (k.a.isDown || k.left.isDown)) || this.touchHeld.left;
+    const left =
+      Boolean(k && (k.a.isDown || k.left.isDown)) ||
+      this.touchHeld.left ||
+      pad.left;
     const right =
-      Boolean(k && (k.d.isDown || k.right.isDown)) || this.touchHeld.right;
-    const up = Boolean(k && (k.w.isDown || k.up.isDown)) || this.touchHeld.up;
+      Boolean(k && (k.d.isDown || k.right.isDown)) ||
+      this.touchHeld.right ||
+      pad.right;
+    const up =
+      Boolean(k && (k.w.isDown || k.up.isDown)) || this.touchHeld.up || pad.up;
     const down =
-      Boolean(k && (k.s.isDown || k.down.isDown)) || this.touchHeld.down;
+      Boolean(k && (k.s.isDown || k.down.isDown)) ||
+      this.touchHeld.down ||
+      pad.down;
 
     const jumpHeld =
-      Boolean(k && (k.space.isDown || k.k.isDown)) || this.touchHeld.jump;
+      Boolean(k && (k.space.isDown || k.k.isDown)) ||
+      this.touchHeld.jump ||
+      pad.jump;
     const kbJumpJustDown = Boolean(
       k &&
         (Phaser.Input.Keyboard.JustDown(k.space) ||
           Phaser.Input.Keyboard.JustDown(k.k))
     );
-    const jumpJustPressed = kbJumpJustDown || this.touchQueuedPress.jump;
+    const jumpJustPressed =
+      kbJumpJustDown || this.touchQueuedPress.jump || pad.jumpJustPressed;
 
     const shoot =
       Boolean(k && k.j.isDown) ||
       this.mouseShootHeld ||
       this.touchHeld.shoot ||
-      this.touchQueuedPress.shoot;
+      this.touchQueuedPress.shoot ||
+      pad.shoot;
 
-    const bomb = Boolean(k && k.l.isDown) || this.touchHeld.bomb;
+    const bomb =
+      Boolean(k && k.l.isDown) || this.touchHeld.bomb || pad.bomb;
     const kbBombJustDown = Boolean(k && Phaser.Input.Keyboard.JustDown(k.l));
-    const bombJustPressed = kbBombJustDown || this.touchQueuedPress.bomb;
+    const bombJustPressed =
+      kbBombJustDown || this.touchQueuedPress.bomb || pad.bombJustPressed;
 
     const pause =
-      Boolean(k && (k.p.isDown || k.esc.isDown)) || this.touchHeld.pause;
+      Boolean(k && (k.p.isDown || k.esc.isDown)) ||
+      this.touchHeld.pause ||
+      pad.pause;
     const kbPauseJustDown = Boolean(
       k &&
         (Phaser.Input.Keyboard.JustDown(k.p) ||
           Phaser.Input.Keyboard.JustDown(k.esc))
     );
-    const pauseJustPressed = kbPauseJustDown || this.touchQueuedPress.pause;
+    const pauseJustPressed =
+      kbPauseJustDown || this.touchQueuedPress.pause || pad.pauseJustPressed;
 
     this.touchQueuedPress.jump = false;
     this.touchQueuedPress.shoot = false;

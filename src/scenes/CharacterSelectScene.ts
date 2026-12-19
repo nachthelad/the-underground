@@ -15,6 +15,7 @@ import {
   TEXTURE_KEYS,
 } from '../config/constants';
 import { createPixelText } from '../systems/PixelFont';
+import { gamepadManager } from '../systems/gamepad';
 import { soundManager } from '../systems/SoundManager';
 import { touchControls } from '../ui/TouchControls';
 import { safePlay } from '../utils/spriteHelpers';
@@ -89,13 +90,16 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     this.refreshSelectionVisuals();
     this.bindInputs();
+    gamepadManager.syncMenuEdges();
   }
 
-  public override update(_time: number, delta: number): void {
+  public override update(time: number, delta: number): void {
     const dt = delta / 1000;
     this.pulsePhase += dt * 6;
     if (this.bgFar) this.bgFar.tilePositionX += dt * 10;
     if (this.bgMid) this.bgMid.tilePositionX += dt * 22;
+
+    this.pollGamepadMenu(time);
 
     // Subtle animated highlight pulse on active slot border
     if (!this.isConfirming) {
@@ -103,6 +107,25 @@ export class CharacterSelectScene extends Phaser.Scene {
       if (activeSlot) {
         this.drawSlotBorder(activeSlot, true);
       }
+    }
+  }
+
+  private pollGamepadMenu(time: number): void {
+    const pad = gamepadManager.pollMenu(time);
+    if (!pad.connected) return;
+    if (pad.anyPressed) {
+      soundManager.unlock();
+    }
+    if (this.isConfirming || touchControls.isPortraitLocked()) return;
+
+    if (pad.left) {
+      this.moveSelection(-1);
+    } else if (pad.right) {
+      this.moveSelection(1);
+    } else if (pad.confirm || pad.pause) {
+      this.tryConfirmCurrent();
+    } else if (pad.back) {
+      this.returnToTitle();
     }
   }
 

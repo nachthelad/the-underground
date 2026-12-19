@@ -7,6 +7,10 @@ import {
   TEXTURE_KEYS,
 } from '../config/constants';
 import { controlScheme } from '../systems/ControlScheme';
+import {
+  gamepadManager,
+  type GamepadConnectionInfo,
+} from '../systems/gamepad';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
 import {
@@ -19,6 +23,8 @@ import { touchControls } from '../ui/TouchControls';
 export interface ControlsSceneData {
   readonly returnTo?: string;
 }
+
+type DesktopControlsTab = 'keyboard' | 'joystick';
 
 interface SchemeCardVisual {
   readonly id: ControlSchemeId;
@@ -47,6 +53,10 @@ const CARD_H = 42;
 const CARD_START_Y = 54;
 const CARD_GAP = 6;
 
+const GUIDE_Y = CARD_START_Y;
+const GUIDE_H = 144;
+const TAB_H = 22;
+
 const BTN_Y = 210;
 const BTN_H = 36;
 const BTN_W = 190;
@@ -59,6 +69,18 @@ export class ControlsScene extends Phaser.Scene {
   private cards: SchemeCardVisual[] = [];
   private backBtn!: ActionButtonVisual;
   private practiceBtn!: ActionButtonVisual;
+
+  // Desktop 2-tab guide (Keyboard / Mouse + Joystick Xbox / PS)
+  private desktopTab: DesktopControlsTab = 'keyboard';
+  private guideFrameGfx: Phaser.GameObjects.Graphics | null = null;
+  private kbTabLabel: Phaser.GameObjects.BitmapText | null = null;
+  private padTabLabel: Phaser.GameObjects.BitmapText | null = null;
+  private kbContentContainer: Phaser.GameObjects.Container | null = null;
+  private padContentContainer: Phaser.GameObjects.Container | null = null;
+  private padStatusGfx: Phaser.GameObjects.Graphics | null = null;
+  private padStatusText: Phaser.GameObjects.BitmapText | null = null;
+  private lastPadConnected = false;
+  private lastPadLabel = '';
 
   private activeScheme: ControlSchemeId = controlScheme.get();
   private isTouchMode = false;
@@ -76,21 +98,28 @@ export class ControlsScene extends Phaser.Scene {
 
   public create(): void {
     this.cards = [];
+    this.guideFrameGfx = null;
+    this.kbTabLabel = null;
+    this.padTabLabel = null;
+    this.kbContentContainer = null;
+    this.padContentContainer = null;
+    this.padStatusGfx = null;
+    this.padStatusText = null;
     this.isLeaving = false;
     this.activeScheme = controlScheme.get();
     this.isTouchMode = touchControls.isTouchEnabled();
+
+    const padInfo = gamepadManager.getConnectionInfo();
+    this.lastPadConnected = padInfo.connected;
+    this.lastPadLabel = padInfo.label;
+    this.desktopTab = padInfo.connected ? 'joystick' : 'keyboard';
+
     this.focusIndex = this.isTouchMode
       ? Math.max(0, CONTROL_SCHEME_IDS.indexOf(this.activeScheme))
       : this.getFocusProbar();
 
     touchControls.setGameplayVisible(false);
-    if (typeof document !== 'undefined') {
-      document.documentElement.dataset.scene = SCENE_KEYS.CONTROLS;
-      document.documentElement.dataset.controlScheme = this.activeScheme;
-      delete document.documentElement.dataset.stage;
-      delete document.documentElement.dataset.bossArena;
-      delete document.documentElement.dataset.practice;
-    }
+    this.syncDocumentDataset(padInfo);
 
     soundManager.bindAutoUnlock();
     soundManager.playMusic('title');
@@ -105,17 +134,50 @@ export class ControlsScene extends Phaser.Scene {
     if (this.isTouchMode) {
       this.createSchemeCards();
     } else {
-      this.createKeyboardGuide(cx);
+      this.createDesktopControlsPanel(cx, padInfo);
     }
     this.createActionButtons();
     this.refreshVisuals();
     this.bindInputs();
+    gamepadManager.syncMenuEdges();
   }
 
-  public override update(_time: number, delta: number): void {
+  public override update(time: number, delta: number): void {
     const dt = delta / 1000;
     if (this.bgFar) this.bgFar.tilePositionX += dt * 10;
     if (this.bgMid) this.bgMid.tilePositionX += dt * 22;
+
+    this.pollGamepadMenu(time);
+
+    if (!this.isTouchMode) {
+      const info = gamepadManager.getConnectionInfo();
+      if (
+        info.connected !== this.lastPadConnected ||
+        info.label !== this.lastPadLabel
+      ) {
+        this.lastPadConnected = info.connected;
+        this.lastPadLabel = info.label;
+        this.syncDocumentDataset(info);
+        this.refreshDesktopGuide(info);
+      }
+    }
+  }
+
+  private syncDocumentDataset(padInfo: GamepadConnectionInfo): void {
+    if (typeof document === 'undefined') return;
+    document.documentElement.dataset.scene = SCENE_KEYS.CONTROLS;
+    document.documentElement.dataset.controlScheme = this.activeScheme;
+    document.documentElement.dataset.gamepadConnected = String(
+      padInfo.connected
+    );
+    if (!this.isTouchMode) {
+      document.documentElement.dataset.controlsTab = this.desktopTab;
+    } else {
+      delete document.documentElement.dataset.controlsTab;
+    }
+    delete document.documentElement.dataset.stage;
+    delete document.documentElement.dataset.bossArena;
+    delete document.documentElement.dataset.practice;
   }
 
   private getFocusProbar(): number {
@@ -128,6 +190,67 @@ export class ControlsScene extends Phaser.Scene {
 
   private getFocusCount(): number {
     return this.isTouchMode ? CONTROL_SCHEME_IDS.length + 2 : 2;
+  }
+
+  private pollGamepadMenu(time: number): void {
+    const pad = gamepadManager.pollMenu(time);
+    if (!pad.connected) return;
+    if (pad.anyPressed) {
+      soundManager.unlock();
+    }
+    if (this.isLeaving || touchControls.isPortraitLocked()) return;
+
+    const focusCount = this.getFocusCount();
+    const focusProbar = this.getFocusProbar();
+    const focusVolver = this.getFocusVolver();
+
+    if (!this.isTouchMode && (pad.tabPrev || pad.tabNext)) {
+      this.setDesktopTab(
+        this.desktopTab === 'keyboard' ? 'joystick' : 'keyboard',
+        true
+      );
+      return;
+    }
+
+    if (pad.up) {
+      this.focusIndex = (this.focusIndex - 1 + focusCount) % focusCount;
+      soundManager.playMenuMove();
+      this.refreshVisuals();
+      return;
+    }
+
+    if (pad.down) {
+      this.focusIndex = (this.focusIndex + 1) % focusCount;
+      soundManager.playMenuMove();
+      this.refreshVisuals();
+      return;
+    }
+
+    if (
+      (pad.left || pad.right) &&
+      (this.focusIndex === focusProbar || this.focusIndex === focusVolver)
+    ) {
+      this.focusIndex =
+        this.focusIndex === focusProbar ? focusVolver : focusProbar;
+      soundManager.playMenuMove();
+      this.refreshVisuals();
+      return;
+    }
+
+    if (pad.back) {
+      this.goBack();
+      return;
+    }
+
+    if (pad.confirm || pad.pause) {
+      if (this.isTouchMode && this.focusIndex < CONTROL_SCHEME_IDS.length) {
+        this.selectScheme(CONTROL_SCHEME_IDS[this.focusIndex]);
+      } else if (this.focusIndex === focusProbar) {
+        this.startPractice();
+      } else {
+        this.goBack();
+      }
+    }
   }
 
   private createBackdrop(w: number, h: number): void {
@@ -189,32 +312,70 @@ export class ControlsScene extends Phaser.Scene {
 
     const footerMsg = this.isTouchMode
       ? 'CONVOY: JOYSTICK ARRIBA + SALTO | ABAJO + SALTO PARA VOLVER'
-      : 'PROBAR INICIA PRACTICA EN STAGE 1 SIN PERDER VIDAS NI SCORE';
+      : 'TAB / LB-RB: CAMBIAR VISTA  |  PROBAR: PRACTICA EN STAGE 1';
     createPixelText(this, cx, 258, footerMsg, 8, 0x94a3b8).setOrigin(0.5);
   }
 
-  private createKeyboardGuide(cx: number): void {
-    const panelY = CARD_START_Y;
-    const panelH = 144;
-    const g = this.add.graphics();
+  private createDesktopControlsPanel(
+    cx: number,
+    padInfo: GamepadConnectionInfo
+  ): void {
+    const halfW = CARD_W / 2;
 
-    g.fillStyle(0x0f172a, 0.94);
-    g.fillRect(CARD_X, panelY, CARD_W, panelH);
-    g.fillStyle(0x1e293b, 0.95);
-    g.fillRect(CARD_X + 1, panelY + 1, CARD_W - 2, 20);
-    g.lineStyle(2, 0x38bdf8, 0.9);
-    g.strokeRect(CARD_X, panelY, CARD_W, panelH);
-    g.lineStyle(1, 0x334155, 0.85);
-    g.lineBetween(cx, panelY + 28, cx, panelY + panelH - 28);
+    this.guideFrameGfx = this.add.graphics();
 
-    createPixelText(
+    this.kbTabLabel = createPixelText(
       this,
-      cx,
-      panelY + 11,
-      'TECLADO Y MOUSE (PC)',
+      CARD_X + halfW / 2,
+      GUIDE_Y + TAB_H / 2,
+      'TECLADO / MOUSE',
       8,
       0xfacc15
     ).setOrigin(0.5);
+
+    this.padTabLabel = createPixelText(
+      this,
+      CARD_X + halfW + halfW / 2,
+      GUIDE_Y + TAB_H / 2,
+      'JOYSTICK (XBOX/PS)',
+      8,
+      0x94a3b8
+    ).setOrigin(0.5);
+
+    const kbTabZone = this.add
+      .zone(CARD_X + halfW / 2, GUIDE_Y + TAB_H / 2, halfW, TAB_H)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    kbTabZone.on('pointerdown', () => {
+      if (this.isLeaving || touchControls.isPortraitLocked()) return;
+      soundManager.unlock();
+      this.setDesktopTab('keyboard', true);
+    });
+
+    const padTabZone = this.add
+      .zone(CARD_X + halfW + halfW / 2, GUIDE_Y + TAB_H / 2, halfW, TAB_H)
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    padTabZone.on('pointerdown', () => {
+      if (this.isLeaving || touchControls.isPortraitLocked()) return;
+      soundManager.unlock();
+      this.setDesktopTab('joystick', true);
+    });
+
+    this.kbContentContainer = this.buildKeyboardTabContent(cx);
+    this.padContentContainer = this.buildJoystickTabContent(cx);
+
+    this.refreshDesktopGuide(padInfo);
+  }
+
+  private buildKeyboardTabContent(cx: number): Phaser.GameObjects.Container {
+    const container = this.add.container(0, 0);
+    const g = this.add.graphics();
+    g.lineStyle(1, 0x334155, 0.85);
+    g.lineBetween(cx, GUIDE_Y + TAB_H + 8, cx, GUIDE_Y + GUIDE_H - 28);
+    g.fillStyle(0x172554, 0.65);
+    g.fillRect(CARD_X + 8, GUIDE_Y + GUIDE_H - 22, CARD_W - 16, 16);
+    container.add(g);
 
     const leftRows: ReadonlyArray<readonly [string, string]> = [
       ['WASD/FLECHAS', 'MOVER'],
@@ -231,35 +392,234 @@ export class ControlsScene extends Phaser.Scene {
     ];
 
     leftRows.forEach(([key, action], idx) => {
-      const ry = panelY + 34 + idx * 21;
-      createPixelText(this, CARD_X + 12, ry, key, 8, 0xfacc15);
-      createPixelText(this, cx - 10, ry, action, 8, 0xe2e8f0).setOrigin(1, 0);
+      const ry = GUIDE_Y + 34 + idx * 21;
+      container.add([
+        createPixelText(this, CARD_X + 12, ry, key, 8, 0xfacc15),
+        createPixelText(this, cx - 10, ry, action, 8, 0xe2e8f0).setOrigin(1, 0),
+      ]);
     });
 
     rightRows.forEach(([key, action], idx) => {
-      const ry = panelY + 34 + idx * 21;
-      createPixelText(this, cx + 12, ry, key, 8, 0xfacc15);
-      createPixelText(
-        this,
-        CARD_X + CARD_W - 12,
-        ry,
-        action,
-        8,
-        0xe2e8f0
-      ).setOrigin(1, 0);
+      const ry = GUIDE_Y + 34 + idx * 21;
+      container.add([
+        createPixelText(this, cx + 12, ry, key, 8, 0xfacc15),
+        createPixelText(
+          this,
+          CARD_X + CARD_W - 12,
+          ry,
+          action,
+          8,
+          0xe2e8f0
+        ).setOrigin(1, 0),
+      ]);
     });
 
-    // Highlight strip for practice tip
-    g.fillStyle(0x172554, 0.65);
-    g.fillRect(CARD_X + 8, panelY + panelH - 22, CARD_W - 16, 16);
-    createPixelText(
+    container.add(
+      createPixelText(
+        this,
+        cx,
+        GUIDE_Y + GUIDE_H - 14,
+        'PULSA TAB O CLICK EN JOYSTICK PARA VER EL MANDO',
+        8,
+        0x93c5fd
+      ).setOrigin(0.5)
+    );
+
+    return container;
+  }
+
+  private buildJoystickTabContent(cx: number): Phaser.GameObjects.Container {
+    const container = this.add.container(0, 0);
+    const g = this.add.graphics();
+    g.lineStyle(1, 0x334155, 0.85);
+    g.lineBetween(cx, GUIDE_Y + TAB_H + 8, cx, GUIDE_Y + GUIDE_H - 28);
+
+    // Draw crisp 16-bit pixel face-button badges on the left column
+    const badgeX = CARD_X + 12;
+    const rowY = (idx: number): number => GUIDE_Y + 34 + idx * 21;
+
+    // Row 0: D-Pad mini cross icon
+    const dpx = badgeX + 4;
+    const dpy = rowY(0) + 4;
+    g.fillStyle(0x94a3b8, 1);
+    g.fillRect(dpx - 4, dpy - 1, 9, 3);
+    g.fillRect(dpx - 1, dpy - 4, 3, 9);
+    g.fillStyle(0xe2e8f0, 1);
+    g.fillRect(dpx - 1, dpy - 1, 3, 3);
+
+    // Row 1: South button (Xbox A green / PS X blue)
+    this.drawPixelButtonBadge(g, badgeX, rowY(1), 0x22c55e, 0x86efac);
+    // Row 2: West button (Xbox X blue / PS Square)
+    this.drawPixelButtonBadge(g, badgeX, rowY(2), 0x38bdf8, 0xbae6fd);
+    // Row 3: East button (Xbox B red / PS Circle)
+    this.drawPixelButtonBadge(g, badgeX, rowY(3), 0xef4444, 0xfca5a5);
+
+    // Right column Row 0: North button (Xbox Y amber / PS Triangle)
+    this.drawPixelButtonBadge(g, cx + 10, rowY(0), 0xf59e0b, 0xfef08a);
+
+    container.add(g);
+
+    const leftRows: ReadonlyArray<readonly [string, string]> = [
+      ['PAD / STICK', 'MOVER'],
+      ['A / X', 'SALTAR'],
+      ['X / CUAD', 'DISPARAR/MELEE'],
+      ['B / CIRC', 'GRANADA/SONAR'],
+    ];
+
+    const rightRows: ReadonlyArray<readonly [string, string, boolean]> = [
+      ['Y / TRI', 'LIBRE', true],
+      ['START', 'PAUSA', false],
+      ['BACK/SELECT', 'SILENCIAR', false],
+      ['ARR/ABJ+A', 'CONVOY SUBIR', false],
+    ];
+
+    leftRows.forEach(([key, action], idx) => {
+      const ry = rowY(idx);
+      container.add([
+        createPixelText(this, CARD_X + 25, ry, key, 8, 0xfacc15),
+        createPixelText(this, cx - 10, ry, action, 8, 0xe2e8f0).setOrigin(1, 0),
+      ]);
+    });
+
+    rightRows.forEach(([key, action, hasBadge], idx) => {
+      const ry = rowY(idx);
+      const labelX = hasBadge ? cx + 23 : cx + 12;
+      const actionColor = action === 'LIBRE' ? 0x64748b : 0xe2e8f0;
+      container.add([
+        createPixelText(this, labelX, ry, key, 8, 0xfacc15),
+        createPixelText(
+          this,
+          CARD_X + CARD_W - 12,
+          ry,
+          action,
+          8,
+          actionColor
+        ).setOrigin(1, 0),
+      ]);
+    });
+
+    this.padStatusGfx = this.add.graphics();
+    this.padStatusText = createPixelText(
       this,
       cx,
-      panelY + panelH - 14,
-      'CONECTA PANTALLA TACTIL PARA ELEGIR ESQUEMAS MOVILES',
+      GUIDE_Y + GUIDE_H - 14,
+      '',
       8,
       0x93c5fd
     ).setOrigin(0.5);
+    container.add([this.padStatusGfx, this.padStatusText]);
+
+    return container;
+  }
+
+  private drawPixelButtonBadge(
+    g: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    fillColor: number,
+    highlightColor: number
+  ): void {
+    g.fillStyle(0x08121f, 1);
+    g.fillRect(x, y - 1, 9, 9);
+    g.fillStyle(fillColor, 1);
+    g.fillRect(x + 1, y, 7, 7);
+    g.fillStyle(highlightColor, 1);
+    g.fillRect(x + 2, y + 1, 3, 2);
+  }
+
+  private setDesktopTab(tab: DesktopControlsTab, withSfx: boolean): void {
+    if (this.desktopTab === tab) return;
+    this.desktopTab = tab;
+    if (withSfx) {
+      soundManager.playMenuMove();
+    }
+    const info = gamepadManager.getConnectionInfo();
+    this.syncDocumentDataset(info);
+    this.refreshDesktopGuide(info);
+  }
+
+  private refreshDesktopGuide(padInfo: GamepadConnectionInfo): void {
+    if (!this.guideFrameGfx || !this.kbTabLabel || !this.padTabLabel) return;
+
+    const halfW = CARD_W / 2;
+    const isKb = this.desktopTab === 'keyboard';
+    const g = this.guideFrameGfx;
+
+    g.clear();
+    // Main panel body
+    g.fillStyle(0x0f172a, 0.94);
+    g.fillRect(CARD_X, GUIDE_Y, CARD_W, GUIDE_H);
+
+    // Tab bar backgrounds
+    g.fillStyle(isKb ? 0x1e293b : 0x0b1220, 0.98);
+    g.fillRect(CARD_X + 1, GUIDE_Y + 1, halfW - 1, TAB_H);
+
+    g.fillStyle(!isKb ? 0x1e293b : 0x0b1220, 0.98);
+    g.fillRect(CARD_X + halfW, GUIDE_Y + 1, halfW - 1, TAB_H);
+
+    // Active tab top accent bar
+    g.fillStyle(0xf97316, 1);
+    if (isKb) {
+      g.fillRect(CARD_X + 1, GUIDE_Y + 1, halfW - 1, 2);
+    } else {
+      g.fillRect(CARD_X + halfW, GUIDE_Y + 1, halfW - 1, 2);
+    }
+
+    // Outer border & tab divider
+    g.lineStyle(2, 0x38bdf8, 0.9);
+    g.strokeRect(CARD_X, GUIDE_Y, CARD_W, GUIDE_H);
+    g.lineStyle(1, 0x334155, 0.95);
+    g.lineBetween(CARD_X + halfW, GUIDE_Y + 1, CARD_X + halfW, GUIDE_Y + TAB_H);
+    g.lineBetween(
+      CARD_X + 1,
+      GUIDE_Y + TAB_H + 1,
+      CARD_X + CARD_W - 1,
+      GUIDE_Y + TAB_H + 1
+    );
+
+    // Green live dot next to JOYSTICK tab when a pad is connected
+    if (padInfo.connected) {
+      g.fillStyle(0x22c55e, 1);
+      g.fillRect(CARD_X + CARD_W - 14, GUIDE_Y + 9, 5, 5);
+      g.fillStyle(0x86efac, 1);
+      g.fillRect(CARD_X + CARD_W - 13, GUIDE_Y + 10, 2, 2);
+    }
+
+    this.kbTabLabel.setTint(isKb ? 0xfacc15 : 0x94a3b8);
+    this.padTabLabel.setTint(!isKb ? 0xfacc15 : padInfo.connected ? 0x86efac : 0x94a3b8);
+
+    this.kbContentContainer?.setVisible(isKb);
+    this.padContentContainer?.setVisible(!isKb);
+
+    if (this.padStatusGfx && this.padStatusText) {
+      const stripX = CARD_X + 8;
+      const stripY = GUIDE_Y + GUIDE_H - 22;
+      const stripW = CARD_W - 16;
+      const stripH = 16;
+
+      this.padStatusGfx.clear();
+      this.padStatusGfx.fillStyle(
+        padInfo.connected ? 0x052e16 : 0x172554,
+        0.78
+      );
+      this.padStatusGfx.fillRect(stripX, stripY, stripW, stripH);
+      this.padStatusGfx.lineStyle(
+        1,
+        padInfo.connected ? 0x4ade80 : 0x38bdf8,
+        0.8
+      );
+      this.padStatusGfx.strokeRect(stripX, stripY, stripW, stripH);
+
+      if (padInfo.connected) {
+        this.padStatusText.setText(`CONECTADO: ${padInfo.label}`);
+        this.padStatusText.setTint(0x86efac);
+      } else {
+        this.padStatusText.setText(
+          'CONECTA UN JOYSTICK XBOX O PLAYSTATION (USB / BT)'
+        );
+        this.padStatusText.setTint(0x93c5fd);
+      }
+    }
   }
 
   private createSchemeCards(): void {
@@ -476,6 +836,19 @@ export class ControlsScene extends Phaser.Scene {
         return;
       }
 
+      if (
+        !this.isTouchMode &&
+        (event.code === 'Tab' || event.code === 'KeyQ' || event.code === 'KeyE')
+      ) {
+        event.preventDefault();
+        soundManager.unlock();
+        this.setDesktopTab(
+          this.desktopTab === 'keyboard' ? 'joystick' : 'keyboard',
+          true
+        );
+        return;
+      }
+
       if (event.code === 'ArrowUp' || event.code === 'KeyW') {
         event.preventDefault();
         this.focusIndex = (this.focusIndex - 1 + focusCount) % focusCount;
@@ -529,6 +902,20 @@ export class ControlsScene extends Phaser.Scene {
 
     kb.on('keydown', onKeyDown);
 
+    const onPadChange = (): void => {
+      if (this.isTouchMode) return;
+      const info = gamepadManager.getConnectionInfo();
+      this.lastPadConnected = info.connected;
+      this.lastPadLabel = info.label;
+      this.syncDocumentDataset(info);
+      this.refreshDesktopGuide(info);
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('gamepadconnected', onPadChange);
+      window.addEventListener('gamepaddisconnected', onPadChange);
+    }
+
     const unsubscribeScheme = controlScheme.subscribe((next) => {
       this.activeScheme = next;
       if (typeof document !== 'undefined') {
@@ -539,6 +926,10 @@ export class ControlsScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       kb.off('keydown', onKeyDown);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('gamepadconnected', onPadChange);
+        window.removeEventListener('gamepaddisconnected', onPadChange);
+      }
       unsubscribeScheme();
     });
   }

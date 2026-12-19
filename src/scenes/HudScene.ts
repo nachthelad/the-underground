@@ -22,6 +22,7 @@ import type {
   StageClearSnapshot,
 } from '../config/weapons';
 import { highScoreManager } from '../systems/HighScoreManager';
+import { gamepadManager } from '../systems/gamepad';
 import { inputManager } from '../systems/InputManager';
 import { createPixelText } from '../systems/PixelFont';
 import { soundManager } from '../systems/SoundManager';
@@ -370,6 +371,7 @@ export class HudScene extends Phaser.Scene {
     });
 
     this.updateMuteLabel(soundManager.isMuted());
+    gamepadManager.syncMenuEdges();
     this.game.events.emit(HUD_EVENTS.REQUEST_SYNC);
   }
 
@@ -718,6 +720,7 @@ export class HudScene extends Phaser.Scene {
     this.pauseContainer.setVisible(false);
     this.setZoneGroupEnabled(this.pauseHitZones, false);
     touchControls.hideMenu();
+    gamepadManager.syncGameplayEdges();
     this.game.events.emit(HUD_EVENTS.OVERLAY_STATE_CHANGED, false);
     soundManager.playMenuConfirm();
     this.game.events.emit(HUD_EVENTS.PAUSE_RESUME);
@@ -1593,6 +1596,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   public override update(time: number, delta: number): void {
+    this.pollGamepadInput(time);
+
     if (!this.isStageClear || this.stageClearTallyDone) return;
 
     const dt = delta / 1000;
@@ -1631,6 +1636,98 @@ export class HudScene extends Phaser.Scene {
     if (ticked && time >= this.stageClearNextTickSfxAt) {
       this.stageClearNextTickSfxAt = time + 55;
       soundManager.playScoreTick();
+    }
+  }
+
+  private pollGamepadInput(time: number): void {
+    const pad = gamepadManager.pollMenu(time);
+    if (!pad.connected) return;
+    if (pad.anyPressed) {
+      soundManager.unlock();
+    }
+
+    if (pad.mute) {
+      const muted = soundManager.toggleMute();
+      this.updateMuteLabel(muted);
+      this.refreshPauseMenuLabels();
+      this.game.events.emit(HUD_EVENTS.MUTE_CHANGED, muted);
+      return;
+    }
+
+    if (this.isTransitioning || touchControls.isPortraitLocked()) return;
+
+    if (this.isContinueActive) {
+      if (pad.confirm || pad.pause) {
+        this.acceptContinue();
+      } else if (pad.back) {
+        this.expireContinue();
+      }
+      return;
+    }
+
+    if (this.isGameOver) {
+      const count = Math.max(1, this.gameOverVisibleOptions.length);
+      if (pad.up) {
+        this.gameOverSelectedIndex =
+          (this.gameOverSelectedIndex - 1 + count) % count;
+        soundManager.playMenuMove();
+        this.refreshGameOverMenuLabels();
+      } else if (pad.down) {
+        this.gameOverSelectedIndex = (this.gameOverSelectedIndex + 1) % count;
+        soundManager.playMenuMove();
+        this.refreshGameOverMenuLabels();
+      } else if (pad.confirm || pad.pause) {
+        this.executeGameOverOption(this.gameOverSelectedIndex);
+      }
+      return;
+    }
+
+    if (this.isStageClear) {
+      if (pad.confirm || pad.pause) {
+        this.handleStageClearConfirm();
+      }
+      return;
+    }
+
+    if (this.isPaused) {
+      if (pad.pause || pad.back) {
+        this.resumeFromPause();
+        return;
+      }
+      if (pad.up) {
+        this.pauseSelectedIndex =
+          (this.pauseSelectedIndex - 1 + PAUSE_OPTIONS.length) %
+          PAUSE_OPTIONS.length;
+        soundManager.playMenuMove();
+        this.refreshPauseMenuLabels();
+        return;
+      }
+      if (pad.down) {
+        this.pauseSelectedIndex =
+          (this.pauseSelectedIndex + 1) % PAUSE_OPTIONS.length;
+        soundManager.playMenuMove();
+        this.refreshPauseMenuLabels();
+        return;
+      }
+      if (
+        (this.pauseSelectedIndex === 1 || this.pauseSelectedIndex === 2) &&
+        (pad.left || pad.right)
+      ) {
+        if (this.pauseSelectedIndex === 1) {
+          this.toggleSfxFromPause();
+        } else {
+          this.toggleMusicFromPause();
+        }
+        return;
+      }
+      if (pad.confirm) {
+        this.executePauseOption(this.pauseSelectedIndex);
+      }
+      return;
+    }
+
+    if (pad.pause && !this.isStageClear) {
+      this.handlePauseToggle();
     }
   }
 

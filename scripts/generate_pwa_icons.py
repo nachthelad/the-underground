@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ICONS_DIR = ROOT / "public" / "icons"
 UI_DIR = ROOT / "public" / "assets" / "ui"
 PUBLIC_DIR = ROOT / "public"
+BUILD_DIR = ROOT / "build"
 
 # 16-bit Neo Geo Subterranean Industrial Palette
 INK = (8, 18, 31, 255)
@@ -464,7 +465,25 @@ def main() -> None:
     # In-game UI emblem (48x48 RGBA)
     emblem48.save(UI_DIR / "app_emblem.png")
 
-    print("Generated all 16-bit PWA icons, favicons, and public/assets/ui/app_emblem.png.")
+    # Desktop installer / Windows .exe icon (256x256 PNG + multi-size ICO, NEAREST)
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    desktop256 = std64.resize((256, 256), Image.Resampling.NEAREST)
+    desktop256.save(BUILD_DIR / "icon.png")
+    desktop256.save(
+        BUILD_DIR / "icon.ico",
+        format="ICO",
+        sizes=[
+            (16, 16),
+            (24, 24),
+            (32, 32),
+            (48, 48),
+            (64, 64),
+            (128, 128),
+            (256, 256),
+        ],
+    )
+
+    print("Generated all 16-bit PWA icons, favicons, desktop icon.ico, and public/assets/ui/app_emblem.png.")
 
 
 if __name__ == "__main__":

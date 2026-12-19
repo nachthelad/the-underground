@@ -1,8 +1,11 @@
 {
   "name": "the-underground",
   "version": "0.1.0",
+  "description": "16-bit Neo Geo arcade run-and-gun action game",
+  "author": "The Underground",
   "private": true,
   "type": "module",
+  "main": "electron/main.cjs",
   "engines": {
     "node": ">=22.18"
   },
@@ -18,13 +21,18 @@
     "assets:foundry": "python scripts/generate_foundry.py",
     "assets:mine": "python scripts/generate_mine.py",
     "assets:pwa": "python scripts/generate_pwa_icons.py",
-    "assets:resize": "python scripts/process_assets.py"
+    "assets:resize": "python scripts/process_assets.py",
+    "desktop:start": "npm run build && electron .",
+    "desktop:pack": "npm run build && electron-builder --win --dir",
+    "desktop:build": "npm run build && electron-builder --win"
   },
   "dependencies": {
     "phaser": "^3.88.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "vite-plugin-pwa": "2.0.0"

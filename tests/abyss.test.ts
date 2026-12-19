@@ -55,6 +55,21 @@ describe('Flooded city', () => {
     }
   });
 
+  it('gives dynamos enough armor to survive a single rocket or full shotgun blast', () => {
+    const constantsSrc = readFileSync(new URL('../src/config/constants.ts', import.meta.url), 'utf8');
+    const weaponsSrc = readFileSync(new URL('../src/config/weapons.ts', import.meta.url), 'utf8');
+
+    const dynamoHp = Number(constantsSrc.match(/DYNAMO:\s*\{\s*HP:\s*(\d+)/)?.[1]);
+    const rocketBlock = weaponsSrc.match(/ROCKET:\s*\{[\s\S]*?damage:\s*(\d+)/);
+    const shotgunBlock = weaponsSrc.match(/SHOTGUN:\s*\{[\s\S]*?damage:\s*(\d+)[\s\S]*?pellets:\s*(\d+)/);
+    assert.ok(Number.isFinite(dynamoHp) && rocketBlock && shotgunBlock);
+
+    const rocketDamage = Number(rocketBlock[1]);
+    const maxShotgunDamage = Number(shotgunBlock[1]) * Number(shotgunBlock[2]);
+    assert.ok(dynamoHp > rocketDamage, `DYNAMO HP (${dynamoHp}) must exceed 1 rocket (${rocketDamage})`);
+    assert.ok(dynamoHp > maxShotgunDamage, `DYNAMO HP (${dynamoHp}) must exceed 1 full shotgun blast (${maxShotgunDamage})`);
+  });
+
   it('ships each declared PNG at its native resolution and animates every frame', () => {
     const files = [...IMAGE_ASSETS, ...SPRITESHEET_ASSETS].filter(a => a.path.startsWith('assets/abyss/'));
     assert.equal(files.length, 13);

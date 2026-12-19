@@ -1,4 +1,5 @@
 import { SCENE_KEYS } from '../config/constants';
+import { isDesktopApp } from '../systems/desktopBridge';
 import { mountPwaUpdateBanner } from './updateBanner';
 import {
   PwaUpdateController,
@@ -9,6 +10,13 @@ import {
 export function registerServiceWorker(): void {
   if (!import.meta.env.PROD) return;
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+  if (
+    isDesktopApp() ||
+    window.location.protocol === 'app:' ||
+    window.location.protocol === 'file:'
+  ) {
+    return;
+  }
 
   mountPwaUpdateBanner();
 

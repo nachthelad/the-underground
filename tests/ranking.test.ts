@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   ARCADE_TAG_CHARS,
@@ -459,5 +460,24 @@ describe('SupabaseLeaderboardProvider (REST + publishable key compatibility)', (
     assert.ok(calls[1].url.includes('on_conflict=id'));
     assert.ok(calls[1].headers.Prefer?.includes('ignore-duplicates'));
     assert.ok(calls[1].body?.includes('"character_id":"ken_burgees"'));
+  });
+});
+
+describe('RankingScene one-shot entryRun lifecycle guard', () => {
+  it('clears cached Phaser scene settings data and passes empty data from TitleScene', () => {
+    const titleSrc = fs.readFileSync('src/scenes/TitleScene.ts', 'utf8');
+    const rankingSrc = fs.readFileSync('src/scenes/RankingScene.ts', 'utf8');
+
+    assert.match(
+      titleSrc,
+      /this\.scene\.start\(SCENE_KEYS\.RANKING,\s*\{\s*\}\)/,
+      'TitleScene must pass an explicit empty object {} when starting RankingScene so Phaser does not replay a previous run entryRun'
+    );
+
+    assert.match(
+      rankingSrc,
+      /this\.sys\.settings\.data\s*=\s*\{\s*\}/,
+      'RankingScene must clear this.sys.settings.data after consuming entryRun'
+    );
   });
 });

@@ -23,6 +23,8 @@ import {
   type PwaUpdateStatus,
 } from '../pwa/updateState';
 import { controlScheme } from '../systems/ControlScheme';
+import { isDesktopApp, quitDesktopApp } from '../systems/desktopBridge';
+import { gamepadManager } from '../systems/gamepad';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
 import { rankingManager } from '../systems/RankingManager';
@@ -30,7 +32,7 @@ import { soundManager } from '../systems/SoundManager';
 import { touchControls } from '../ui/TouchControls';
 import { safePlay } from '../utils/spriteHelpers';
 
-type MenuItemId = 'new-game' | 'settings' | 'ranking' | 'install';
+type MenuItemId = 'new-game' | 'settings' | 'ranking' | 'install' | 'quit';
 
 interface MenuItemVisual {
   readonly id: MenuItemId;
@@ -264,14 +266,19 @@ export class TitleScene extends Phaser.Scene {
     this.refreshMenuVisuals();
     this.syncUpdateBanner(pwaUpdateManager.getStatus());
     this.bindInputs();
+    gamepadManager.syncMenuEdges();
 
-    if (shouldAutoPromptInstall(this.pwaStatus) && !hasShownIosAutoPrompt()) {
+    if (
+      !isDesktopApp() &&
+      shouldAutoPromptInstall(this.pwaStatus) &&
+      !hasShownIosAutoPrompt()
+    ) {
       markIosAutoPromptShown();
       this.openInstallModal();
     }
   }
 
-  public override update(_time: number, delta: number): void {
+  public override update(time: number, delta: number): void {
     const dt = delta / 1000;
     if (this.bgFar) {
       this.bgFar.tilePositionX += dt * 12;
@@ -279,16 +286,67 @@ export class TitleScene extends Phaser.Scene {
     if (this.bgMid) {
       this.bgMid.tilePositionX += dt * 28;
     }
+
+    this.pollGamepadMenu(time);
+  }
+
+  private pollGamepadMenu(time: number): void {
+    const pad = gamepadManager.pollMenu(time);
+    if (!pad.connected) return;
+    if (pad.anyPressed) {
+      soundManager.unlock();
+    }
+    if (this.isTransitioning || touchControls.isPortraitLocked()) return;
+
+    if (this.installModal) {
+      if (pad.confirm || pad.back || pad.pause) {
+        soundManager.playMenuConfirm();
+        this.closeInstallModal();
+      }
+      return;
+    }
+
+    if (pad.up) {
+      this.focusIndex =
+        (this.focusIndex - 1 + this.menuItems.length) % this.menuItems.length;
+      soundManager.playMenuMove();
+      this.refreshMenuVisuals();
+      return;
+    }
+
+    if (pad.down) {
+      this.focusIndex = (this.focusIndex + 1) % this.menuItems.length;
+      soundManager.playMenuMove();
+      this.refreshMenuVisuals();
+      return;
+    }
+
+    if (pad.mute) {
+      this.toggleMuteFromTitle();
+      return;
+    }
+
+    if (pad.confirm || pad.pause) {
+      const item = this.menuItems[this.focusIndex];
+      if (item) {
+        this.activateMenuItem(item.id);
+      }
+    }
   }
 
   private getDefaultFooterHint(): string {
-    return touchControls.isTouchEnabled()
-      ? 'TOCA UNA OPCION PARA CONTINUAR'
-      : 'FLECHAS/WASD + ENTER  |  M: MUTE';
+    if (touchControls.isTouchEnabled()) {
+      return 'TOCA UNA OPCION PARA CONTINUAR';
+    }
+    if (isDesktopApp()) {
+      return 'TECLADO O JOYSTICK  |  F11: FULLSCREEN  |  M: MUTE';
+    }
+    return 'FLECHAS/WASD O JOYSTICK + ENTER  |  M: MUTE';
   }
 
   private createMainMenu(cx: number): void {
     const x = cx - MENU_W / 2;
+    const desktopMode = isDesktopApp();
     const defs: ReadonlyArray<{
       id: MenuItemId;
       label: string;
@@ -301,11 +359,17 @@ export class TitleScene extends Phaser.Scene {
         label: 'RANKING',
         badge: rankingManager.hasRemoteProvider() ? 'GLOBAL' : 'TOP 10',
       },
-      {
-        id: 'install',
-        label: this.pwaStatus === 'installed' ? 'APP INSTALADA' : 'DESCARGAR AL CEL',
-        badge: this.pwaStatus === 'installed' ? 'OK' : 'PWA',
-      },
+      desktopMode
+        ? {
+            id: 'quit',
+            label: 'SALIR DEL JUEGO',
+            badge: null,
+          }
+        : {
+            id: 'install',
+            label: this.pwaStatus === 'installed' ? 'APP INSTALADA' : 'DESCARGAR AL CEL',
+            badge: this.pwaStatus === 'installed' ? 'OK' : 'PWA',
+          },
     ];
 
     this.menuItems = defs.map((def, idx) => {
@@ -561,6 +625,10 @@ export class TitleScene extends Phaser.Scene {
         break;
       case 'install':
         this.handleInstallAction();
+        break;
+      case 'quit':
+        soundManager.playMenuConfirm();
+        quitDesktopApp();
         break;
     }
   }
@@ -899,7 +967,7 @@ export class TitleScene extends Phaser.Scene {
     this.cameras.main.once(
       Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE,
       () => {
-        this.scene.start(SCENE_KEYS.RANKING);
+        this.scene.start(SCENE_KEYS.RANKING, {});
       }
     );
   }

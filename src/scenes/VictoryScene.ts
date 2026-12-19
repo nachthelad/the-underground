@@ -20,6 +20,7 @@ import {
   type RunMode,
 } from '../systems/runMode';
 import { createPixelText } from '../systems/PixelFont';
+import { gamepadManager } from '../systems/gamepad';
 import { soundManager } from '../systems/SoundManager';
 import {
   buildVictoryTally,
@@ -157,9 +158,27 @@ export class VictoryScene extends Phaser.Scene {
       this.input.off('pointerdown', onPointerDown);
       this.game.events.off(HUD_EVENTS.MUTE_CHANGED, onMuteChanged);
     });
+    gamepadManager.syncMenuEdges();
   }
 
   public override update(time: number, delta: number): void {
+    const pad = gamepadManager.pollMenu(time);
+    if (pad.connected) {
+      if (pad.anyPressed) {
+        soundManager.unlock();
+      }
+      if (pad.mute) {
+        const muted = soundManager.toggleMute();
+        touchControls.syncMuteState(muted);
+        this.updateMuteLabel();
+      } else if (
+        !touchControls.isPortraitLocked() &&
+        (pad.confirm || pad.pause)
+      ) {
+        this.handleConfirmAction();
+      }
+    }
+
     if (this.phase !== 'tally') return;
 
     const dt = delta / 1000;
