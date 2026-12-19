@@ -23,7 +23,14 @@ import {
   type PwaUpdateStatus,
 } from '../pwa/updateState';
 import { controlScheme } from '../systems/ControlScheme';
-import { isDesktopApp, quitDesktopApp } from '../systems/desktopBridge';
+import {
+  checkDesktopUpdate,
+  getDesktopVersion,
+  isDesktopApp,
+  openDesktopUpdate,
+  quitDesktopApp,
+  type DesktopUpdateInfo,
+} from '../systems/desktopBridge';
 import { gamepadManager } from '../systems/gamepad';
 import { highScoreManager } from '../systems/HighScoreManager';
 import { createPixelText } from '../systems/PixelFont';
@@ -75,6 +82,9 @@ export class TitleScene extends Phaser.Scene {
   private footerText!: Phaser.GameObjects.BitmapText;
   private footerGfx!: Phaser.GameObjects.Graphics;
   private footerToastTimer: Phaser.Time.TimerEvent | null = null;
+  private desktopVersion: string | null = null;
+  private desktopUpdateInfo: DesktopUpdateInfo | null = null;
+  private desktopUpdateChecking = false;
 
   private menuItems: MenuItemVisual[] = [];
   private focusIndex = 0;
@@ -263,6 +273,31 @@ export class TitleScene extends Phaser.Scene {
       0x94a3b8
     ).setOrigin(0.5);
 
+    this.desktopVersion = null;
+    this.desktopUpdateInfo = null;
+    this.desktopUpdateChecking = false;
+
+    if (isDesktopApp()) {
+      const footerZone = this.add
+        .zone(cx, 257, 420, 20)
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+      footerZone.on('pointerdown', () => {
+        if (this.isTransitioning || this.installModal || touchControls.isPortraitLocked()) {
+          return;
+        }
+        soundManager.unlock();
+        this.handleDesktopUpdateAction();
+      });
+
+      void getDesktopVersion().then((ver) => {
+        if (!this.scene.isActive(SCENE_KEYS.TITLE) || !ver) return;
+        this.desktopVersion = ver;
+        this.syncUpdateBanner(pwaUpdateManager.getStatus());
+      });
+      void this.runDesktopUpdateCheck(false);
+    }
+
     this.refreshMenuVisuals();
     this.syncUpdateBanner(pwaUpdateManager.getStatus());
     this.bindInputs();
@@ -339,7 +374,10 @@ export class TitleScene extends Phaser.Scene {
       return 'TOCA UNA OPCION PARA CONTINUAR';
     }
     if (isDesktopApp()) {
-      return 'TECLADO O JOYSTICK  |  F11: FULLSCREEN  |  M: MUTE';
+      const verPrefix = this.desktopVersion
+        ? `V${this.desktopVersion.toUpperCase()}  |  `
+        : '';
+      return `${verPrefix}[U] ACTUALIZAR  |  F11: FULLSCREEN  |  M: MUTE`;
     }
     return 'FLECHAS/WASD O JOYSTICK + ENTER  |  M: MUTE';
   }
@@ -587,6 +625,22 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private syncUpdateBanner(status: PwaUpdateStatus): void {
+    if (isDesktopApp() && this.desktopUpdateInfo?.status === 'available') {
+      if (this.footerToastTimer) return;
+      const latest = this.desktopUpdateInfo.latestVersion ?? 'NUEVA';
+      const cx = GAME_CONFIG.WIDTH / 2;
+      this.footerGfx.clear();
+      this.footerGfx.fillStyle(0x052e16, 0.96);
+      this.footerGfx.fillRect(cx - 204, 248, 408, 18);
+      this.footerGfx.lineStyle(1, 0x4ade80, 1);
+      this.footerGfx.strokeRect(cx - 204, 248, 408, 18);
+      this.footerText.setText(
+        `NUEVA VERSION V${latest.toUpperCase()}  -  CLICK O [U] PARA ACTUALIZAR`
+      );
+      this.footerText.setTint(0x86efac);
+      return;
+    }
+
     const msg = getUpdateBannerMessage(status);
     if (!msg) {
       if (!this.footerToastTimer) {
@@ -610,6 +664,82 @@ export class TitleScene extends Phaser.Scene {
 
     this.footerText.setText(msg);
     this.footerText.setTint(tint);
+  }
+
+  private async runDesktopUpdateCheck(userInitiated: boolean): Promise<void> {
+    if (!isDesktopApp() || this.desktopUpdateChecking) return;
+    this.desktopUpdateChecking = true;
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.desktopUpdate = 'checking';
+    }
+    if (userInitiated) {
+      this.showFooterToast('BUSCANDO ACTUALIZACIONES...', 0x38bdf8);
+    }
+
+    const info = await checkDesktopUpdate();
+    this.desktopUpdateChecking = false;
+    if (!this.scene.isActive(SCENE_KEYS.TITLE)) return;
+
+    if (!info) {
+      if (typeof document !== 'undefined') {
+        document.documentElement.dataset.desktopUpdate = 'error';
+      }
+      if (userInitiated) {
+        this.showFooterToast('NO SE PUDO CONSULTAR ACTUALIZACIONES', 0xf87171);
+      }
+      return;
+    }
+
+    this.desktopUpdateInfo = info;
+    if (info.currentVersion) {
+      this.desktopVersion = info.currentVersion;
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.desktopUpdate = info.status;
+      if (info.latestVersion) {
+        document.documentElement.dataset.desktopLatestVersion = info.latestVersion;
+      } else {
+        delete document.documentElement.dataset.desktopLatestVersion;
+      }
+    }
+
+    if (info.status === 'available') {
+      this.footerToastTimer?.remove(false);
+      this.footerToastTimer = null;
+      this.syncUpdateBanner(pwaUpdateManager.getStatus());
+    } else if (userInitiated) {
+      if (info.status === 'up-to-date') {
+        this.showFooterToast(
+          `YA TENES LA ULTIMA VERSION (V${info.currentVersion.toUpperCase()})`,
+          0x4ade80
+        );
+      } else {
+        this.showFooterToast('SIN CONEXION PARA BUSCAR ACTUALIZACIONES', 0xf87171);
+      }
+    } else {
+      this.syncUpdateBanner(pwaUpdateManager.getStatus());
+    }
+  }
+
+  private handleDesktopUpdateAction(): void {
+    if (!isDesktopApp()) return;
+    if (this.desktopUpdateInfo?.status === 'available') {
+      soundManager.playMenuConfirm();
+      const targetUrl =
+        this.desktopUpdateInfo.downloadUrl ?? this.desktopUpdateInfo.releaseUrl;
+      const latest = this.desktopUpdateInfo.latestVersion ?? '';
+      void openDesktopUpdate(targetUrl);
+      this.showFooterToast(
+        latest
+          ? `ABRIENDO DESCARGA V${latest.toUpperCase()}...`
+          : 'ABRIENDO DESCARGA EN NAVEGADOR...',
+        0x4ade80
+      );
+      return;
+    }
+
+    soundManager.playMenuMove();
+    void this.runDesktopUpdateCheck(true);
   }
 
   private activateMenuItem(id: MenuItemId): void {
@@ -895,6 +1025,13 @@ export class TitleScene extends Phaser.Scene {
       if (event.code === 'KeyM' && !event.repeat) {
         event.preventDefault();
         this.toggleMuteFromTitle();
+        return;
+      }
+
+      if (event.code === 'KeyU' && !event.repeat && isDesktopApp()) {
+        event.preventDefault();
+        soundManager.unlock();
+        this.handleDesktopUpdateAction();
         return;
       }
 

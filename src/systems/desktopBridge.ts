@@ -4,11 +4,29 @@
  * so web functionality remains 100% unchanged.
  */
 
+export type DesktopUpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'up-to-date'
+  | 'error';
+
+export interface DesktopUpdateInfo {
+  readonly status: Exclude<DesktopUpdateStatus, 'idle' | 'checking'>;
+  readonly currentVersion: string;
+  readonly latestVersion: string | null;
+  readonly downloadUrl: string | null;
+  readonly releaseUrl: string;
+}
+
 export interface DesktopBridgeApi {
   readonly platform: string;
   quit(): void;
   toggleFullscreen(): Promise<boolean>;
   isFullscreen(): Promise<boolean>;
+  getVersion?(): Promise<string>;
+  checkUpdate?(): Promise<DesktopUpdateInfo>;
+  openUpdate?(targetUrl?: string | null): Promise<boolean>;
   onFullscreenChanged?(listener: (fullscreen: boolean) => void): () => void;
 }
 
@@ -80,4 +98,41 @@ export function subscribeDesktopFullscreen(
     return () => {};
   }
   return bridge.onFullscreenChanged(listener);
+}
+
+export async function getDesktopVersion(
+  win: unknown = typeof window !== 'undefined' ? window : undefined
+): Promise<string | null> {
+  const bridge = getDesktopBridge(win);
+  if (!bridge?.getVersion) return null;
+  try {
+    return await bridge.getVersion();
+  } catch {
+    return null;
+  }
+}
+
+export async function checkDesktopUpdate(
+  win: unknown = typeof window !== 'undefined' ? window : undefined
+): Promise<DesktopUpdateInfo | null> {
+  const bridge = getDesktopBridge(win);
+  if (!bridge?.checkUpdate) return null;
+  try {
+    return await bridge.checkUpdate();
+  } catch {
+    return null;
+  }
+}
+
+export async function openDesktopUpdate(
+  targetUrl?: string | null,
+  win: unknown = typeof window !== 'undefined' ? window : undefined
+): Promise<boolean> {
+  const bridge = getDesktopBridge(win);
+  if (!bridge?.openUpdate) return false;
+  try {
+    return await bridge.openUpdate(targetUrl ?? null);
+  } catch {
+    return false;
+  }
 }

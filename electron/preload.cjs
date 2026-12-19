@@ -13,6 +13,15 @@ contextBridge.exposeInMainWorld('undergroundDesktop', {
   isFullscreen() {
     return ipcRenderer.invoke('desktop:is-fullscreen');
   },
+  getVersion() {
+    return ipcRenderer.invoke('desktop:get-version');
+  },
+  checkUpdate() {
+    return ipcRenderer.invoke('desktop:check-update');
+  },
+  openUpdate(targetUrl) {
+    return ipcRenderer.invoke('desktop:open-update', targetUrl);
+  },
   onFullscreenChanged(listener) {
     if (typeof listener !== 'function') {
       return () => {};

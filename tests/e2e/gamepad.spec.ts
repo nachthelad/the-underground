@@ -177,4 +177,78 @@ test.describe('Gamepad navigation, Joystick controls view, and Desktop PC bridge
     expect(quitCalled).toBe(true);
     expect(pageErrors).toEqual([]);
   });
+
+  test('detects available GitHub release update in desktop mode and opens download on U key', async ({
+    page,
+  }) => {
+    const pageErrors: Error[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err));
+    await page.route('**/rest/v1/ranking_scores*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+    );
+
+    const expectedUrl =
+      'https://github.com/nachthelad/the-underground/releases/download/v0.3.0/The.Underground.Setup.0.3.0.exe';
+
+    await page.addInitScript((downloadUrl) => {
+      (window as unknown as { __openedUpdateUrl?: string | null }).__openedUpdateUrl =
+        null;
+      (
+        window as unknown as {
+          undergroundDesktop: Record<string, unknown>;
+        }
+      ).undergroundDesktop = {
+        platform: 'win32',
+        quit() {},
+        async toggleFullscreen() {
+          return false;
+        },
+        async isFullscreen() {
+          return false;
+        },
+        async getVersion() {
+          return '0.2.0';
+        },
+        async checkUpdate() {
+          return {
+            status: 'available',
+            currentVersion: '0.2.0',
+            latestVersion: '0.3.0',
+            downloadUrl,
+            releaseUrl:
+              'https://github.com/nachthelad/the-underground/releases/tag/v0.3.0',
+          };
+        },
+        async openUpdate(url: string | null) {
+          (
+            window as unknown as { __openedUpdateUrl?: string | null }
+          ).__openedUpdateUrl = url;
+          return true;
+        },
+      };
+    }, expectedUrl);
+
+    await page.goto('/play');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-desktop-update',
+      'available'
+    );
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-desktop-latest-version',
+      '0.3.0'
+    );
+
+    await page.keyboard.press('KeyU');
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __openedUpdateUrl?: string | null })
+              .__openedUpdateUrl
+        )
+      )
+      .toBe(expectedUrl);
+    expect(pageErrors).toEqual([]);
+  });
 });
