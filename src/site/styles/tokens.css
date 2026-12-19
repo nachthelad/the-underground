@@ -1,0 +1,85 @@
+:root {
+  /* Typography */
+  --font-display: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
+  --font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Fluid display scale (>= 1.25x contrast ratio between steps) */
+  --text-hero: clamp(3.75rem, 9.2vw, 7.5rem);
+  --text-h2: clamp(2.5rem, 5.2vw, 4.25rem);
+  --text-h3: clamp(1.625rem, 2.8vw, 2.35rem);
+  --text-lead: clamp(1.0625rem, 1.4vw, 1.25rem);
+  --text-body: 1rem;
+  --text-sm: 0.875rem;
+  --text-xs: 0.75rem;
+
+  /* Semantic 4pt spacing scale */
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+  --space-4xl: 96px;
+
+  /* Core Dark Subterranean Surfaces (OKLCH, tinted charcoal-iron — never #000/#fff) */
+  --surface-void: oklch(13% 0.012 245);
+  --surface-base: oklch(15.5% 0.013 245);
+  --surface-plate: oklch(20% 0.015 245);
+  --surface-plate-hi: oklch(24.5% 0.017 245);
+  --rule-dark: oklch(31% 0.017 245);
+  --rule-dark-strong: oklch(42% 0.02 245);
+
+  --ink-light: oklch(93.5% 0.011 84);
+  --ink-light-muted: oklch(74% 0.013 245);
+  --ink-light-dim: oklch(58% 0.014 245);
+
+  /* Brand Primary Accent: Hazard Mining Amber */
+  --accent-amber: oklch(77% 0.162 72);
+  --accent-amber-deep: oklch(68% 0.16 64);
+  --accent-amber-ink: oklch(15% 0.02 65);
+
+  /* Biome Surfaces & Restrained Accents */
+  --biome-mine-bg: oklch(15.5% 0.015 68);
+  --biome-mine-plate: oklch(20% 0.018 68);
+  --biome-mine-rule: oklch(33% 0.024 68);
+  --biome-mine-accent: oklch(77% 0.162 72);
+
+  --biome-foundry-bg: oklch(14.5% 0.022 32);
+  --biome-foundry-plate: oklch(19.5% 0.028 32);
+  --biome-foundry-rule: oklch(34% 0.036 32);
+  --biome-foundry-accent: oklch(64% 0.205 32);
+
+  --biome-convoy-bg: oklch(15.5% 0.012 242);
+  --biome-convoy-plate: oklch(20.5% 0.015 242);
+  --biome-convoy-rule: oklch(33% 0.018 242);
+  --biome-convoy-accent: oklch(80% 0.145 84);
+
+  --biome-abyss-bg: oklch(14.2% 0.03 232);
+  --biome-abyss-plate: oklch(19% 0.036 232);
+  --biome-abyss-rule: oklch(32% 0.042 225);
+  --biome-abyss-accent: oklch(72% 0.115 196);
+
+  /* Field Manual Warm Paper Contrast Surface */
+  --paper-bg: oklch(93.5% 0.016 82);
+  --paper-plate: oklch(89.5% 0.018 80);
+  --paper-plate-hi: oklch(96% 0.012 84);
+  --paper-rule: oklch(76% 0.019 78);
+  --paper-rule-strong: oklch(44% 0.018 70);
+  --paper-ink: oklch(17.5% 0.014 62);
+  --paper-ink-muted: oklch(39% 0.016 64);
+  --paper-accent: oklch(48% 0.165 36);
+
+  /* Layout */
+  --container-max: 1200px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --nav-height: 64px;
+
+  /* Motion */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 150ms;
+  --dur-med: 320ms;
+  --dur-slow: 620ms;
+}
