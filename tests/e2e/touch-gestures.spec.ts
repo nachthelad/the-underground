@@ -18,7 +18,7 @@ test.describe('Mobile right-half touch gestures and bomb controls', () => {
     const pageErrors: Error[] = [];
     page.on('pageerror', (err) => pageErrors.push(err));
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     await expect(page.locator('#tc-btn-jump')).toBeHidden();
@@ -172,7 +172,7 @@ test.describe('Mobile right-half touch gestures and bomb controls', () => {
   });
 
   test('keeps touch controls disabled on desktop viewports', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('#touch-controls')).not.toHaveClass(/tc-enabled/);
   });

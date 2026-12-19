@@ -10,7 +10,7 @@ test('portrait overlay asks to rotate and mentions auto-rotation lock', async ({
     isMobile: true,
   });
   const page = await context.newPage();
-  await page.goto('/');
+  await page.goto('/play');
 
   const overlay = page.locator('#orientation-overlay');
   await expect(overlay).toBeVisible();

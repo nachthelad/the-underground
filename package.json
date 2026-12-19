@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:e2e": "playwright test",
+    "site:media": "node scripts/capture_site_media.mjs",
     "assets:abyss": "python scripts/generate_abyss.py && python scripts/generate_abyss_enemies.py && python scripts/generate_leviathan.py && python scripts/generate_tide_assets.py",
     "assets:convoy": "python scripts/generate_convoy_assets.py",
     "assets:foundry": "python scripts/generate_foundry.py",

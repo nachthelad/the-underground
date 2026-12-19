@@ -14,7 +14,7 @@ test.describe('Production preview smoke & security checks', () => {
       }
     });
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     // Enter Character Select -> confirm Nacho Cheese -> enter Stage 1
@@ -39,6 +39,20 @@ test.describe('Production preview smoke & security checks', () => {
     );
   });
 
+  test('resolves assets from the root on a cold /play/ navigation', async ({ page }) => {
+    const nestedRequests: string[] = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/play/assets/')) {
+        nestedRequests.push(request.url());
+      }
+    });
+
+    await page.goto('/play/?stage=2&check=a%2Fb#x');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await expect(page).toHaveURL('/play?stage=2&check=a%2Fb#x');
+    expect(nestedRequests).toEqual([]);
+  });
+
   test('displays pre-existing localStorage high score on the title screen', async ({
     page,
   }) => {
@@ -46,7 +60,7 @@ test.describe('Production preview smoke & security checks', () => {
       window.localStorage.setItem('the_underground_high_score', '12345');
     });
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute('data-high-score', '012345');
 
@@ -63,13 +77,13 @@ test.describe('Production preview smoke & security checks', () => {
     page.on('pageerror', (err) => pageErrors.push(err));
 
     // ?stage=2 must NOT bypass TitleScene or jump to Stage 2
-    await page.goto('/?stage=2');
+    await page.goto('/play?stage=2');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
-    await page.goto('/?stage=3');
+    await page.goto('/play?stage=3');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
-    await page.goto('/?stage=4');
+    await page.goto('/play?stage=4');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
-    await page.goto('/?preview=convoy');
+    await page.goto('/play?preview=convoy');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     // Enter Stage 1 normally

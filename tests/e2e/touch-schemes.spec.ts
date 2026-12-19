@@ -77,7 +77,7 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
       }
     });
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute(
       'data-control-scheme',
@@ -215,7 +215,7 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
     });
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await tapCanvasGamePoint(page, cdp, 240, 159, 1);
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'SettingsScene');
@@ -254,7 +254,7 @@ test.describe('Touch control schemes selection, persistence, and practice mode',
   test('keeps desktop flow unchanged without touch controls or practice param', async ({
     page,
   }) => {
-    await page.goto('/?practice=1');
+    await page.goto('/play?practice=1');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('#touch-controls')).not.toHaveClass(/tc-enabled/);
 

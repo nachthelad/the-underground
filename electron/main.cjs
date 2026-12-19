@@ -107,9 +107,9 @@ function createMainWindow() {
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
-    void win.loadURL(devUrl);
+    void win.loadURL(`${devUrl.replace(/\/$/, '')}/play.html`);
   } else {
-    void win.loadURL(`${APP_ORIGIN}/index.html`);
+    void win.loadURL(`${APP_ORIGIN}/play.html`);
   }
 
   mainWindow = win;

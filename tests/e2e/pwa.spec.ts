@@ -40,7 +40,7 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
     page,
     request,
   }) => {
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     const manifestHref = await page
@@ -67,13 +67,13 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
     expect(manifestRes.status()).toBe(200);
     const manifest = (await manifestRes.json()) as WebManifest;
 
-    expect(manifest.id).toBe('./');
+    expect(manifest.id).toBe('./play.html');
     expect(manifest.name).toBe('The Underground');
     expect(manifest.short_name).toBe('The Underground');
     expect(manifest.lang).toBe('es');
     expect(manifest.categories).toContain('games');
     expect(manifest.prefer_related_applications).toBe(false);
-    expect(manifest.start_url).toBe('./');
+    expect(manifest.start_url).toBe('./play.html');
     expect(manifest.scope).toBe('./');
     expect(manifest.display).toBe('fullscreen');
     expect(manifest.display_override).toEqual(['fullscreen', 'standalone']);
@@ -128,7 +128,7 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
       route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     );
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute(
       'data-pwa-state',
@@ -233,7 +233,7 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
       route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     );
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
 
     // Dispatch synthetic beforeinstallprompt event to verify capture + native prompt execution
@@ -301,7 +301,7 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
       });
     });
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute(
       'data-pwa-state',
@@ -350,7 +350,7 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
       route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     );
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute(
       'data-pwa-state',
@@ -398,7 +398,7 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
       }
     });
 
-    await page.goto('/');
+    await page.goto('/play');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute('data-high-score', '054321');
 
@@ -434,6 +434,15 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
     expect(swState.state).toBe('activated');
     expect(swState.hasController).toBe(true);
 
+    const cachedPaths = await page.evaluate(async () => {
+      const cachesByName = await Promise.all((await caches.keys()).map(name => caches.open(name)));
+      const requests = await Promise.all(cachesByName.map(cache => cache.keys()));
+      return requests.flat().map(req => new URL(req.url).pathname);
+    });
+    expect(cachedPaths).toContain('/play.html');
+    expect(cachedPaths).not.toContain('/index.html');
+    expect(cachedPaths.some(path => path.startsWith('/site/'))).toBe(false);
+
     await context.setOffline(true);
 
     const offlineEmblemOk = await page.evaluate(async () => {
@@ -459,7 +468,15 @@ test.describe('PWA manifest, icons, main menu, settings, and offline service wor
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await expect(page.locator('html')).toHaveAttribute('data-high-score', '054321');
 
+    for (const path of ['/play.html', '/play/?stage=2', '/play?stage=4']) {
+      await page.goto(path);
+      await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+      expect(new URL(page.url()).search).toBe(new URL(path, page.url()).search);
+    }
+
     await context.setOffline(false);
+    const home = await page.goto('/');
+    expect(home?.fromServiceWorker()).toBe(false);
     expect(pageErrors).toEqual([]);
   });
 });
