@@ -12,7 +12,7 @@ Guidance for coding agents working on **The Underground** (2D Neo Geo–style ar
   - `npm test` — runs deterministic Node unit tests (`tests/*.test.ts`, requires Node `>=22.18` or `--experimental-strip-types`), covering clock/pause logic, mobile input models, stage physics, boss/pattern fairness proofs, and PNG/spritesheet manifest integrity.
   - `npm run test:e2e` — builds, serves `vite preview`, and runs Playwright smoke + production-guard E2E tests (`tests/e2e/*.spec.ts`).
   - `npm run assets:resize` — runs `python scripts/process_assets.py` (reading raw character sheets from `art-src/`) and validates all expected asset dimensions.
-  - `npm run assets:mine` / `npm run assets:abyss` / `npm run assets:citadel` — regenerate native-resolution Stage 1 (Mine), Stage 4 (Abyss) and Stage 5 (Citadel) assets.
+  - `npm run assets:mine` / `npm run assets:abyss` / `npm run assets:citadel` — regenerate native-resolution Stage 1 (Mine), Stage 4 (Abyss) and Stage 5 (Último Frente) assets. Stage 5 uses the `citadel` modules for the surface fortress and `art-src/front-*.png` for its valley, military props and Bastion tank.
 
 ## Project Structure
 - `src/config/` — centralized manifests & tuning:

@@ -24,7 +24,7 @@ import type {
 // Side-scrolling stages share GameScene. The convoy uses its own scene.
 export type StageId = 1 | 2 | 4 | 5;
 export type CampaignNextStageId = 2 | 3 | 5;
-export type BossType = 'TERRA_DREADNOUGHT' | 'VULCAN_02' | 'LEVIATHAN' | 'CITADEL_OVERLORD';
+export type BossType = 'TERRA_DREADNOUGHT' | 'VULCAN_02' | 'LEVIATHAN' | 'BASTION_TANK';
 
 export interface CarryOverState {
   score: number;

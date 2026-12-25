@@ -1578,9 +1578,8 @@ export class HudScene extends Phaser.Scene {
     const top = GAME_CONFIG.HEIGHT - 14;
     const ratio = Phaser.Math.Clamp(payload.hp / Math.max(1, payload.maxHp), 0, 1);
 
-    this.bossNameText.setText(
-      payload.enraged ? `${payload.name} [OVERDRIVE]` : payload.name
-    );
+    const warning = payload.name === ENEMY_CONFIG.BASTION.NAME ? 'FASE 3' : 'OVERDRIVE';
+    this.bossNameText.setText(payload.enraged ? `${payload.name} [${warning}]` : payload.name);
     this.bossNameText.setTint(payload.enraged ? 0xfbbf24 : 0xfca5a5);
 
     this.bossHpFill.clear();

@@ -1,320 +1,328 @@
-"""Native 480p-wide orbital fortress layers, equipment and command walker."""
+"""Build the final front from registered paintings and native pixel details."""
+from math import sin
 from pathlib import Path
-from math import sin, cos, pi
 from random import Random
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
-OUT = Path(__file__).resolve().parents[1] / 'public/assets/citadel'
+from PIL import Image, ImageDraw, ImageOps
+from terra_art import silhouette, cut
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / 'art-src'
+OUT = ROOT / 'public/assets/citadel'
 OUT.mkdir(exist_ok=True)
+NEAREST = Image.Resampling.NEAREST
+INK = '#17141a'
 rng = Random(51)
-ink, dark, steel, light, ice = '#090d21', '#202740', '#415074', '#8398b4', '#d8f6ff'
-cyan, blue, rose, red, gold = '#59fafa', '#2387ab', '#ff508a', '#922449', '#ffba54'
 
 
 def canvas(w, h):
-    global im, d
-    im = Image.new('RGBA', (w, h))
-    d = ImageDraw.Draw(im)
+    return Image.new('RGBA', (w, h))
 
 
-def save(name):
-    im.save(OUT / (name+'.png'), optimize=True)
+def save(name, image):
+    image.save(OUT / (name + '.png'), optimize=True)
 
 
-def line(points, c, w=1):
-    d.line(points, c, w)
+def sheet(name, frames):
+    w, h = frames[0].size
+    strip = canvas(w * len(frames), h)
+    for i, frame in enumerate(frames):
+        strip.alpha_composite(silhouette(frame), (w*i, 0))
+    save(name, strip)
 
 
-def box(x, y, w, h, c):
-    d.rectangle((x, y, x+w-1, y+h-1), c)
+def sprite(name):
+    return Image.open(ART / ('front-' + name + '.png')).convert('RGBA')
 
 
-def disc(x, y, r, c):
-    d.ellipse((x-r, y-r, x+r, y+r), c)
+props = sprite('props')
+bounds = [(0,110,488,296), (512,25,1022,299), (1050,25,1535,299),
+          (0,350,512,672), (620,309,915,685), (1026,440,1536,667),
+          (12,740,482,994), (492,696,1024,997), (1040,710,1510,996)]
 
 
-def metal(x, y, w, h, c=steel, rim=light):
-    d.polygon([(x+3,y),(x+w-3,y),(x+w,y+3),(x+w,y+h-3),
-               (x+w-3,y+h),(x+3,y+h),(x,y+h-3),(x,y+3)], c, ink)
-    line([(x+1,y+h-4),(x+1,y+3),(x+3,y+1),(x+w-3,y+1)], rim)
-    line([(x+3,y+h-1),(x+w-3,y+h-1),(x+w-1,y+h-3),(x+w-1,y+3)], dark, 2)
-    for a in (x+4,x+w-5):
-        box(a,y+3,2,2,ink)
-        box(a,y+3,1,1,ice)
+def prop(index, w, h):
+    # Trace the damaged roof lines so the source's translucent dust cannot
+    # become an opaque box when the parallax layer is keyed.
+    outlines = {
+        1: [(516,288),(519,219),(531,218),(541,152),(607,141),(649,101),(697,85),
+            (703,48),(894,36),(1006,52),(1015,228),(981,238),(1016,287)],
+        3: [(0,627),(48,480),(164,442),(233,419),(288,360),(455,456),(490,531),
+            (512,663),(0,669)],
+        7: [(495,992),(501,917),(562,872),(511,826),(572,754),(572,698),(622,698),
+            (629,754),(682,727),(760,816),(841,827),(907,739),(995,816),
+            (967,830),(995,913),(1020,955),(1020,992)],
+    }
+    part = (cut(props,outlines[index]) if index in outlines else props).crop(bounds[index])
+    part.putalpha(part.getchannel('A').point(lambda a: 255 if a>195 else 0))
+    box = part.getchannel('A').point(lambda a: 255 if a > 140 else 0).getbbox()
+    return part.crop(box).resize((w, h), NEAREST)
 
 
-def wheel(x, y, r, color, phase=0):
-    for dr, c in enumerate([ink,light,steel,dark,ink]):
-        disc(x,y,r-dr,c)
-    for j in range(8):
-        t = pi*(j+phase)/4
-        line([(x,y),(x+round((r-3)*cos(t)),y+round((r-3)*sin(t)))], steel, 2)
-    disc(x,y,r//2,color)
-    disc(x,y,r//3,ink)
-    disc(x,y,r//5,ice)
+def landscape():
+    # The full camera travel samples [0,1430] and [0,2856] respectively.
+    sky = sprite('valley').resize((1440,270), NEAREST)
+    sky = sky.convert('RGB').quantize(192, dither=Image.Dither.NONE).convert('RGBA')
+    save('far', sky)
+    mid = canvas(2880,270)
+    d = ImageDraw.Draw(mid)
+    # A heaped earth parapet, a field telephone line, barbed wire and shell craters.
+    for x in range(mid.width):
+        y = round(217 + 5*sin(x/47) - 3*sin(x/17)) + rng.randrange(6)
+        d.line((x,y,x,269), '#292326')
+        for i in range(4):
+            v = y + rng.randrange(17)
+            d.line((x,v,x+rng.randint(1,6),v),rng.choice(['#15141b','#463632','#665242']))
+    for x in range(0,2880,50):
+        y = 192 + rng.randrange(11)
+        d.line((x,y,x+6,219),INK,4)
+        d.line((x,y,x+5,218),'#7c5537')
+        for v in [199,207]:
+            for k in range(0,50,5):
+                h = round(3*sin(k/16))
+                d.line((x+k,v+h,x+k+5,v+round(3*sin((k+5)/16))),INK)
+                if k%10==0:
+                    d.line((x+k-1,v+h-2,x+k+2,v+h+2),INK)
+    for x,y in [(333,101),(1150,96),(2045,82),(2600,123)]:
+        for u,v in [(x,y),(x+172,y+21)]:
+            d.line((u,v,u+3,226),INK,5)
+            d.line((u-1,v,u+2,226),'#816147',2)
+            for dy in (6,17):
+                d.line((u-12,v+dy,u+12,v+dy),INK,3)
+                for dx in (-10,10):
+                    d.line((u+dx,v+dy,u+dx,v+dy-5),'#47423b',3)
+        for offset in (3,14):
+            d.line([(x+i,y+offset+int(i*21/172+23*sin(i/55))) for i in range(173)],INK)
+    # Riveted side girders on the field crossing above the ruined railway.
+    for x in range(1430, 1870, 55):
+        for a,b in [(188,238),(238,188)]:
+            d.line((x,a,x+55,b),INK,7)
+            d.line((x,a,x+55,b),'#473e38',4)
+            d.line((x,a-1,x+55,b-1),'#916443')
+        d.line((x,188,x,238),INK,7)
+        d.line((x,188,x,238),'#544a42',4)
+        d.line((x-2,188,x-2,238),'#a58260')
+        d.rectangle((x,185,x+55,193),'#423837',INK)
+        d.line((x,186,x+55,186),'#a48566')
+        d.line((x,191,x+55,191),'#2b2526')
+        for dx in range(4,55,9):
+            d.point((x+dx,188),'#d5a874')
+            d.point((x+dx,189),INK)
+    for x,index,w,h in [
+        (198,5,134,53),(400,4,86,121),(532,0,103,31),(655,1,171,89),
+        (862,7,143,92),(1010,3,170,101),(1178,0,130,42),(1349,1,126,64),
+        (1495,5,108,49),(1672,5,148,56),(1867,7,147,89),(2100,2,165,94),
+        (2286,4,115,154),(2430,0,142,44),(2580,2,201,105),(2770,5,119,51),
+    ]:
+        mid.alpha_composite(prop(index,w,h),(x,239-h))
+    for x in (96,310,504,641,811,924,1255,1483,1620,1834,2060,2201,2373,2536,2748):
+        mid.alpha_composite(prop(0,107,31),(x,215))
+    # Keep recesses cooler and quieter than the playable deck.
+    mid.putalpha(mid.getchannel('A').point(lambda a: 255 if a>128 else 0))
+    save('mid', mid)
+
+    # Reuse the mine's actual rock and girders around the opening to daylight.
+    bg = OUT.parent / 'backgrounds'
+    cave = Image.open(bg / 'stage1_far.png').convert('RGBA')
+    cave = cave.resize((480,270), NEAREST)
+    cave.alpha_composite(Image.open(bg / 'stage1_mid.png').convert('RGBA').resize((480,270), NEAREST))
+    edge = [(0,0),(420,0),(410,29),(352,44),(336,62),(292,54),(253,74),
+            (231,70),(211,92),(194,119),(193,157),(165,177),(168,197),(180,238),(0,238)]
+    cave = cut(cave,edge)
+    d = ImageDraw.Draw(cave)
+    d.line(edge[2:-1],INK,5)
+    for a,b in zip(edge[2:-2],edge[3:-1]):
+        x,y = a
+        count = max(2, int(max(abs(a[0]-b[0]),abs(a[1]-b[1])) / 8))
+        for i in range(count):
+            u = int(x+(b[0]-x)*i/count)
+            v = int(y+(b[1]-y)*i/count)
+            h = rng.randrange(4,16)
+            d.polygon([(u-8,v-6),(u+1,v-8),(u+4,v+3),(u-4,v+h),(u-11,v+2)],
+                      rng.choice(['#342b28','#282429','#423630']),INK)
+            d.polygon([(u-8,v-5),(u-2,v-6),(u,v-1),(u-5,v+4)],'#453c37')
+            d.polygon([(u-4,v+1),(u+2,v-1),(u+3,v+3),(u-4,v+h-2)],'#564237')
+            d.line([(u-4,v+h-2),(u-1,v+h//2),(u+3,v+2)],'#b07343')
+            d.line((u+3,v+2,u+2,v-3),'#87654a')
+            for j in range(7):
+                d.point((u-8+(j*7+h)%10,v-4+(j*5+h)%8),INK if j%3 else '#80604b')
+    save('exit',cave)
 
 
-def sky():
-    canvas(960,270)
-    colors = ['#090e2c','#131838','#222254','#3b3272','#674585','#ae5993','#ee839a']
-    for y in range(270):
-        n = min(5,y//29)
-        line([(0,y),(959,y)], colors[n])
-        if y%29 > 20 or y>174:
-            for x in range(y%2,960,2):
-                box(x,y,1,1,colors[n+1])
-    for _ in range(450):
-        x,y = rng.randrange(960),rng.randrange(145)
-        if rng.random()<.08:
-            line([(x-2,y),(x+2,y)],blue)
-            line([(x,y-2),(x,y+2)],blue)
-        box(x,y,1,1,rng.choice([ice,light,rose]))
-    for x,y in [(348,99),(764,83)]:
-        for r,c in [(53,'#49477d'),(49,'#8385ba'),(48,'#f6dcff'),(46,'#e5bff0')]:
-            disc(x,y,r,c)
-        for j in range(95):
-            a,b = rng.randint(-40,40),rng.randint(-40,40)
-            if a*a+b*b<1450:
-                disc(x+a,y+b,rng.randint(1,6),'#cea9de')
-        disc(x+14,y-6,42,'#7876ab')
-        line([(x-86,y+30),(x+86,y-30)],light,3)
-        line([(x-86,y+29),(x+86,y-31)],ice)
-    for h,c,rim in [(135,'#925087','#cf7eab'),(161,'#523775','#975e95'),(191,'#2c295c','#68447a')]:
-        for i in range(130):
-            x,y = rng.randrange(960),h+rng.randrange(26)
-            r = rng.randrange(4,23)
-            for u in (x-960,x,x+960):
-                disc(u,y,r,rim)
-                disc(u-2,y+2,r,c)
-                box(u-r*2,y+r//2,r*4,2,c)
-    for layer in range(2):
-        for x in range(0,960,24):
-            y = rng.randint(111,186)+layer*35
-            c = ['#353165','#171d41'][layer]
-            box(x,y,24,270-y,c)
-            box(x+4,y-6,17,8,c)
-            box(x+8,y-20,2,22,c)
-            box(x+8,y-20,2,2,rose)
-            for v in range(y+3,235,5):
-                box(x,v,2,4,steel)
-                for u in range(x+4,x+21,4):
-                    if rng.random()<.42:
-                        box(u,v,2,2,rng.choice([blue,light,red]))
-    save('far')
-    canvas(960,270)
-    for x in range(0,960,240):
-        for y in [0,211]:
-            box(x,y,240,30,ink)
-            for u in range(x,x+240,40):
-                metal(u,y,39,18,dark,steel)
-                box(u+8,y+9,24,3,blue)
-                box(u+10,y+9,20,1,cyan)
-        for s in [-1,1]:
-            for y,dy in [(24,1),(213,-1)]:
-                line([(x+120,y+dy*68),(x+120+s*78,y)],ink,17)
-                line([(x+120,y+dy*68),(x+120+s*78,y)],steel,6)
-                line([(x+120,y+dy*68),(x+120+s*78,y)],blue,1)
-        box(x+105,0,30,270,ink)
-        for y in range(0,240,48):
-            metal(x+109,y,22,47,dark,steel)
-            for u in [114,124]:
-                box(x+u,y+8,2,33,steel)
-            box(x+118,y+9,3,29,red)
-            box(x+118,y+13,1,21,rose)
-        for y in (28,193):
-            metal(x+100,y,40,19)
-            for u in range(106,136,4):
-                line([(x+u,y+13),(x+u+3,y+6)],ink,2)
-    save('mid')
+def deck():
+    ground = canvas(128,32)
+    d = ImageDraw.Draw(ground)
+    d.rectangle((0,0,127,31),'#1b171a')
+    for y in range(0,32,6):
+        for x in range(-12,128,8):
+            u = x+rng.randrange(6)
+            w = rng.randint(5,14)
+            d.polygon([(u,y+2),(u+3,y),(u+w,y+1),(u+w-1,y+5),(u+3,y+6)],
+                      rng.choice(['#564537','#3d332f','#453933','#342a27']),INK)
+            d.line((u+1,y+2,u+6,y+1),'#79624a')
+    for x in range(0,128,16):
+        d.rectangle((x,0,x+15,7),'#856546',INK)
+        d.line((x+1,1,x+14,1),'#ffd28a')
+        for _ in range(11):
+            u,v = x+rng.randrange(13),rng.randint(2,6)
+            d.line((u,v,u+3,v),rng.choice(['#4c392c','#b18655','#664a34']))
+        d.point((x+3,4),INK)
+    save('ground',ground)
+    wood = canvas(64,12)
+    d = ImageDraw.Draw(wood)
+    d.rectangle((0,0,63,11),INK)
+    for x in (0,32):
+        d.rectangle((x,1,x+30,8),'#805135')
+        for _ in range(26):
+            u,v=x+rng.randrange(26),rng.randrange(2,9)
+            d.line((u,v,u+5,v),rng.choice(['#a1744a','#563c2c','#51362b']))
+        d.line((x,0,x+31,0),'#ffdb91')
+        d.line((x,9,x+30,9),'#4e372d')
+        for u in (x+4,x+26):
+            d.rectangle((u,1,u+3,10),'#403839',INK)
+            d.point((u+1,3),'#fed793')
+    save('platform',wood)
+    post = canvas(12,32)
+    d = ImageDraw.Draw(post)
+    d.rectangle((1,0,10,31),'#533f32',INK)
+    for x in range(2,10):
+        for _ in range(5):
+            y = rng.randrange(30)
+            d.line((x,y,x,y+rng.randrange(2,10)),rng.choice(['#976c47','#413028','#634331']))
+    d.rectangle((0,8,11,14),'#50463c',INK)
+    d.line((1,9,10,9),'#9a927a')
+    d.rectangle((5,10,7,12),INK)
+    d.point((5,10),'#dcc890')
+    save('pole',post)
+    shell = canvas(10,19)
+    d = ImageDraw.Draw(shell)
+    d.polygon([(2,1),(7,1),(6,5),(8,8),(7,14),(5,18),(2,14),(1,8),(3,5)],'#554b32',INK)
+    d.line((3,7,3,13),'#ffe197')
+    d.line((2,13,7,13),'#ed7038')
+    save('shell',shell)
 
 
-def tiles():
-    for h,name in [(32,'ground'),(12,'platform')]:
-        canvas(64,h)
-        box(0,0,64,h,ink)
-        for x in (0,32):
-            metal(x,0,31,10)
-            box(x+6,5,20,3,blue)
-            box(x+8,5,16,1,cyan)
-            if h>12:
-                metal(x,11,31,19,dark)
-                for u in range(x+6,x+25,4):
-                    line([(u,25),(u+4,16)],steel,2)
-                    line([(u,24),(u+4,15)],ink)
-                box(x+4,28,22,1,rose)
-        box(0,0,64,1,ice)
-        save(name)
-    canvas(12,32)
-    for x in [0,8]:
-        box(x,0,4,32,ink)
-        box(x+1,0,1,32,light)
-    for y in (0,16):
-        line([(2,y),(9,y+8),(2,y+16)],steel,3)
-        line([(2,y),(9,y+8),(2,y+16)],light)
-        box(0,y,12,3,ink)
-        box(2,y,8,1,blue)
-    save('pole')
-    canvas(36,24)
-    metal(0,0,35,16)
-    metal(6,9,23,12,dark)
-    for x in (4,27):
-        box(x,5,4,2,rose)
-    box(11,16,14,6,blue)
-    box(14,18,8,4,cyan)
-    save('emitter')
+def equipment():
+    drums, guns, scouts = [], [], []
+    rifle = Image.open(OUT.parent / 'sprites/rifleman.png').convert('RGBA')
+    for i in range(4):
+        frame = canvas(72,52)
+        frame.alpha_composite(prop(6,70,45),(1,6))
+        d = ImageDraw.Draw(frame)
+        d.line((39,26,43,26),['#e99c38','#f9c54f','#ffe991','#ffb33e'][i],2)
+        d.line((41,26,40,22-i),'#fff9bd')
+        drums.append(frame)
+    for i in range(6):
+        frame = canvas(64,40)
+        frame.alpha_composite(prop(8,58,36),(2+3*(i==4),3))
+        d = ImageDraw.Draw(frame)
+        d.rectangle((42,10,45,12),['#332c21','#af8440','#d64320','#ffca40','#ffa230','#754526'][i])
+        if i==4:
+            d.polygon([(0,5),(9,11),(0,16)],'#ffce61')
+        guns.append(frame)
+        frame = canvas(64,64)
+        j = [0,1,6,6,7,6][i]
+        pose = ImageOps.mirror(rifle.crop((64*j,0,64*j+64,64)))
+        mapped = ImageOps.colorize(pose.convert('L'),INK,'#f7dfab',mid='#797644')
+        frame.paste(mapped,(0,0),pose)
+        d = ImageDraw.Draw(frame)
+        y = 22+(i==1)
+        d.polygon([(28,y+1),(40,y-2),(48,43),(43,40),(39,44),(34,32)],'#42442f',INK)
+        d.pieslice((23,y-11,42,y+7),180,360,'#73704b',INK)
+        # Broken camouflage, helmet webbing, exposed cheek and canvas shoulder roll.
+        d.polygon([(33,y-10),(40,y-6),(41,y-2),(36,y-2)],'#45453a')
+        d.line([(25,y-6),(28,y-9),(34,y-10),(38,y-8)],'#e8c37c')
+        for k in range(14):
+            u,v = 26+(5*k)%13, y-4-(3*k)%5
+            d.line((u,v,u+1,v+(k%2)),['#9b925a','#3b3729','#625337'][k%3])
+        d.line((24,y-4,39,y-4),'#373031')
+        d.line((25,y-3,32,y-3),'#b7935d')
+        d.polygon([(26,y-1),(34,y-1),(32,y+5),(28,y+4)],'#ac6b40',INK)
+        d.line((26,y,29,y),'#f8c585')
+        d.line((30,y,33,y-1),'#402b28')
+        d.polygon([(33,y+4),(37,y),(42,y+2),(45,y+11),(40,y+13)],'#60573d',INK)
+        d.line([(35,y+4),(38,y+2),(41,y+3)],'#c49e64')
+        d.line((38,y+7,43,y+6),'#37332c',2)
+        for k in range(17):
+            u,v = 36+(k*3)%7, y+5+(k*7)%12
+            d.line((u,v,u+1,v+1),['#817444','#2a2924','#a38653'][k%3])
+        d.line([(17,y+6),(20,y+10),(28,y+11),(34,y+8)],INK)
+        d.line((22,y-2,41,y-2),INK,2)
+        x = 2+3*(i==4)
+        d.rectangle((x,y+3,32,y+6),'#58392b',INK)
+        d.line((x,y+4,22,y+4),'#b69a6d')
+        d.line((22,y+4,29,y+4),'#797068')
+        d.line((19,y+5,21,y+7),'#c68651',2)
+        d.rectangle((14,y,25,y+3),'#2a2525',INK)
+        d.line((16,y+1,23,y+1),'#9d8c77')
+        d.line((14,y,14,y+2),'#ffae58' if i>=2 else '#897145')
+        if i==3:
+            d.line((11,y+1,17,y+1),'#fff2b5')
+        if i==4:
+            d.ellipse((0,y+2,6,y+8),'#ffc647')
+        scouts.append(frame)
+    sheet('fuel',drums)
+    sheet('sniper',scouts)
+    sheet('turret',guns)
 
 
-def sheet(name,w,h,count,draw):
-    strip = Image.new('RGBA',(w*count,h))
-    for i in range(count):
-        canvas(w,h)
-        draw(i)
-        border = Image.new('RGBA',(w,h),ink)
-        border.putalpha(im.getchannel('A').filter(ImageFilter.MaxFilter(3)))
-        border.alpha_composite(im)
-        strip.paste(border,(w*i,0))
-    strip.save(OUT / (name+'.png'), optimize=True)
+def tank():
+    raw = sprite('tank')
+    # Work in the painting's coordinate system. Recess the barrel before sampling.
+    gun = cut(raw,[(0,330),(340,330),(338,507),(0,519)])
+    cloth = cut(raw,[(1036,42),(1240,60),(1240,212),(1040,180)])
+    base = raw.copy()
+    base.paste((0,0,0,0),mask=gun.getchannel('A'))
+    base.paste((0,0,0,0),mask=cloth.getchannel('A'))
+    plate_box = (144,618,420,804)
+    plate = raw.crop(plate_box).resize((29,19),NEAREST)
+    save('plate',plate)
+    frames = []
+    for i in range(18):
+        phase, pose = divmod(i,6)
+        bob = pose % 2
+        image = base.copy()
+        image.alpha_composite(gun,(34 if pose==4 else 0,0))
+        for x in range(1036,1236,4):
+            image.alpha_composite(cloth.crop((x,0,x+4,223)),(x,int((x-1036)*0.08*sin(x/33+i*2.5))))
+        d = ImageDraw.Draw(image)
+        if phase:
+            # Shattered glacis and exposed transmission.
+            d.polygon([(145,624),(345,612),(314,672),(271,693),(261,792),(141,790)],INK)
+            for u in range(161,281,22):
+                d.line((u,644,u-8,772),'#996044',11)
+                d.line((u+4,644,u-4,772),'#c79352',4)
+            d.line((156,620,340,616,312,671,277,682,261,774),'#f9b464',9)
+        if phase==2:
+            d.polygon([(1040,552),(1170,605),(1260,573),(1235,675),(1285,723),
+                       (1160,706),(1070,751),(1106,665)],INK)
+            for x in range(1100,1220,24):
+                d.line((x,620,x+8,692),'#b54922',13)
+                d.line((x,640,x+8,684),'#ffbe45' if bob else '#f9722b',7)
+            d.line((1040,552,1170,605,1260,573,1235,675,1285,723),'#ecad62',9)
+        if pose>=4:
+            d.rounded_rectangle((754,371,890,509),20,INK,'#ffa948',10)
+            for y in range(386,500,23):
+                d.line((772,y,870,y),'#ff6c27' if bob else '#ffc14d',12)
+            d.polygon([(887,385),(955,354),(953,482),(887,505)],'#63412b',INK)
+            d.line((890,386,952,359),'#f1d394',9)
+        frame = image.crop((0,-50,1572,951)).resize((164,104),NEAREST)
+        d = ImageDraw.Draw(frame)
+        # Coaxial gun fixed at 32 pixels above the deck.
+        d.rectangle((3,69,29,74),'#423a32',INK)
+        d.line((4,70,27,70),'#d4bd86')
+        d.rectangle((2,70,6,74),INK)
+        d.line((3,71,3,73),'#ff982e' if pose in (2,3) else '#857353')
+        for u in range(49+3*bob,143,6):
+            d.line((u,101,u+2,101),'#a98963')
+        if pose in (2,3):
+            d.ellipse((8,63,13,67),'#fff1b7' if bob else '#fe9d3b')
+        frames.append(frame)
+    sheet('bastion',frames)
 
 
-def node(i):
-    metal(5,36,38,15)
-    for x in (5,34):
-        metal(x,10,9,32)
-        box(x+3,16,3,16,rose)
-    wheel(24,22,17,cyan,i/4)
-    disc(24,22,9,blue)
-    disc(24,22,5+i,cyan)
-    disc(23,21,4,ice)
-    for a in range(0,360,90):
-        t = (a+i*22.5)*pi/180
-        disc(24+round(cos(t)*12),22+round(sin(t)*12),2,gold)
-
-
-def turret(i):
-    metal(6,0,36,14)
-    for x in [11,30]:
-        box(x,9,6,11,light)
-    metal(10,12,29,20,dark)
-    wheel(26,23,13,cyan if i<2 else rose,i/2)
-    x = 2+(i==4)*3
-    metal(x,19,19,10)
-    box(x,21,5,7,ink)
-    box(x,22,2,5,rose if i>=2 else cyan)
-    box(9,4,4+i%2*7,2,rose if i>=2 else cyan)
-    if i>=4:
-        disc(3,24,3,gold)
-
-
-rifle = Image.open(OUT.parent / 'sprites/rifleman.png').convert('RGBA')
-
-
-def sniper(i):
-    f = [0,1,6,6,7,6][i]
-    pose = ImageOps.mirror(rifle.crop((64*f,0,64*f+64,64)))
-    mapped = ImageOps.colorize(pose.convert('L'),ink,ice,mid=blue)
-    im.paste(mapped,(0,0),pose)
-    y = 22+(i==1)
-    d.polygon([(29,y),(42,y-1),(51,48),(39,43),(35,32)],dark,ink)
-    line([(42,y),(50,45)],blue,2)
-    metal(24,y-10,17,10)
-    box(23,y-4,11,3,red)
-    box(24,y-4,8,1,rose)
-    x = 2+3*(i==4)
-    box(x,y+3,31,5,ink)
-    box(x,y+3,29,1,light)
-    box(13,y-1,11,4,ink)
-    box(13,y,2,2,cyan if i<2 else rose)
-    if i==3:
-        line([(10,y),(17,y)],gold)
-        box(13,y-2,1,5,ice)
-    box(x,y+4,5,2,steel)
-    if i==4:
-        disc(3,y+5,3,gold)
-
-
-def shield():
-    d.polygon([(9,0),(30,5),(39,20),(35,59),(18,75),(3,63),(0,20)],steel,ink)
-    line([(4,61),(2,20),(10,2),(29,7)],ice,2)
-    d.polygon([(10,6),(27,10),(32,23),(30,54),(17,67),(7,57),(5,23)],dark,ink)
-    for y in range(17,54,8):
-        line([(9,y),(16,y+5),(28,y-1)],cyan if y<42 else blue,2)
-    wheel(18,36,11,cyan)
-
-
-def walker(i):
-    phase, pose = divmod(i,6)
-    bob = pose%2
-    armor = [steel,'#80536c','#98304c'][phase]
-    rim = [ice,'#ffbf96','#ff865e'][phase]
-    heat = [cyan,rose,gold][phase]
-    # Offset rear and foreground feet; nested pistons behind knee pauldrons.
-    for x,y in [(43,112),(116,119),(82,126)]:
-        line([(88,64),(x-6,85),(x+5,y-9)],ink,23)
-        line([(88,64),(x-6,85),(x+5,y-9)],light,14)
-        line([(88,64),(x-6,85),(x+5,y-9)],dark,7)
-        for j in range(4):
-            line([(x-12+j*2,91+j*4),(x+5+j*2,89+j*4)],steel,3)
-        wheel(x-6,85,16,heat,bob/2)
-        metal(x-17,y-16,44,14,armor,rim)
-        metal(x-21,y-10,23,10)
-        box(x+6,y-10,14,3,heat)
-    for x,y in [(52,9),(114,4)]:
-        metal(x,y+bob,23,55,dark)
-        for j in range(5):
-            box(x+5,y+5+j*6,13,4,ink)
-            box(x+5,y+5+j*6,12,1,heat if j%2==bob else steel)
-    # Angled cabin roof, short bow and long shadowed flank.
-    y = 16+bob
-    d.polygon([(36,y+17),(64,y),(119,y+2),(145,y+22),(135,y+61),
-               (82,y+71),(36,y+51)],dark,ink)
-    d.polygon([(36,y+17),(64,y),(119,y+2),(94,y+19)],light,ink)
-    for j in range(6):
-        line([(66+7*j,y+4),(51+7*j,y+13)],steel,4)
-    d.polygon([(36,y+17),(94,y+19),(83,y+67),(34,y+51)],armor,ink)
-    line([(37,y+18),(93,y+20),(119,y+3)],rim,2)
-    for j in range(6):
-        line([(101+j*6,y+23-j*2),(99+j*6,y+49-j)],steel,4)
-        box(100+j*6,y+32-j,2,10,heat)
-    if phase<2:
-        metal(98,y+16,44,43,armor,rim)
-        for j in range(5):
-            line([(105+j*6,y+44),(110+j*6,y+25)],ink,4)
-            line([(105+j*6,y+44),(110+j*6,y+25)],light)
-        box(106,y+49,26,3,heat)
-    else:
-        line([(97,y+21),(109,y+15),(112,y+23),(121,y+11),(141,y+8)],gold,2)
-        wheel(116,y+34,14,rose,bob/2)
-        disc(116,y+34,6,gold)
-    metal(54,y-6,44,23,armor,rim)
-    box(56,y+4,34,7,ink)
-    box(58,y+5,25,3,red)
-    box(59+bob*7,y+5,12,2,rose)
-    # Main gun axis is fixed at y=96. The recoil sleeve slides behind the lip.
-    metal(9,88,65,16,dark)
-    for x in range(18+3*(pose==2),51,6):
-        box(x,90,3,12,steel)
-        box(x,90,1,12,light)
-    metal(5,85,15,21)
-    box(5,91,4,11,ink)
-    box(5,93,2,7,heat)
-    wheel(64,61,25,heat,bob/2)
-    if pose>=4:
-        for r,c in [(17,red),(14,rose),(10+bob,gold),(7,ice)]:
-            disc(64,61,r,c)
-    elif pose>=2:
-        disc(64,61,9,rose)
-        disc(64,61,5+bob,ice)
-    if phase==0:
-        im.alpha_composite(plate,(14,30))
-
-
-sky()
-tiles()
-canvas(40,76)
-shield()
-save('shield')
-plate = im
-sheet('node',48,52,4,node)
-sheet('sniper',64,64,6,sniper)
-sheet('turret',48,40,6,turret)
-sheet('overlord',152,128,18,walker)
+if __name__ == '__main__':
+    landscape()
+    deck()
+    equipment()
+    tank()

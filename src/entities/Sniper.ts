@@ -41,7 +41,7 @@ export class SightGunner extends Enemy {
     this.clampToCamera = false;
     this.setOrigin(0.5, 1);
     (this.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
-    applyAnchoredHitbox(this, sniper ? 22 : 32, sniper ? 50 : 36);
+    applyAnchoredHitbox(this, sniper ? 22 : 42, sniper ? 50 : 34);
     this.sight = scene.add.graphics().setDepth(DEPTHS.PROJECTILES);
     this.once('destroy', () => this.sight.destroy());
     safePlay(this, poses[kind][0]);
@@ -58,11 +58,11 @@ export class SightGunner extends Enemy {
     if (!this.shot && now >= this.ready && !player.getIsDead()) {
       this.facing = player.x < this.x ? -1 : 1;
       this.setFlipX(this.facing === 1);
-      const x = this.x + this.facing * (sniper ? 30 : 22);
-      const y = this.y - (sniper ? 37 : 16);
+      const x = this.x + this.facing * 30;
+      const y = this.y - (sniper ? 37 : 28);
       const angle = Math.atan2(player.y - 14 - y, player.x - x);
       this.shot = { x, y, angle, at: now + duration };
-      soundManager.playCitadel('laser');
+      soundManager.playCitadel('bolt');
     }
     if (this.shot) {
       const { x, y, angle, at } = this.shot;
@@ -81,7 +81,7 @@ export class SightGunner extends Enemy {
           y,
           angleRad: angle,
           speed: sniper ? 315 : 215,
-          textureKey: sniper ? TEXTURE_KEYS.ENEMY_HEAVY_BULLET : TEXTURE_KEYS.ENEMY_ORB,
+          textureKey: sniper ? TEXTURE_KEYS.ENEMY_HEAVY_BULLET : TEXTURE_KEYS.ENEMY_BULLET,
         });
         this.setChargeTint(0);
         this.shot = undefined;

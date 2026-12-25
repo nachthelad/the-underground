@@ -7,7 +7,9 @@ import {
   planAttack,
   ramOffset,
   shieldBlocks,
-  BEAM_HEIGHT,
+  GUN_HEIGHT,
+  roundsDue,
+  BURST_ROUNDS,
   BLAST,
   HOME,
   STOP,
@@ -40,17 +42,17 @@ it('keeps the announced attack intact through both armor breaks', () => {
   assert.ok(!shieldBlocks(2, false, -52, -48, 200));
 });
 
-it('lets crouching players clear the beam and walk out of every siege blast', () => {
+it('lets crouching players clear the burst and walk out of every siege blast', () => {
   // Real weapon sheets use taller bodies than the procedural fallback.
-  assert.ok(BEAM_HEIGHT - 5 > Math.max(26, player.CROUCH_BODY_H));
-  assert.ok(BEAM_HEIGHT - 5 < player.STAND_BODY_H);
+  assert.ok(GUN_HEIGHT - 5 > Math.max(26, player.CROUCH_BODY_H));
+  assert.ok(GUN_HEIGHT - 5 < player.STAND_BODY_H);
   assert.ok(FAN.every((angle) => angle > 0 && angle < Math.PI / 2));
   assert.equal(plan(180, 0, left + 54).impact.y, 182);
   assert.equal(plan(180, 0, left + 150).impact.y, 128);
   assert.equal(plan(180, 0, left + 235).impact.y, floor);
   for (let x = left + 8; x <= left + 472; x++) {
     const a = plan(55, 0, x);
-    assert.ok(a.beam && a.mortar);
+    assert.ok(a.burst && a.mortar);
     assert.ok(a.recovery > plan(180, 1, x).recovery);
     const reach = ((a.warning - 400) * player.CROUCH_MOVE_SPEED) / 1000;
     assert.ok(
@@ -58,6 +60,22 @@ it('lets crouching players clear the beam and walk out of every siege blast', ()
         (end) => end >= left + 8 && end <= left + 472 && Math.abs(end - a.impact.x) > BLAST + 11,
       ),
     );
+  }
+});
+
+it('fires exactly six machine gun rounds at every frame rate', () => {
+  for (const fps of [30, 60, 120]) {
+    let fired = 0;
+    const shots: number[] = [];
+    for (let frame = 0; frame < fps; frame++) {
+      const ms = (frame * 1000) / fps;
+      while (fired < roundsDue(ms)) {
+        fired++;
+        shots.push(ms);
+      }
+    }
+    assert.equal(shots.length, BURST_ROUNDS);
+    assert.deepEqual(shots, [0, 100, 200, 300, 400, 500]);
   }
 });
 
@@ -70,6 +88,6 @@ it('keeps the ram clear of both scaffolds and leaves time to retreat', () => {
     for (let i = 0; i < fps * 1.2; i++) assert.ok(ramOffset((i * 1000) / fps) - HALF_WIDTH > edge);
     const ram = plan(90, 2, left + 290);
     assert.equal(ram.kind, 'ram');
-    assert.ok(((ram.warning - 350) * player.MOVE_SPEED) / 1000 > HOME - STOP + player.STAND_BODY_W);
+    assert.ok(((ram.warning - 350) * player.MOVE_SPEED) / 1000 > HOME - STOP + 22);
   }
 });

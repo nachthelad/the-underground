@@ -13,7 +13,7 @@ Arcade 2D run-and-gun inspired by *Metal Slug*, built with **Vite + TypeScript +
   - **Stage 2 (Molten Core)**: Volcanic platforms, lava hazards, thermal troopers, and the **MAGMA-CRUSHER "VULCAN-02"** boss with hydraulic pincer claw.
   - **Stage 3 (El Convoy)**: Ride a gold mine cart, fight beside an armored train, and dodge telegraphed bombs from jetpack troops. Jump toward a marked wagon to board and optionally rescue an operative. Attack the locomotive when its core opens; boarding is not required to win. A missed crossing returns you to your cart without a fall penalty.
   - **Stage 4 (Ciudad Sumergida)** brings your inventory and score from the train into a flooded city. Fight through Esclusa, Central, Acuario and Bombeo. Dive under crossfire, ride the tide to the upper decks, and watch for electric rays and floating mines. Destroy all four dynamos for an extra life. In Fosa Abisal, shoot into **Leviathan**’s open mouth for double damage.
-  - **Stage 5-1 (Ciudadela Orbital)** takes the lift from the trench to the command deck. Wait for laser gates to shut off, break four energy nodes for a life and move off the sniper sights. Fight through the drone hangar and the windswept catwalk. Flank **Citadel Overlord** or fire through its open shield. Crouch below the beam and keep moving out of the marked mortar zone. The last tally includes time, credits, rescued allies and remaining lives.
+  - **Stage 5-1 (Último Frente)** opens at the tunnel mouth above the flooded city. Push through trenches, an army camp, a windswept bridge and the bunker line. Destroy four fuel depots for an extra life. Watch for mortar markers, duck under machine-gun bursts and shoot **Bastión 05** through its open loading hatch for double damage. The last tally includes time, credits, rescued allies and remaining lives.
 - **Desktop & Mobile Ready (PWA)**: Full keyboard/mouse support plus responsive multi-touch mobile controls (floating left thumbstick + 3 selectable right-side control schemes, dedicated Bomb and Fullscreen buttons, and a Stage 1 Practice mode), installable offline-capable PWA, pause menu, and Web Audio API procedural 16-bit SFX + BGM with split mute controls.
 
 ## Controls
@@ -53,12 +53,12 @@ npm test                  # Deterministic unit tests (pause clock & boss timing)
 npm run build             # Typecheck + production bundle into dist/
 npm run test:e2e          # Build + preview + Playwright E2E smoke & prod-guard suite
 npm run assets:mine       # Regenerate the 33 Stage 1 PNGs with Python and Pillow
-npm run assets:citadel    # Regenerate the 11 Stage 5 PNGs with Python and Pillow
+npm run assets:citadel    # Regenerate the 12 Stage 5 PNGs with Python and Pillow
 npm run assets:abyss      # Regenerate the 13 Stage 4 PNGs with Python and Pillow
 npm run assets:resize     # Process raw sheets from art-src/ and verify asset dimensions
 ```
 
-Raw high-res Nacho sprite sheets (`nacho_*_raw.png`, `nacho_shoot_up.png`) live in `art-src/` outside `public/` so they are not shipped in production builds. In development, `F2` jumps to Stage 2, `F3` jumps to the current boss, `F4` jumps to the convoy and `F6` jumps from GameScene to the citadel. Direct starts at `/?stage=2`, `/?stage=3`, `/?stage=4` and `/?stage=5` are also development-only. The `/?preview=convoy` shortcut works only in a build explicitly created with `VITE_CONVOY_PREVIEW=1`. Leave it unset for normal deployments.
+Raw high-res Nacho sprite sheets (`nacho_*_raw.png`, `nacho_shoot_up.png`) live in `art-src/` outside `public/` so they are not shipped in production builds. In development, `F2` jumps to Stage 2, `F3` jumps to the current boss, `F4` jumps to the convoy and `F6` jumps from GameScene to Último Frente. Direct starts at `/?stage=2`, `/?stage=3`, `/?stage=4` and `/?stage=5` are also development-only. The `/?preview=convoy` shortcut works only in a build explicitly created with `VITE_CONVOY_PREVIEW=1`. Leave it unset for normal deployments.
 
 The local ranking accepts `ST-5` and all previous codes. The checked-in Supabase constraint still only allows `ST-1` through `ST-4` and `CLEAR`. A server with that constraint cannot store an unfinished Stage 5 run.
 

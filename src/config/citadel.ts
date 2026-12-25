@@ -4,19 +4,19 @@ import type { StageConfig } from './levels';
 
 const floor = GAME_CONFIG.GROUND_Y;
 const arena = 4320;
-const boss = ENEMY_CONFIG.OVERLORD;
-export const NODE_SITES = [526, 1480, 2500, 3480] as const;
-export const GATE_SITES = [405, 1290, 2180, 3300, 4190] as const;
+const boss = ENEMY_CONFIG.BASTION;
+export const FUEL_SITES = [526, 1480, 2500, 3480] as const;
+export const SHELL_SITES = [405, 1290, 2180, 3300, 4190] as const;
 export const CITADEL_SIGNS: [number, string][] = [
-  [228, 'ASCENSO'],
-  [822, '01 - COMPUERTA'],
-  [1400, 'MUELLE 05'],
-  [1780, '02 - HANGAR'],
-  [2370, 'EXTERIOR'],
-  [2840, '03 - PASARELA'],
+  [228, 'BOCA DEL TUNEL'],
+  [822, '01 - TRINCHERA'],
+  [1400, 'PUESTO SUR'],
+  [1780, '02 - CAMPAMENTO'],
+  [2370, 'RIO SECO'],
+  [2840, '03 - PUENTE'],
   [3410, 'CONTROL'],
-  [3830, '04 - NUCLEO'],
-  [4490, 'MANDO ORBITAL'],
+  [3830, '04 - BUNKER'],
+  [4490, 'ULTIMA LINEA'],
 ];
 
 const platforms = [
@@ -26,7 +26,7 @@ const platforms = [
   [1130, 184, 100],
   [1410, 180, 120],
   [1650, 181, 118],
-  [1860, 130, 155],
+  [1848, 130, 178],
   [2240, 182, 148],
   [2430, 133, 110],
   [2670, 180, 104],
@@ -34,7 +34,7 @@ const platforms = [
   [3100, 180, 112],
   [3380, 181, 116],
   [3590, 183, 136],
-  [3820, 130, 150],
+  [3796, 130, 176],
   [4020, 182, 104],
   [arena + 16, 182, 96],
   [arena + 117, 128, 80],
@@ -43,7 +43,7 @@ const platforms = [
 export const STAGE_5: StageConfig = {
   id: 5,
   name: 'STAGE 5-1',
-  subtitle: 'CIUDADELA ORBITAL',
+  subtitle: 'ULTIMO FRENTE',
   worldWidth: arena + GAME_CONFIG.WIDTH,
   spawnX: 64,
   spawnY: floor,
@@ -53,14 +53,14 @@ export const STAGE_5: StageConfig = {
     bgMidKey: ASSET_KEYS.S5_MID,
     groundTileKey: ASSET_KEYS.S5_GROUND,
     platformTileKey: ASSET_KEYS.S5_PLATFORM,
-    sectorPrefix: 'ORBITA',
-    sectorColor: '#80ffff',
+    sectorPrefix: 'FRENTE',
+    sectorColor: '#ffe4a6',
     bossSectorLabel: 'MANDO',
-    bossSectorColor: '#ff5588',
+    bossSectorColor: '#ed8148',
     labelBgColor: '#111127',
     bulkheadMainColor: 0x243450,
-    bulkheadAccentColor: 0x56cedf,
-    bulkheadStripeColor: 0xfa4683,
+    bulkheadAccentColor: 0x998057,
+    bulkheadStripeColor: 0xb63e21,
     scaffoldPoleColor: 0x30415c,
     lavaSurfaceY: GAME_CONFIG.HEIGHT,
   },
@@ -99,7 +99,7 @@ export const STAGE_5: StageConfig = {
   roamingEnemies: [
     { kind: 'RIFLEMAN', x: 364, y: floor, patrolMinX: 305, patrolMaxX: 396 },
     { kind: 'SHIELD_TROOPER', x: 1380, y: floor, patrolMinX: 1340, patrolMaxX: 1450 },
-    { kind: 'SPIDER_DRONE', x: 2310, y: 104 },
+    { kind: 'RIFLEMAN', x: 2310, y: 182, patrolMinX: 2260, patrolMaxX: 2360 },
     { kind: 'RIFLEMAN', x: 2540, y: floor, patrolMinX: 2460, patrolMaxX: 2580 },
     {
       kind: 'SHIELD_TROOPER',
@@ -112,7 +112,7 @@ export const STAGE_5: StageConfig = {
   ],
   waveZones: [
     {
-      id: 'airlock',
+      id: 'trench',
       triggerX: 748,
       lockScrollX: 580,
       waves: [
@@ -127,23 +127,23 @@ export const STAGE_5: StageConfig = {
       ],
     },
     {
-      id: 'hangar',
+      id: 'encampment',
       triggerX: 1738,
       lockScrollX: 1570,
       waves: [
         [
-          { kind: 'WALL_TURRET', offsetX: 420, y: 99 },
-          { kind: 'SPIDER_DRONE', offsetX: 34, y: 120, delayMs: 600 },
+          { kind: 'WALL_TURRET', offsetX: 420, y: 130 },
+          { kind: 'RIFLEMAN', offsetX: 18, y: floor, delayMs: 600 },
         ],
         [
-          { kind: 'WALL_TURRET', offsetX: 52, y: 114 },
+          { kind: 'WALL_TURRET', offsetX: 128, y: 181 },
           { kind: 'RIFLEMAN', offsetX: 460, y: floor },
-          { kind: 'SPIDER_DRONE', offsetX: 438, y: 98, delayMs: 960 },
+          { kind: 'SHIELD_TROOPER', offsetX: 452, y: floor, delayMs: 960 },
         ],
       ],
     },
     {
-      id: 'catwalk',
+      id: 'bridge',
       triggerX: 2768,
       lockScrollX: 2600,
       waves: [
@@ -152,9 +152,9 @@ export const STAGE_5: StageConfig = {
           { kind: 'RIFLEMAN', offsetX: 18, y: floor, delayMs: 600 },
         ],
         [
-          { kind: 'WALL_TURRET', offsetX: 34, y: 98 },
+          { kind: 'WALL_TURRET', offsetX: 103, y: 180 },
           { kind: 'SHIELD_TROOPER', offsetX: 460, y: floor },
-          { kind: 'SPIDER_DRONE', offsetX: 448, y: 96, delayMs: 1200 },
+          { kind: 'RIFLEMAN', offsetX: 18, y: floor, delayMs: 1200 },
         ],
       ],
     },
@@ -164,8 +164,8 @@ export const STAGE_5: StageConfig = {
       lockScrollX: 3580,
       waves: [
         [
-          { kind: 'MECH_WALKER', offsetX: 450, y: floor, patrolMinOffset: 234, patrolMaxOffset: 432 },
-          { kind: 'WALL_TURRET', offsetX: 52, y: 92, delayMs: 950 },
+          { kind: 'SHIELD_TROOPER', variant: 'thermal', offsetX: 458, y: floor },
+          { kind: 'WALL_TURRET', offsetX: 52, y: 183, delayMs: 950 },
         ],
         [
           { kind: 'SHIELD_TROOPER', variant: 'thermal', offsetX: 460, y: floor },
@@ -175,7 +175,7 @@ export const STAGE_5: StageConfig = {
       ],
     },
     {
-      id: 'overlord',
+      id: 'bastion',
       triggerX: arena + 110,
       lockScrollX: arena,
       waves: [],
@@ -184,7 +184,7 @@ export const STAGE_5: StageConfig = {
     },
   ],
   boss: {
-    type: 'CITADEL_OVERLORD',
+    type: 'BASTION_TANK',
     barName: boss.NAME,
     warningName: boss.NAME,
     maxHp: boss.HP,

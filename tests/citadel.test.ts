@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { it } from 'node:test';
-import { STAGE_5, NODE_SITES, GATE_SITES } from '../src/config/citadel.ts';
+import { STAGE_5, FUEL_SITES, SHELL_SITES } from '../src/config/citadel.ts';
 import { STAGE_4 } from '../src/config/abyss.ts';
 import { STAGE_1, getStageConfig } from '../src/config/levels.ts';
 import { ASSET_KEYS, ANIM_KEYS, IMAGE_ASSETS, SPRITESHEET_ASSETS } from '../src/config/assets.ts';
 import { formatStageCode, parseStoredRankingEntry } from '../src/systems/ranking.ts';
 import { GameClock } from '../src/systems/GameClock.ts';
-import { CitadelTimeline, GATE, gateAt, gustAt, SIGHT_MS } from '../src/systems/citadelMath.ts';
+import { CitadelTimeline, BARRAGE, shellAt, gustAt, SIGHT_MS } from '../src/systems/citadelMath.ts';
 import { PLAYER_CONFIG as player } from '../src/config/constants.ts';
 
 it('hands the abyss to the final citadel and retains the fallback stage', () => {
@@ -17,11 +17,11 @@ it('hands the abyss to the final citadel and retains the fallback stage', () => 
   for (const id of [undefined, 0, 3, 6, 99]) assert.equal(getStageConfig(id), STAGE_1);
   assert.equal(STAGE_5.worldWidth, 4800);
   assert.equal(STAGE_5.boss.arenaLeftX, 4320);
-  assert.equal(new Set(NODE_SITES).size, 4);
+  assert.equal(new Set(FUEL_SITES).size, 4);
   assert.equal(STAGE_5.waveZones.filter((z) => z.waves.length).length, 4);
   for (const z of STAGE_5.waveZones)
     for (const e of z.waves.flat()) {
-      if (e.kind === 'SNIPER')
+      if (e.kind === 'SNIPER' || e.kind === 'WALL_TURRET')
         assert.ok(
           STAGE_5.platforms.some(
             (p) =>
@@ -59,28 +59,31 @@ it('round trips every stored stage and CLEAR', () => {
   }
 });
 
-it('samples gates and gusts from paused stage time at 30/60/120 Hz', () => {
+it('samples shells and gusts from paused stage time at 30/60/120 Hz', () => {
   for (const fps of [30, 60, 120]) {
     const clock = new GameClock();
     for (let f = 0; f < fps * 12; f++) {
       const t = clock.advance(1000 / fps);
       const exact = ((f + 1) * 1000) / fps;
-      for (let i = 0; i < GATE_SITES.length; i++) {
-        const phase = gateAt(t, i);
-        assert.equal(phase, gateAt(exact, i));
-        assert.equal(phase, gateAt(clock.advance(0), i));
+      for (let i = 0; i < SHELL_SITES.length; i++) {
+        const phase = shellAt(t, i);
+        assert.deepEqual(phase, shellAt(exact, i));
+        assert.deepEqual(phase, shellAt(clock.advance(0), i));
       }
       assert.equal(gustAt(t, 2800), gustAt(exact, 2800));
     }
   }
-  assert.equal(gateAt(0, 0), 'warn');
-  assert.equal(gateAt(1160, 0), 'active');
-  assert.equal(gateAt(1970, 0), 'off');
-  assert.equal(gateAt(4100, 0), 'warn');
+  assert.equal(shellAt(0, 0).phase, 'warn');
+  assert.equal(shellAt(1300, 0).phase, 'fall');
+  assert.equal(shellAt(1510, 0).progress, 0.25);
+  assert.equal(shellAt(1720, 0).phase, 'spent');
+  assert.equal(shellAt(4400, 0).cycle, 1);
   assert.equal(gustAt(1200, 2800), 'warn');
   assert.equal(gustAt(1300, 2800), 'active');
   assert.equal(gustAt(1300, 4320), 'off');
-  assert.ok(((GATE.period - GATE.warning - GATE.active) * player.CROUCH_MOVE_SPEED) / 1000 > 80);
+  assert.ok(
+    ((BARRAGE.period - BARRAGE.warning - BARRAGE.flight) * player.CROUCH_MOVE_SPEED) / 1000 > 80,
+  );
   for (const ms of Object.values(SIGHT_MS)) {
     assert.ok(ms >= 950);
     assert.ok(((ms - 350) * player.MOVE_SPEED) / 1000 > player.STAND_BODY_W * 3);
@@ -92,7 +95,7 @@ it('checks every citadel PNG, manifest key, animation and frame', () => {
     a.path.startsWith('assets/citadel/'),
   );
   const dir = new URL('../public/assets/citadel/', import.meta.url);
-  assert.equal(assets.length, 11);
+  assert.equal(assets.length, 12);
   assert.deepEqual(assets.map((a) => a.path.split('/').pop()).sort(), readdirSync(dir).sort());
   for (const a of assets) {
     const png = readFileSync(new URL('../public/' + a.path, import.meta.url));

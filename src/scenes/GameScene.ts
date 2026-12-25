@@ -52,13 +52,13 @@ import type {
 } from '../config/weapons';
 import { AllyNpc } from '../entities/AllyNpc';
 import { DepthMine } from '../entities/DepthMine';
-import { CITADEL_SIGNS, NODE_SITES } from '../config/citadel';
+import { CITADEL_SIGNS, FUEL_SITES } from '../config/citadel';
 import { CitadelDecor } from '../systems/CitadelDecor';
-import { EnergyNode } from '../systems/CitadelEquipment';
+import { FuelDepot } from '../systems/CitadelEquipment';
 import { CitadelTimeline } from '../systems/citadelMath';
 import { Sniper } from '../entities/Sniper';
 import { WallTurret } from '../entities/WallTurret';
-import { CitadelOverlord } from '../entities/CitadelOverlord';
+import { BastionTank } from '../entities/BastionTank';
 import { Dynamo } from '../entities/Dynamo';
 import { Leviathan } from '../entities/Leviathan';
 import { VoltRay } from '../entities/VoltRay';
@@ -130,7 +130,7 @@ interface CrateObject extends Phaser.Physics.Arcade.Sprite {
   dropKind?: PickupKind;
 }
 
-type ActiveBoss = TerraDreadnought | VulcanBoss | Leviathan | CitadelOverlord;
+type ActiveBoss = TerraDreadnought | VulcanBoss | Leviathan | BastionTank;
 
 interface MagmaHazardRuntime {
   readonly def: MagmaHazardDef;
@@ -315,7 +315,11 @@ export class GameScene extends Phaser.Scene {
         ? new FoundryDecor(this, this.bgFar, this.bgMid, this.stageConfig.worldWidth)
         : null;
     this.tide = this.stageConfig.id === 4 ? new TideEffects(this) : null;
-    this.citadel = this.stageConfig.id === 5 ? new CitadelDecor(this, this.bgFar, this.bgMid) : null;
+    this.citadel = this.stageConfig.id === 5 ? new CitadelDecor(this, this.bgFar, this.bgMid, (x,y) => {
+      soundManager.playExplosion(false);
+      this.spawnExplosionFx(x, y, 60);
+      this.cameras.main.shake(120, 0.004);
+    }) : null;
     this.timeline = this.citadel ? new CitadelTimeline(this.gameClock) : undefined;
     this.createStageGeometry();
     this.createLavaAndHazards();
@@ -1029,7 +1033,7 @@ export class GameScene extends Phaser.Scene {
       for (const x of DYNAMO_SITES) this.enemies.add(new Dynamo(this, x, this.enemyCallbacks));
     }
     if (this.citadel) {
-      for (const x of NODE_SITES) this.enemies.add(new EnergyNode(this, x, this.enemyCallbacks));
+      for (const x of FUEL_SITES) this.enemies.add(new FuelDepot(this, x, this.enemyCallbacks));
     }
     for (const def of this.stageConfig.roamingEnemies) {
       this.enemies.add(this.createEnemy(def));
@@ -1145,13 +1149,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnStageBoss(): void {
-    if (this.stageConfig.boss.type === 'CITADEL_OVERLORD') {
-      const boss = new CitadelOverlord(this, {
+    if (this.stageConfig.boss.type === 'BASTION_TANK') {
+      const boss = new BastionTank(this, {
         ...this.enemyCallbacks,
         hpChanged: (hp, max, angry) => this.emitBossHp(true, hp, max, angry),
         summon: () => {
-          if (!this.enemies.getChildren().some(e => e instanceof SpiderDrone && e.active)) {
-            this.spawnWaveEnemy({ kind: 'SPIDER_DRONE', offsetX: 438, y: 86 }, this.stageConfig.boss.arenaLeftX);
+          if (!this.enemies.getChildren().some(e => e instanceof Rifleman && e.active)) {
+            this.spawnWaveEnemy({ kind: 'RIFLEMAN', offsetX: 165, y: 128, patrolMinOffset: 133, patrolMaxOffset: 182 }, this.stageConfig.boss.arenaLeftX);
           }
         },
         critical: (x, y) => {
@@ -1167,7 +1171,7 @@ export class GameScene extends Phaser.Scene {
       this.enemies.add(boss);
       boss.forceActivate(this.gameClock.now);
       this.emitBossHp(true, boss.hp, boss.maxHp, false);
-      this.startSupplyDrops(ENEMY_CONFIG.OVERLORD.SUPPLY_DROP_INTERVAL_MS);
+      this.startSupplyDrops(ENEMY_CONFIG.BASTION.SUPPLY_DROP_INTERVAL_MS);
     } else if (this.stageConfig.boss.type === 'LEVIATHAN') {
       this.spawnLeviathan();
     } else if (this.stageConfig.boss.type === 'VULCAN_02') {
@@ -2574,7 +2578,7 @@ export class GameScene extends Phaser.Scene {
           enemy instanceof SpiderDrone ||
           enemy instanceof VoltRay ||
           enemy instanceof DepthMine ||
-          enemy instanceof Dynamo || enemy instanceof EnergyNode || enemy instanceof Sniper
+          enemy instanceof Dynamo || enemy instanceof FuelDepot || enemy instanceof Sniper
         )
       ) {
         continue;
@@ -2705,10 +2709,10 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (enemy instanceof Dynamo || enemy instanceof EnergyNode) {
+    if (enemy instanceof Dynamo || enemy instanceof FuelDepot) {
       const count = ++this.generatorsDestroyed;
-      const node = enemy instanceof EnergyNode;
-      const total = node ? NODE_SITES.length : DYNAMO_SITES.length;
+      const fuel = enemy instanceof FuelDepot;
+      const total = fuel ? FUEL_SITES.length : DYNAMO_SITES.length;
       const complete = count === total;
       if (complete) {
         this.player.addLife();
@@ -2716,7 +2720,7 @@ export class GameScene extends Phaser.Scene {
       }
       const left = this.cameras.main.scrollX;
       const textX = Phaser.Math.Clamp(ex, left + 62, left + GAME_CONFIG.WIDTH - 62);
-      this.spawnFloatingText(textX, ey - 32, `${node ? 'NODOS' : 'DINAMOS'} ${count}/${total}${complete ? '  1UP!' : ''}`, '#67e8f9');
+      this.spawnFloatingText(textX, ey - 32, `${fuel ? 'DEPOSITOS' : 'DINAMOS'} ${count}/${total}${complete ? '  1UP!' : ''}`, fuel ? '#ffde87' : '#67e8f9');
     }
 
     if (enemy instanceof MechWalker) {
@@ -2724,7 +2728,7 @@ export class GameScene extends Phaser.Scene {
       this.spawnChainedExplosions(ex, ey);
     } else {
       soundManager.playExplosion(false);
-      this.spawnExplosionFx(ex, ey, 32);
+      this.spawnExplosionFx(ex, ey, enemy instanceof FuelDepot ? 64 : 32);
       this.cameras.main.shake(
         CAMERA_CONFIG.CRATE_SHAKE_DURATION_MS,
         CAMERA_CONFIG.CRATE_SHAKE_INTENSITY
@@ -2767,7 +2771,7 @@ export class GameScene extends Phaser.Scene {
     this.spawnFloatingText(bx - 12, by - 24, `+${scoreValue}`, '#fbbf24');
     this.emitHudState();
 
-    if (defeatedBoss instanceof CitadelOverlord) {
+    if (defeatedBoss instanceof BastionTank) {
       const wreck = this.add.image(bx, defeatedBoss.y, defeatedBoss.texture.key, defeatedBoss.frame.name)
         .setOrigin(0.5, 1).setDepth(DEPTHS.ENEMIES);
       this.tweens.add({ targets: wreck, angle: 12, y: wreck.y + 82, alpha: 0, duration: 1420 });

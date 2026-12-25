@@ -1,10 +1,13 @@
 export const SIGHT_MS = { SNIPER: 1150, WALL_TURRET: 970 } as const;
-export const GATE = { warning: 1160, active: 810, period: 4100, radius: 5 } as const;
+export const BARRAGE = { warning: 1300, flight: 420, period: 4400, radius: 30 } as const;
 
-export function gateAt(now: number, index: number) {
-  const t = Math.round(now) % GATE.period;
-  const phase = (t + index * 730) % GATE.period;
-  return phase < GATE.warning ? 'warn' : phase < GATE.warning + GATE.active ? 'active' : 'off';
+export function shellAt(now: number, index: number) {
+  const t = Math.round(now) + index * 730;
+  const age = t % BARRAGE.period;
+  const cycle = Math.floor(t / BARRAGE.period);
+  const fall = (age - BARRAGE.warning) / BARRAGE.flight;
+  const phase = fall < 0 ? 'warn' : fall < 1 ? 'fall' : 'spent';
+  return { cycle, phase, progress: Math.min(1, Math.max(0, fall)) ** 2 };
 }
 
 export function gustAt(now: number, x: number) {
@@ -17,7 +20,9 @@ export function gustAt(now: number, x: number) {
 export class CitadelTimeline {
   private readonly events = new Set<{ at: number; run: () => void; repeat: number }>();
   private readonly clock: { readonly now: number };
-  constructor(clock: { readonly now: number }) { this.clock = clock; }
+  constructor(clock: { readonly now: number }) {
+    this.clock = clock;
+  }
 
   public schedule = (delay: number, run: () => void, repeat = 0) => {
     const event = { at: this.clock.now + delay, run, repeat };
