@@ -88,7 +88,7 @@ export class BootScene extends Phaser.Scene {
     const initialStage = getInitialStageFromUrl();
     if (initialStage === 3) {
       this.scene.start(SCENE_KEYS.CONVOY);
-    } else if (initialStage === 2 || initialStage === 4) {
+    } else if (initialStage === 2 || initialStage === 4 || initialStage === 5) {
       this.scene.start(SCENE_KEYS.GAME, { stageId: initialStage });
     } else {
       this.scene.start(SCENE_KEYS.TITLE);
@@ -241,6 +241,16 @@ export class BootScene extends Phaser.Scene {
         g.fillStyle(0x252e3d).fillRoundedRect(0, 0, width, height, 3);
         g.lineStyle(1, 0xffbc51).lineBetween(1, 1, width - 1, 1);
         g.fillStyle(0xff582c).fillCircle(width / 2, height / 2, Math.min(width, height) / 5);
+      });
+    }
+    for (const asset of [...IMAGE_ASSETS, ...SPRITESHEET_ASSETS]) {
+      if (!asset.path.startsWith('assets/citadel/')) continue;
+      const w = 'width' in asset ? asset.width : asset.frameWidth;
+      const h = 'height' in asset ? asset.height : asset.frameHeight;
+      this.makeTexture(asset.key, w, h, g => {
+        g.fillStyle(0x172748).fillRoundedRect(0, 0, w, h, 3);
+        g.lineStyle(1, 0x56ffff).lineBetween(1, 1, w - 1, 1);
+        g.fillStyle(0xff5481).fillCircle(w / 2, h / 2, Math.min(w,h) / 4);
       });
     }
     this.copyFallbackTexture(ASSET_KEYS.S4_BG_FAR, ASSET_KEYS.S1_BG_FAR);

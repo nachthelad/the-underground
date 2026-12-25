@@ -1,7 +1,7 @@
 import type { WeaponId } from '../config/weapons';
 import { audioSettings } from './AudioSettings.ts';
 
-export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'boss' | 'victory';
+export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5' | 'boss' | 'victory';
 
 interface MusicPattern {
   readonly bpm: number;
@@ -143,6 +143,25 @@ const MUSIC_PATTERNS: Record<MusicTrackId, MusicPattern> = {
       1, 0, 3, 3, 0, 1, 2, 0, 3, 1, 0, 3,  1, 0, 3, 3, 0, 1, 2, 0, 3, 3, 0, 3,
       1, 0, 3, 3, 0, 1, 2, 0, 3, 1, 0, 3,  1, 0, 3, 1, 0, 3, 2, 0, 2, 2, 3, 2,
     ],
+  },
+
+  // Orbital relay, F# minor. Alternating 3+3+2 accents and octave echoes.
+  stage5: {
+    bpm: 158, leadWave: 'square', bassWave: 'triangle',
+    leadVol: 0.29, bassVol: 0.35, drumVol: 0.21,
+    lead: [
+      78,0,73,81,0,73,80,76, 0,73,0,69,73,0,76,0,
+      74,0,69,78,0,69,81,80, 0,76,0,74,73,0,69,0,
+      71,0,78,83,0,81,78,74, 0,71,0,74,76,0,78,0,
+      80,0,76,73,0,68,71,73, 77,0,80,0,85,0,77,0,
+    ],
+    bass: [
+      30,0,42,30,0,37,42,0, 30,0,42,30,0,37,42,0,
+      38,0,45,38,0,33,45,0, 38,0,45,38,0,33,45,0,
+      35,0,47,35,0,42,47,0, 35,0,47,35,0,42,47,0,
+      37,0,49,37,0,44,49,0, 37,0,44,37,41,44,49,0,
+    ],
+    drums: Array(4).fill([1,0,3,1,2,3,1,3, 1,3,0,1,2,0,3,3]).flat(),
   },
 
   // High-intensity boss battle ostinato (C minor chromatic, 168 BPM)
@@ -991,6 +1010,13 @@ export class SoundManager {
     if (!ctx) return;
     this.playTone(ctx, 'sawtooth', 880, 100, 0.24, 0.09, ctx.currentTime);
     this.playNoise(ctx, 0.32, 0.1, 1950, 'bandpass', ctx.currentTime);
+  }
+
+  public playCitadel(kind: 'gate' | 'laser' | 'wind'): void {
+    const ctx = this.getThrottledContext('citadel-' + kind, 220);
+    if (!ctx) return;
+    if (kind === 'wind') this.playNoise(ctx, 0.8, 0.13, 1350, 'bandpass', ctx.currentTime);
+    else this.playTone(ctx, 'triangle', kind === 'gate' ? 310 : 1400, 680, 0.23, 0.14, ctx.currentTime);
   }
 
   public playSonar(): void {

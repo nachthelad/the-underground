@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { it } from 'node:test';
+import { STAGE_5, NODE_SITES, GATE_SITES } from '../src/config/citadel.ts';
+import { STAGE_4 } from '../src/config/abyss.ts';
+import { STAGE_1, getStageConfig } from '../src/config/levels.ts';
+import { ASSET_KEYS, ANIM_KEYS, IMAGE_ASSETS, SPRITESHEET_ASSETS } from '../src/config/assets.ts';
+import { formatStageCode, parseStoredRankingEntry } from '../src/systems/ranking.ts';
+import { GameClock } from '../src/systems/GameClock.ts';
+import { CitadelTimeline, GATE, gateAt, gustAt, SIGHT_MS } from '../src/systems/citadelMath.ts';
+import { PLAYER_CONFIG as player } from '../src/config/constants.ts';
+
+it('hands the abyss to the final citadel and retains the fallback stage', () => {
+  assert.equal(STAGE_4.nextStageId, 5);
+  assert.equal(getStageConfig(5), STAGE_5);
+  assert.equal(STAGE_5.nextStageId, null);
+  for (const id of [undefined, 0, 3, 6, 99]) assert.equal(getStageConfig(id), STAGE_1);
+  assert.equal(STAGE_5.worldWidth, 4800);
+  assert.equal(STAGE_5.boss.arenaLeftX, 4320);
+  assert.equal(new Set(NODE_SITES).size, 4);
+  assert.equal(STAGE_5.waveZones.filter((z) => z.waves.length).length, 4);
+  for (const z of STAGE_5.waveZones)
+    for (const e of z.waves.flat()) {
+      if (e.kind === 'SNIPER')
+        assert.ok(
+          STAGE_5.platforms.some(
+            (p) =>
+              p.y === e.y &&
+              z.lockScrollX + e.offsetX >= p.x &&
+              z.lockScrollX + e.offsetX <= p.x + p.width,
+          ),
+        );
+    }
+});
+
+it('freezes spawns and repeating supplies and cancels pending waves on warp', () => {
+  const clock = new GameClock();
+  const timeline = new CitadelTimeline(clock);
+  const seen: number[] = [];
+  timeline.schedule(500, () => seen.push(clock.now), 500);
+  const wave = timeline.schedule(600, () => assert.fail('cancelled wave spawned'));
+  clock.advance(500);
+  timeline.update();
+  wave.remove();
+  for (let frame = 0; frame < 120; frame++) timeline.update();
+  assert.deepEqual(seen, [500]);
+  clock.advance(500);
+  timeline.update();
+  assert.deepEqual(seen, [500, 1000]);
+});
+
+it('round trips every stored stage and CLEAR', () => {
+  for (const n of [1, 2, 3, 4, 5]) {
+    const stage = 'ST-' + n;
+    assert.equal(formatStageCode(n), stage);
+    assert.equal(formatStageCode(n, true), 'CLEAR');
+    for (const code of [stage, 'CLEAR'])
+      assert.equal(parseStoredRankingEntry({ id: 'run', score: 10, stage: code })?.stage, code);
+  }
+});
+
+it('samples gates and gusts from paused stage time at 30/60/120 Hz', () => {
+  for (const fps of [30, 60, 120]) {
+    const clock = new GameClock();
+    for (let f = 0; f < fps * 12; f++) {
+      const t = clock.advance(1000 / fps);
+      const exact = ((f + 1) * 1000) / fps;
+      for (let i = 0; i < GATE_SITES.length; i++) {
+        const phase = gateAt(t, i);
+        assert.equal(phase, gateAt(exact, i));
+        assert.equal(phase, gateAt(clock.advance(0), i));
+      }
+      assert.equal(gustAt(t, 2800), gustAt(exact, 2800));
+    }
+  }
+  assert.equal(gateAt(0, 0), 'warn');
+  assert.equal(gateAt(1160, 0), 'active');
+  assert.equal(gateAt(1970, 0), 'off');
+  assert.equal(gateAt(4100, 0), 'warn');
+  assert.equal(gustAt(1200, 2800), 'warn');
+  assert.equal(gustAt(1300, 2800), 'active');
+  assert.equal(gustAt(1300, 4320), 'off');
+  assert.ok(((GATE.period - GATE.warning - GATE.active) * player.CROUCH_MOVE_SPEED) / 1000 > 80);
+  for (const ms of Object.values(SIGHT_MS)) {
+    assert.ok(ms >= 950);
+    assert.ok(((ms - 350) * player.MOVE_SPEED) / 1000 > player.STAND_BODY_W * 3);
+  }
+});
+
+it('checks every citadel PNG, manifest key, animation and frame', () => {
+  const assets = [...IMAGE_ASSETS, ...SPRITESHEET_ASSETS].filter((a) =>
+    a.path.startsWith('assets/citadel/'),
+  );
+  const dir = new URL('../public/assets/citadel/', import.meta.url);
+  assert.equal(assets.length, 11);
+  assert.deepEqual(assets.map((a) => a.path.split('/').pop()).sort(), readdirSync(dir).sort());
+  for (const a of assets) {
+    const png = readFileSync(new URL('../public/' + a.path, import.meta.url));
+    assert.ok(Object.values(ASSET_KEYS).includes(a.key));
+    const size = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    if ('frameWidth' in a) {
+      assert.deepEqual(size, [a.expectedFrames * a.frameWidth, a.frameHeight]);
+      const frames = [];
+      for (const anim of a.animations) {
+        assert.ok(Object.values(ANIM_KEYS).some((k) => k === anim.key));
+        for (let i = anim.start; i <= anim.end; i++) frames.push(i);
+      }
+      assert.deepEqual(
+        frames,
+        Array.from({ length: a.expectedFrames }, (_, i) => i),
+      );
+    } else assert.deepEqual(size, [a.width, a.height]);
+  }
+});

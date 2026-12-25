@@ -3,7 +3,7 @@ import type { Enemy } from '../entities/Enemy';
 
 export type WaveEnemyKind =
   | 'SHIELD_TROOPER' | 'RIFLEMAN' | 'SPIDER_DRONE' | 'MECH_WALKER'
-  | 'VOLT_RAY' | 'DEPTH_MINE';
+  | 'VOLT_RAY' | 'DEPTH_MINE' | 'SNIPER' | 'WALL_TURRET';
 
 export type ShieldTrooperVariant = 'standard' | 'thermal';
 
@@ -28,6 +28,7 @@ export interface WaveZoneDef {
 }
 
 export interface WaveManagerCallbacks {
+  schedule?: (delay:number, run:()=>void) => { remove(dispatch?:boolean):void };
   spawnEnemy: (spawn: WaveEnemySpawn, lockScrollX: number) => Enemy;
   onZoneLocked: (zone: WaveZoneDef) => void;
   onZoneCleared: (zone: WaveZoneDef) => void;
@@ -44,7 +45,7 @@ export class WaveManager {
   private currentSubWaveIndex = 0;
   private pendingSpawns = 0;
   private readonly activeEnemies = new Set<Enemy>();
-  private readonly spawnTimers: Phaser.Time.TimerEvent[] = [];
+  private readonly spawnTimers: { remove(dispatch?:boolean):void }[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -178,13 +179,15 @@ export class WaveManager {
         this.activeEnemies.add(enemy);
       } else {
         this.pendingSpawns += 1;
-        const timer = this.scene.time.delayedCall(delay, () => {
+        const run = () => {
           this.pendingSpawns = Math.max(0, this.pendingSpawns - 1);
           if (!this.activeZone || this.activeZone.id !== zone.id) return;
           const enemy = this.callbacks.spawnEnemy(spawn, zone.lockScrollX);
           this.activeEnemies.add(enemy);
-        });
-        this.spawnTimers.push(timer);
+        };
+        this.spawnTimers.push(this.callbacks.schedule
+          ? this.callbacks.schedule(delay, run)
+          : this.scene.time.delayedCall(delay, run));
       }
     }
   }

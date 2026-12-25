@@ -1,5 +1,5 @@
-import { ASSET_KEYS } from './assets';
-import { CRATE_CONFIG, ENEMY_CONFIG, GAME_CONFIG } from './constants';
+import { ASSET_KEYS } from './assets.ts';
+import { CRATE_CONFIG, ENEMY_CONFIG, GAME_CONFIG } from './constants.ts';
 import type { PlatformDef, StageConfig } from './levels';
 
 const floor = GAME_CONFIG.GROUND_Y;
@@ -58,7 +58,7 @@ export const STAGE_4: StageConfig = {
   worldWidth: arena + GAME_CONFIG.WIDTH,
   spawnX: 64,
   spawnY: floor,
-  nextStageId: null,
+  nextStageId: 5,
   palette: {
     bgFarKey: ASSET_KEYS.S4_BG_FAR,
     bgMidKey: ASSET_KEYS.S4_BG_MID,
