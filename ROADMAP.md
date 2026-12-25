@@ -17,10 +17,11 @@ Ideas y features planificadas para futuras iteraciones (post-implementación de 
 
 - [ ] **2do personaje jugable (`slot_2` en `src/config/characters.ts`)**: aprovechar la arquitectura ya armada (`CharacterSelectScene` + `stats`) para sumar un personaje más ágil (mayor velocidad/salto o doble salto, menor armadura o distinta arma base).
 - [x] **Stage 3 — El Convoy**. Abordajes, soldados con propulsores y combate contra la locomotora.
-- [x] **Stage 4 — Ciudad Sumergida**. Cuatro zonas con mareas, natación, pulso sónico, dínamos y combate final contra Leviathan.
+- [x] **Stage 4 — Ciudad Sumergida**. Cuatro zonas con mareas, natación, pulso sónico, dínamos y combate contra Leviathan y ascenso a la Ciudadela.
+- [x] **Stage 5 — Ciudadela Orbital**. Francotiradores, torretas, ráfagas de viento, compuertas láser y cuatro nodos para ganar una vida. Citadel Overlord cierra la campaña en tres fases.
 - [ ] **Otras ideas de enemigos**
-  - **Sniper / Lanzagranadas en plataformas elevadas** (para explotar `aim_up` y `jump_up`).
-  - **Torreta de techo/pared** y/o **enemigo kamikaze rápido** para variar el ritmo entre `ShieldTrooper` y `SpiderDrone`.
+  - **Lanzagranadas en plataformas elevadas** (para explotar `aim_up` y `jump_up`).
+  - **Enemigo kamikaze rápido** para variar el ritmo entre `ShieldTrooper` y `SpiderDrone`.
 - [ ] **Nuevas armas**:
   - **Heavy Machine Gun (HMG)**: ráfaga rápida con ligera dispersión.
   - **Flamethrower**: corto alcance, daño continuo que atraviesa escudos.

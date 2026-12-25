@@ -11,6 +11,13 @@ function playRouteRewritePlugin(): Plugin {
   return {
     name: 'play-route-rewrite',
     configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        if (url.pathname === '/' && ['2', '3', '4', '5'].includes(url.searchParams.get('stage') ?? '')) {
+          req.url = '/play.html' + url.search;
+        }
+        next();
+      });
       server.middlewares.use(rewrite);
     },
     configurePreviewServer(server) {

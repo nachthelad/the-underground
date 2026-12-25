@@ -16,7 +16,7 @@ export type RankingTableState = 'loading' | 'rows' | 'empty';
  */
 export const ARCADE_TAG_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-. ';
 
-export type RankingStageCode = 'ST-1' | 'ST-2' | 'ST-3' | 'ST-4' | 'CLEAR';
+export type RankingStageCode = 'ST-1' | 'ST-2' | 'ST-3' | 'ST-4' | 'ST-5' | 'CLEAR';
 
 export interface RankingEntry {
   readonly id: string;
@@ -68,6 +68,7 @@ const VALID_STAGE_CODES = new Set<RankingStageCode>([
   'ST-2',
   'ST-3',
   'ST-4',
+  'ST-5',
   'CLEAR',
 ]);
 
@@ -163,7 +164,7 @@ export function formatStageCode(
   if (stageNumber <= 1) return 'ST-1';
   if (stageNumber === 2) return 'ST-2';
   if (stageNumber === 3) return 'ST-3';
-  return 'ST-4';
+  return stageNumber === 5 ? 'ST-5' : 'ST-4';
 }
 
 export function normalizeScore(score: number): number {
