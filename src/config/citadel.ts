@@ -6,7 +6,7 @@ const floor = GAME_CONFIG.GROUND_Y;
 const arena = 4320;
 const boss = ENEMY_CONFIG.BASTION;
 export const FUEL_SITES = [526, 1480, 2500, 3480] as const;
-export const SHELL_SITES = [405, 1290, 2180, 3300, 4190] as const;
+export const SHELL_SITES = [405, 906, 1290, 1860, 2180, 2840, 3300, 3830, 4190] as const;
 export const CITADEL_SIGNS: [number, string][] = [
   [228, 'BOCA DEL TUNEL'],
   [822, '01 - TRINCHERA'],

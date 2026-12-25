@@ -1,5 +1,3 @@
-import { mortarImpact } from '../systems/mineMath.ts';
-
 export type Phase = 1 | 2 | 3;
 export const HOME = 386;
 export const STOP = 286;
@@ -13,11 +11,30 @@ export function roundsDue(elapsed: number) {
 }
 export const BLAST = 28;
 export const FAN = [0.02, 0.24, 0.46, 0.68, 0.9] as const;
+export const FALL_MS = 440;
+export const STAGGER_MS = 260;
 const patterns = {
-  1: ['mortar', 'burst'],
-  2: ['summon', 'fan', 'ram'],
-  3: ['siege', 'fan', 'ram', 'siege'],
+  1: ['mortar', 'burst', 'mortar', 'ram'],
+  2: ['summon', 'fan', 'ram', 'siege', 'mortar'],
+  3: ['siege', 'fan', 'mortar', 'ram', 'siege'],
 } as const;
+
+// Start on the player, then alternate which flank the gun brackets.
+// Leave at least one full escape lane between adjacent blast zones.
+export function salvo(target: number, left: number, count: number, index: number) {
+  const first = Math.min(464, Math.max(16, target - left));
+  // Keep secondary shells in front of the advancing tracks, even at the walls.
+  const near = 13;
+  const far = 265;
+  const spacing = [116, 131, 109, 126, 138][index % 5];
+  const flank = first + spacing > far || (index % 2 && first - spacing >= near)
+    ? Math.max(near, Math.min(far, first - spacing)) : first + spacing;
+  const extra = first < near + 84 ? [(first + far) / 2, far]
+    : first > far - 84 ? [Math.min(150, (near + first) / 2), near] : [near, far];
+  if (index % 2) extra.reverse();
+  const lanes = count === 3 ? [first, ...extra] : [first, flank].slice(0, count);
+  return Object.freeze(lanes.map((x) => left + x));
+}
 
 export function phaseFor(hp: number, max: number): Phase {
   return hp * 100 < max * 33 ? 3 : hp * 100 <= max * 66 ? 2 : 1;
@@ -28,26 +45,34 @@ export function planAttack(
   index: number,
   target: number,
   left: number,
-  decks: readonly { x: number; y: number; width: number }[],
-  floor: number,
 ) {
   const list = patterns[phase];
   const kind = list[index % list.length];
-  const x = Math.min(left + 464, Math.max(left + 16, target));
-  const impact = mortarImpact(x, 0, 0, 0, 820, decks, floor);
+  const count = kind === 'ram' || kind === 'fan' ? 0
+    : kind === 'burst' ? 1 : phase === 3 ? 3 : 2;
+  const targets = salvo(target, left, count, index);
+  const burst = kind === 'burst' || kind === 'siege';
   return Object.freeze({
     phase,
     kind,
-    impact: Object.freeze(impact),
-    burst: kind === 'burst' || kind === 'siege',
-    mortar: kind === 'mortar' || kind === 'siege',
-    warning: phase === 3 ? 1450 : 1250,
-    active: kind === 'ram' ? 1150 : 620,
-    recovery: phase === 3 ? 2200 : 1550,
+    targets,
+    burst,
+    mortar: count > 0,
+    advance: count ? [42, 16, 50, 30][index % 4] : 0,
+    warning: burst ? 1430 : 1250,
+    active: kind === 'ram' ? 1150 : Math.max(560, FALL_MS + (count - 1) * STAGGER_MS + 40),
+    recovery: phase === 1 ? 1170 : phase === 2 ? 920 : 780,
   });
 }
 
 export type Attack = ReturnType<typeof planAttack>;
+
+export function hullPosition(attack: Attack, elapsed: number) {
+  if (attack.kind === 'ram') return ramOffset(elapsed);
+  const t = Math.max(0, Math.min(1, (elapsed + attack.warning) / 870,
+    1 - (elapsed - attack.active) / attack.recovery));
+  return HOME - attack.advance * t * t * (3 - 2 * t);
+}
 
 export function ramOffset(ms: number) {
   const t = Math.max(0, Math.min(1, ms / 420, (1150 - ms) / 530));

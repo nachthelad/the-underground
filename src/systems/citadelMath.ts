@@ -1,5 +1,24 @@
 export const SIGHT_MS = { SNIPER: 1150, WALL_TURRET: 970 } as const;
-export const BARRAGE = { warning: 1300, flight: 420, period: 4400, radius: 30 } as const;
+export const BARRAGE = { warning: 1300, flight: 420, period: 3100, radius: 30 } as const;
+
+// Sweep the entire distance between updates, including the final frame at the deck.
+export function crossesBody(
+  x: number, fromY: number, toY: number,
+  body: { left: number; right: number; top: number; bottom: number },
+) {
+  return x >= body.left - 4 && x <= body.right + 4 &&
+    fromY - 9 <= body.bottom && toY + 9 >= body.top;
+}
+
+export function trackAngle(current: number, target: number, deltaMs: number) {
+  const change = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  const step = 0.004 * deltaMs;
+  return current + Math.max(-step, Math.min(step, change));
+}
+
+export function muzzle(x: number, y: number, angle: number, length: number) {
+  return { x: x + Math.cos(angle) * length, y: y + Math.sin(angle) * length };
+}
 
 export function shellAt(now: number, index: number) {
   const t = Math.round(now) + index * 730;
@@ -7,7 +26,7 @@ export function shellAt(now: number, index: number) {
   const cycle = Math.floor(t / BARRAGE.period);
   const fall = (age - BARRAGE.warning) / BARRAGE.flight;
   const phase = fall < 0 ? 'warn' : fall < 1 ? 'fall' : 'spent';
-  return { cycle, phase, progress: Math.min(1, Math.max(0, fall)) ** 2 };
+  return { cycle, phase, age, progress: Math.min(1, Math.max(0, fall)) ** 2 };
 }
 
 export function gustAt(now: number, x: number) {

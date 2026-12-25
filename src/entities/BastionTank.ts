@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ANIM_KEYS as A, ASSET_KEYS } from '../config/assets';
 import { STAGE_5 } from '../config/citadel';
 import { DEPTHS, ENEMY_CONFIG, GAME_CONFIG, TEXTURE_KEYS } from '../config/constants';
+import { crossesBody, muzzle } from '../systems/citadelMath';
 import { charge, markImpact } from '../systems/CitadelDecor';
 import { soundManager } from '../systems/SoundManager';
 import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
@@ -16,7 +17,9 @@ import {
   STOP,
   phaseFor,
   planAttack,
-  ramOffset,
+  hullPosition,
+  FALL_MS,
+  STAGGER_MS,
   shieldBlocks,
   type Attack,
 } from './citadelPattern';
@@ -45,10 +48,11 @@ export class BastionTank extends Enemy {
   private started = 0;
   private index = 0;
   private fired = false;
-  private impacted = false;
+  private impacted = 0;
   private rounds = 0;
   private nextSmoke = 0;
-  private readonly shell: Phaser.GameObjects.Image;
+  private readonly shells: Phaser.GameObjects.Image[];
+  private readonly cannon: Phaser.GameObjects.Image;
   private open = false;
   private entered = false;
   private now = 0;
@@ -63,11 +67,15 @@ export class BastionTank extends Enemy {
     this.setOrigin(0.5, 1);
     (this.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
     applyAnchoredHitbox(this, HULL_HALF_WIDTH * 2, 75);
-    this.shell = scene.add
-      .image(0, 0, ASSET_KEYS.S5_SHELL)
-      .setDepth(DEPTHS.PROJECTILES)
-      .setVisible(false);
-    this.once('destroy', () => this.shell.destroy());
+    this.shells = Array.from({ length: 3 }, () =>
+      scene.add.image(0, 0, ASSET_KEYS.S5_SHELL).setDepth(DEPTHS.PROJECTILES).setVisible(false),
+    );
+    this.cannon = scene.add.image(this.x - 47, floor - 55, ASSET_KEYS.S5_CANNON)
+      .setOrigin(35 / 37, 0.5).setDepth(DEPTHS.ENEMIES + 0.1);
+    this.once('destroy', () => {
+      for (const shell of this.shells) shell.destroy();
+      this.cannon.destroy();
+    });
     this.fx = scene.add.graphics().setDepth(DEPTHS.PROJECTILES);
     this.once('destroy', () => this.fx.destroy());
     safePlay(this, poses[1][0]);
@@ -75,7 +83,7 @@ export class BastionTank extends Enemy {
 
   public clearTelegraphFx() {
     if (this.fx.scene) this.fx.clear();
-    if (this.shell.scene) this.shell.setVisible(false);
+    for (const shell of this.shells) if (shell.scene) shell.setVisible(false);
   }
 
   public isEnraged() {
@@ -132,7 +140,6 @@ export class BastionTank extends Enemy {
   protected override updateAI(now: number, _delta: number, player: Player) {
     this.now = now;
     const g = this.fx.clear();
-    this.shell.setVisible(false);
     if (now >= this.nextSmoke) {
       this.hooks.onSmoke?.(this.x + 59, this.y - 71);
       if (this.isEnraged()) this.hooks.onSmoke?.(this.x + 38, this.y - 34);
@@ -142,27 +149,33 @@ export class BastionTank extends Enemy {
       const t = Math.min(1, (now - this.started) / 1500);
       this.x = left + HOME + 184 * (1 - t) ** 2;
       this.y = floor - Math.round(Math.abs(Math.sin(t * 4 * Math.PI)) * 4);
+      this.cannon.setPosition(this.x - 47, this.y - 55).setRotation(0.04 * Math.sin(t * 18));
       if (t < 1) return;
       this.entered = true;
       this.scene.cameras.main.shake(180, 0.009);
     }
     const phase = phaseFor(this.hp, this.maxHp);
     if (!this.attack) {
-      this.attack = planAttack(phase, this.index++, player.x, left, STAGE_5.platforms, floor);
+      this.attack = planAttack(phase, this.index++, player.x, left);
       this.started = now;
       this.fired = false;
-      this.impacted = false;
+      this.impacted = 0;
+      for (const shell of this.shells) shell.setVisible(false).setY(0);
       this.rounds = 0;
       soundManager.playCitadel(this.attack.mortar ? 'incoming' : 'bolt');
     }
     const a = this.attack;
     const elapsed = now - this.started - a.warning;
+    const travel = hullPosition(a, elapsed);
+    const moving = Math.abs(left + travel - this.x) > 0.1;
+    this.x = left + travel;
+    this.y = floor - (moving ? Math.round(1 + Math.sin(now / 48)) : 0);
+    const tip = this.pitchCannon(a, elapsed, now);
     this.open = elapsed >= a.active;
     this.dealsContactDamage = a.kind === 'ram' && elapsed >= 0 && elapsed < 530;
     safePlay(this, poses[phase][this.open ? 2 : elapsed < 0 ? 1 : 0]);
     this.setChargeTint(elapsed < 0 ? 0.35 * (1 + elapsed / a.warning) : 0);
-    if (this.open) {
-      this.x = left + HOME;
+    if (this.open && this.impacted === a.targets.length) {
       g.lineStyle(1, 0xffed93).strokeCircle(this.x + 4, floor - 53, 12 + Math.sin(now / 90) * 2);
       if (elapsed >= a.active + a.recovery) this.attack = undefined;
       return;
@@ -173,7 +186,7 @@ export class BastionTank extends Enemy {
     const flash = Math.floor(now / 65) % 2 ? 0xfef08a : 0xef4444;
     const body = player.body as Phaser.Physics.Arcade.Body;
     if (elapsed < 0) {
-      if (a.mortar) charge(g, this.x - 73, floor - 54, 4 + 4 * (1 + elapsed / a.warning));
+      if (a.mortar) charge(g, tip.x, tip.y, 4 + 4 * (1 + elapsed / a.warning));
       if (a.burst || a.kind === 'fan') charge(g, x, y, 3 + 3 * (1 + elapsed / a.warning));
       if (a.burst || a.kind === 'ram') {
         const ram = a.kind === 'ram';
@@ -199,10 +212,7 @@ export class BastionTank extends Enemy {
             y - 450 * Math.sin(angle),
           );
       }
-      if (a.mortar) {
-        const { x: tx, y: ty } = a.impact;
-        markImpact(g, tx, ty, BLAST, flash);
-      }
+      for (const tx of a.targets) markImpact(g, tx, floor, BLAST, flash);
       return;
     }
     if (!this.fired) {
@@ -219,10 +229,8 @@ export class BastionTank extends Enemy {
           });
       }
       if (a.kind === 'fan') soundManager.playCitadel('burst');
-      if (a.mortar) soundManager.playBossMortar();
     }
     if (a.kind === 'ram') {
-      this.x = left + ramOffset(elapsed);
       this.hooks.onSmoke?.(this.x + 48, floor - 5);
     }
     if (a.burst) {
@@ -239,18 +247,38 @@ export class BastionTank extends Enemy {
         charge(g, x, y, 6);
       }
     }
-    if (a.mortar) {
-      const { x: tx, y: ty } = a.impact;
-      if (elapsed < 85) {
-        charge(g, this.x - 73, floor - 54, 12);
-        this.hooks.onSmoke?.(this.x - 73, floor - 54);
+    for (let i = this.impacted; i < a.targets.length; i++) {
+      const tx = a.targets[i];
+      const age = elapsed - i * STAGGER_MS;
+      markImpact(g, tx, floor, BLAST, flash);
+      if (age < 0) continue;
+      const shell = this.shells[i];
+      if (!shell.visible) {
+        soundManager.playBossMortar();
+        this.hooks.onSmoke?.(tip.x, tip.y);
+        this.scene.cameras.main.shake(90, 0.003);
       }
-      if (elapsed < 400) this.shell.setVisible(true).setPosition(tx, (ty - 9) * (elapsed / 400) ** 2);
-      else if (!this.impacted) {
-        this.impacted = true;
-        this.hooks.blast(tx, ty);
-        if (Math.hypot(body.center.x - tx, body.center.y - ty) <= BLAST) player.takeHit(now, tx);
+      if (age < 85) charge(g, tip.x, tip.y, 12);
+      const y = (floor - 9) * Math.min(1, age / FALL_MS) ** 2;
+      const hit = crossesBody(tx, shell.y, y, body);
+      shell.setVisible(age < FALL_MS).setPosition(tx, y);
+      if (age >= FALL_MS) {
+        this.impacted++;
+        this.hooks.blast(tx, floor);
       }
+      if (hit || (age >= FALL_MS && Math.hypot(body.center.x - tx, body.center.y - floor) <= BLAST))
+        player.takeHit(now, tx);
     }
+  }
+
+  private pitchCannon(attack: Attack, elapsed: number, now: number) {
+    const lift = Math.max(0, Math.min(1, 1 + elapsed / attack.warning,
+      1 - (elapsed - attack.active + 180) / 550));
+    const angle = attack.mortar ? lift * 0.64 : 0.055 * Math.sin(now / 250);
+    const age = elapsed - Math.min(attack.targets.length - 1, Math.floor(elapsed / STAGGER_MS)) * STAGGER_MS;
+    const kick = attack.mortar && elapsed >= 0 ? 8 * Math.max(0, 1 - age / 220) ** 2 : 0;
+    const mount = muzzle(this.x - 47, this.y - 55, angle, kick);
+    this.cannon.setPosition(mount.x, mount.y).setRotation(angle);
+    return muzzle(mount.x, mount.y, angle, -29);
   }
 }

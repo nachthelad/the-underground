@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { STAGE_5 } from '../src/config/citadel.ts';
-import { PLAYER_CONFIG as player, GAME_CONFIG } from '../src/config/constants.ts';
+import { PLAYER_CONFIG as player } from '../src/config/constants.ts';
 import {
+  hullPosition,
+  FALL_MS,
+  STAGGER_MS,
   phaseFor,
   planAttack,
   ramOffset,
@@ -18,21 +21,20 @@ import {
 } from '../src/entities/citadelPattern.ts';
 
 const left = STAGE_5.boss.arenaLeftX;
-const floor = GAME_CONFIG.GROUND_Y;
 const plan = (hp: number, index: number, x: number) =>
-  planAttack(phaseFor(hp, 180), index, x, left, STAGE_5.platforms, floor);
+  planAttack(phaseFor(hp, STAGE_5.boss.maxHp), index, x, left);
 
 it('keeps the announced attack intact through both armor breaks', () => {
   assert.deepEqual(
-    [180, 119, 118, 60, 59].map((hp) => phaseFor(hp, 180)),
+    [270, 179, 178, 90, 89].map((hp) => phaseFor(hp, STAGE_5.boss.maxHp)),
     [1, 1, 2, 2, 3],
   );
-  for (const hp of [119, 60]) {
+  for (const hp of [179, 90]) {
     const attack = plan(hp, 1, left + 42);
     const snapshot = structuredClone(attack);
     const next = plan(hp - 1, 0, left + 245);
     assert.notEqual(attack.phase, next.phase);
-    assert.ok(Object.isFrozen(attack) && Object.isFrozen(attack.impact));
+    assert.ok(Object.isFrozen(attack) && Object.isFrozen(attack.targets));
     assert.deepEqual(attack, snapshot);
   }
   assert.ok(shieldBlocks(1, false, -52, -48, 200));
@@ -47,19 +49,41 @@ it('lets crouching players clear the burst and walk out of every siege blast', (
   assert.ok(GUN_HEIGHT - 5 > Math.max(26, player.CROUCH_BODY_H));
   assert.ok(GUN_HEIGHT - 5 < player.STAND_BODY_H);
   assert.ok(FAN.every((angle) => angle > 0 && angle < Math.PI / 2));
-  assert.equal(plan(180, 0, left + 54).impact.y, 182);
-  assert.equal(plan(180, 0, left + 150).impact.y, 128);
-  assert.equal(plan(180, 0, left + 235).impact.y, floor);
+  assert.equal(STAGE_5.boss.maxHp, 270);
+  for (const x of [54, 150, 235]) assert.equal(plan(270, 0, left + x).targets[0], left + x);
   for (let x = left + 8; x <= left + 472; x++) {
-    const a = plan(55, 0, x);
-    assert.ok(a.burst && a.mortar);
-    assert.ok(a.recovery > plan(180, 1, x).recovery);
-    const reach = ((a.warning - 400) * player.CROUCH_MOVE_SPEED) / 1000;
-    assert.ok(
-      [x - reach, x + reach].some(
-        (end) => end >= left + 8 && end <= left + 472 && Math.abs(end - a.impact.x) > BLAST + 11,
-      ),
-    );
+    for (const hp of [270, 135, 55]) {
+      for (let i = 0; i < 5; i++) {
+        const a = plan(hp, i, x);
+        if (!a.mortar) continue;
+        for (const x of a.targets.slice(1)) assert.ok(x < left + hullPosition(a, 0) - 70);
+        assert.ok(a.active >= FALL_MS + (a.targets.length - 1) * STAGGER_MS);
+        const reach = ((a.warning - 400) * player.CROUCH_MOVE_SPEED) / 1000;
+        // A player can stop between blasts before reaching maximum walking distance.
+        const steps = Array.from({ length: Math.floor(reach) }, (_, n) => n + 1);
+        assert.ok(steps.some((step) => [x - step, x + step].some(
+          (end) => end >= left + 8 && end <= left + 472 &&
+            a.targets.every((tx) => Math.abs(end - tx) > BLAST + 11),
+        )));
+      }
+    }
+  }
+});
+
+it('presses forward, returns smoothly and escalates the barrage', () => {
+  assert.equal(plan(270, 0, left + 60).targets.length, 2);
+  assert.equal(plan(55, 2, left + 60).targets.length, 3);
+  assert.ok(plan(55, 0, left + 60).burst);
+  assert.equal(plan(55, 0, left + 60).targets.length, 3);
+  assert.notDeepEqual(plan(270, 0, left + 60).targets, plan(270, 2, left + 60).targets);
+  assert.ok(plan(55, 0, left + 60).recovery < plan(270, 0, left + 60).recovery);
+  for (let i = 0; i < 5; i++) {
+    const a = plan(55, i, left + 128);
+    assert.equal(hullPosition(a, -a.warning), HOME);
+    assert.equal(hullPosition(a, a.active + a.recovery), HOME);
+    if (a.mortar) assert.ok(hullPosition(a, 0) < HOME);
+    for (let ms = -a.warning; ms < a.active + a.recovery; ms += 10)
+      assert.ok(hullPosition(a, ms) >= STOP);
   }
 });
 
@@ -86,7 +110,7 @@ it('keeps the ram clear of both scaffolds and leaves time to retreat', () => {
   assert.equal(ramOffset(1150), HOME);
   for (const fps of [30, 60, 120]) {
     for (let i = 0; i < fps * 1.2; i++) assert.ok(ramOffset((i * 1000) / fps) - HALF_WIDTH > edge);
-    const ram = plan(90, 2, left + 290);
+    const ram = plan(135, 2, left + 290);
     assert.equal(ram.kind, 'ram');
     assert.ok(((ram.warning - 350) * player.MOVE_SPEED) / 1000 > HOME - STOP + 22);
   }

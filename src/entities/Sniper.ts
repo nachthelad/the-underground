@@ -8,12 +8,9 @@ import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
 import { Enemy, type EnemyCallbacks } from './Enemy';
 import type { Player } from './Player';
 
-const poses = {
-  SNIPER: [ANIM_KEYS.S5_SNIPER_IDLE, ANIM_KEYS.S5_SNIPER_CHARGE, ANIM_KEYS.S5_SNIPER_FIRE],
-  WALL_TURRET: [ANIM_KEYS.S5_TURRET_IDLE, ANIM_KEYS.S5_TURRET_CHARGE, ANIM_KEYS.S5_TURRET_FIRE],
-};
+const poses = [ANIM_KEYS.S5_SNIPER_IDLE, ANIM_KEYS.S5_SNIPER_CHARGE, ANIM_KEYS.S5_SNIPER_FIRE];
 
-export class SightGunner extends Enemy {
+export class Sniper extends Enemy {
   public override readonly dealsContactDamage = false;
   protected readonly sight: Phaser.GameObjects.Graphics;
   private ready = 0;
@@ -25,15 +22,13 @@ export class SightGunner extends Enemy {
     x: number,
     y: number,
     callbacks: EnemyCallbacks,
-    private readonly kind: keyof typeof poses,
   ) {
-    const sniper = kind === 'SNIPER';
-    const cfg = ENEMY_CONFIG[kind];
+    const cfg = ENEMY_CONFIG.SNIPER;
     super(
       scene,
       x,
       y,
-      sniper ? ASSET_KEYS.S5_SNIPER : ASSET_KEYS.S5_TURRET,
+      ASSET_KEYS.S5_SNIPER,
       cfg.HP,
       cfg.SCORE,
       callbacks,
@@ -41,10 +36,10 @@ export class SightGunner extends Enemy {
     this.clampToCamera = false;
     this.setOrigin(0.5, 1);
     (this.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
-    applyAnchoredHitbox(this, sniper ? 22 : 42, sniper ? 50 : 34);
+    applyAnchoredHitbox(this, 22, 50);
     this.sight = scene.add.graphics().setDepth(DEPTHS.PROJECTILES);
     this.once('destroy', () => this.sight.destroy());
-    safePlay(this, poses[kind][0]);
+    safePlay(this, poses[0]);
   }
 
   protected override onActivated(now: number) {
@@ -53,13 +48,12 @@ export class SightGunner extends Enemy {
 
   protected override updateAI(now: number, _delta: number, player: Player) {
     const g = this.sight.clear();
-    const sniper = this.kind === 'SNIPER';
-    const duration = SIGHT_MS[this.kind];
+    const duration = SIGHT_MS.SNIPER;
     if (!this.shot && now >= this.ready && !player.getIsDead()) {
       this.facing = player.x < this.x ? -1 : 1;
       this.setFlipX(this.facing === 1);
       const x = this.x + this.facing * 30;
-      const y = this.y - (sniper ? 37 : 28);
+      const y = this.y - 37;
       const angle = Math.atan2(player.y - 14 - y, player.x - x);
       this.shot = { x, y, angle, at: now + duration };
       soundManager.playCitadel('bolt');
@@ -80,21 +74,15 @@ export class SightGunner extends Enemy {
           x,
           y,
           angleRad: angle,
-          speed: sniper ? 315 : 215,
-          textureKey: sniper ? TEXTURE_KEYS.ENEMY_HEAVY_BULLET : TEXTURE_KEYS.ENEMY_BULLET,
+          speed: 315,
+          textureKey: TEXTURE_KEYS.ENEMY_HEAVY_BULLET,
         });
         this.setChargeTint(0);
         this.shot = undefined;
-        this.ready = now + (sniper ? 1450 : 990);
+        this.ready = now + 1450;
         this.recoilUntil = now + 195;
       }
     }
-    safePlay(this, poses[this.kind][this.shot ? 1 : now < this.recoilUntil ? 2 : 0]);
-  }
-}
-
-export class Sniper extends SightGunner {
-  constructor(scene: Phaser.Scene, x: number, y: number, callbacks: EnemyCallbacks) {
-    super(scene, x, y, callbacks, 'SNIPER');
+    safePlay(this, poses[this.shot ? 1 : now < this.recoilUntil ? 2 : 0]);
   }
 }

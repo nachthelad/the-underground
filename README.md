@@ -13,7 +13,7 @@ Arcade 2D run-and-gun inspired by *Metal Slug*, built with **Vite + TypeScript +
   - **Stage 2 (Molten Core)**: Volcanic platforms, lava hazards, thermal troopers, and the **MAGMA-CRUSHER "VULCAN-02"** boss with hydraulic pincer claw.
   - **Stage 3 (El Convoy)**: Ride a gold mine cart, fight beside an armored train, and dodge telegraphed bombs from jetpack troops. Jump toward a marked wagon to board and optionally rescue an operative. Attack the locomotive when its core opens; boarding is not required to win. A missed crossing returns you to your cart without a fall penalty.
   - **Stage 4 (Ciudad Sumergida)** brings your inventory and score from the train into a flooded city. Fight through Esclusa, Central, Acuario and Bombeo. Dive under crossfire, ride the tide to the upper decks, and watch for electric rays and floating mines. Destroy all four dynamos for an extra life. In Fosa Abisal, shoot into **Leviathan**’s open mouth for double damage.
-  - **Stage 5-1 (Último Frente)** opens at the tunnel mouth above the flooded city. Push through trenches, an army camp, a windswept bridge and the bunker line. Destroy four fuel depots for an extra life. Watch for mortar markers, duck under machine-gun bursts and shoot **Bastión 05** through its open loading hatch for double damage. The last tally includes time, credits, rescued allies and remaining lives.
+  - **Stage 5-1 (Último Frente)** opens at the tunnel mouth above the flooded city. Push through trenches, an army camp, a windswept bridge and the bunker line. Destroy four fuel depots for an extra life. Move clear of marked mortar lanes even on upper platforms. Shells pass through to the ground. Dodge the rotating guns, duck under machine-gun bursts and shoot **Bastión 05** through its open loading hatch for double damage. The last tally includes time, credits, rescued allies and remaining lives.
 - **Desktop & Mobile Ready (PWA)**: Full keyboard/mouse support plus responsive multi-touch mobile controls (floating left thumbstick + 3 selectable right-side control schemes, dedicated Bomb and Fullscreen buttons, and a Stage 1 Practice mode), installable offline-capable PWA, pause menu, and Web Audio API procedural 16-bit SFX + BGM with split mute controls.
 
 ## Controls
@@ -53,7 +53,7 @@ npm test                  # Deterministic unit tests (pause clock & boss timing)
 npm run build             # Typecheck + production bundle into dist/
 npm run test:e2e          # Build + preview + Playwright E2E smoke & prod-guard suite
 npm run assets:mine       # Regenerate the 33 Stage 1 PNGs with Python and Pillow
-npm run assets:citadel    # Regenerate the 12 Stage 5 PNGs with Python and Pillow
+npm run assets:citadel    # Regenerate the 14 Stage 5 PNGs with Python and Pillow
 npm run assets:abyss      # Regenerate the 13 Stage 4 PNGs with Python and Pillow
 npm run assets:resize     # Process raw sheets from art-src/ and verify asset dimensions
 ```

@@ -7,8 +7,7 @@ import { touchControls } from '../ui/TouchControls';
 import { controlScheme } from './ControlScheme';
 import { createPixelText } from './PixelFont';
 import { soundManager } from './SoundManager';
-import { BARRAGE, shellAt, gustAt } from './citadelMath';
-import { mortarImpact } from './mineMath';
+import { BARRAGE, shellAt, gustAt, crossesBody } from './citadelMath';
 
 export function charge(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number) {
   g.fillStyle(0xf97316, 0.65).fillCircle(x, y, r);
@@ -55,7 +54,7 @@ export class CitadelDecor {
       .setOrigin(0)
       .setDepth(DEPTHS.BG_MID + 0.25);
     this.shells = SHELL_SITES.map((x) => ({
-      ...mortarImpact(x, 0, 0, 0, GAME_CONFIG.GRAVITY, STAGE_5.platforms, GAME_CONFIG.GROUND_Y),
+      x, y: GAME_CONFIG.GROUND_Y,
       armed: -1,
       shot: scene.add.image(x, 0, ASSET_KEYS.S5_SHELL).setDepth(DEPTHS.PROJECTILES).setVisible(false),
     }));
@@ -119,16 +118,25 @@ export class CitadelDecor {
             ? 'ESCOTILLA ABIERTA - DISPARA x2'
             : '';
     this.shells.forEach((shell, i) => {
-      const { x, y, shot } = shell;
+      const { y, shot } = shell;
       shot.setVisible(false);
-      if (x < scroll - 36 || x > scroll + 516) return;
-      const { cycle, phase, progress } = shellAt(now, i);
-      // Never fire a shell whose warning was missed on entering the viewport.
+      if (scroll >= STAGE_5.boss.arenaLeftX) return;
+      const { cycle, phase, age, progress } = shellAt(now, i);
+      const x = shell.x + [0, -90, 68, -44][cycle % 4];
+      if (x < scroll || x > scroll + GAME_CONFIG.WIDTH) {
+        shell.armed = -1;
+        return;
+      }
+      // Skip a late entry rather than shortening the visible warning.
       if (phase === 'warn' && shell.armed !== cycle) {
+        if (age > 350) return;
         shell.armed = cycle;
+        shot.setPosition(x, 0);
         soundManager.playCitadel('incoming');
       }
       if (shell.armed !== cycle) return;
+      const nextY = (y - 9) * progress;
+      if (phase !== 'warn' && crossesBody(x, shot.y, nextY, body)) player.takeHit(now, x);
       if (phase === 'spent') {
         shell.armed = -1;
         this.explosion(x, y);
@@ -136,7 +144,7 @@ export class CitadelDecor {
         return;
       }
       markImpact(g, x, y, BARRAGE.radius, flash);
-      if (phase === 'fall') shot.setVisible(true).setY((y - 9) * progress);
+      if (phase === 'fall') shot.setVisible(true).setY(nextY);
       if (Math.abs(player.x - x) < 135) hint = 'MORTERO - SALI DE LA MARCA';
     });
     if (player.x >= 2260 && player.x <= 3130) this.windStart ??= now;

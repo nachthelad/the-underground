@@ -214,11 +214,26 @@ def equipment():
         drums.append(frame)
     for i in range(6):
         frame = canvas(64,40)
-        frame.alpha_composite(prop(8,58,36),(2+3*(i==4),3))
+        frame.alpha_composite(prop(8,58,36),(2,3))
+        # Leave the pivot fixed to the pedestal. The guns pitch independently.
+        if i == 0:
+            barrels = canvas(37,15)
+            bd = ImageDraw.Draw(barrels)
+            for x,y in [(5,3),(1,9)]:
+                bd.rectangle((x,y-1,35,y+2),'#584735',INK)
+                bd.line((x+1,y,30,y),'#e7bc7a')
+                bd.rectangle((x,y-1,x+3,y+2),INK)
+                bd.line((x,y,x,y+1),'#989384')
+                for v in range(16,30,4):
+                    bd.line((v,y,v,y+1),'#251e20')
+            bd.polygon([(27,1),(36,2),(36,12),(28,14),(24,10),(24,4)],'#6c573a',INK)
+            bd.line([(25,5),(28,2),(34,3)],'#efc068')
+            bd.ellipse((28,5,33,10),'#393130','#a18759')
+            save('barrels',silhouette(barrels))
+        frame.paste((0,0,0,0),(0,0,25,26))
         d = ImageDraw.Draw(frame)
         d.rectangle((42,10,45,12),['#332c21','#af8440','#d64320','#ffca40','#ffa230','#754526'][i])
-        if i==4:
-            d.polygon([(0,5),(9,11),(0,16)],'#ffce61')
+        d.line((36,20,36+2*(i%2),25),'#c58d40',2)
         guns.append(frame)
         frame = canvas(64,64)
         j = [0,1,6,6,7,6][i]
@@ -270,6 +285,9 @@ def tank():
     raw = sprite('tank')
     # Work in the painting's coordinate system. Recess the barrel before sampling.
     gun = cut(raw,[(0,330),(340,330),(338,507),(0,519)])
+    # The trunnion stays buried in the mantlet through elevation and recoil.
+    tube = gun.crop((0,320,349,520)).resize((37,21),NEAREST)
+    save('cannon',silhouette(tube))
     cloth = cut(raw,[(1036,42),(1240,60),(1240,212),(1040,180)])
     base = raw.copy()
     base.paste((0,0,0,0),mask=gun.getchannel('A'))
@@ -282,7 +300,9 @@ def tank():
         phase, pose = divmod(i,6)
         bob = pose % 2
         image = base.copy()
-        image.alpha_composite(gun,(34 if pose==4 else 0,0))
+        mount = ImageDraw.Draw(image)
+        mount.ellipse((297,346,417,497),'#39251d',INK,10)
+        mount.arc((303,353,411,490),130,302,'#ba8151',11)
         for x in range(1036,1236,4):
             image.alpha_composite(cloth.crop((x,0,x+4,223)),(x,int((x-1036)*0.08*sin(x/33+i*2.5))))
         d = ImageDraw.Draw(image)
@@ -315,8 +335,9 @@ def tank():
         d.line((3,71,3,73),'#ff982e' if pose in (2,3) else '#857353')
         for u in range(49+3*bob,143,6):
             d.line((u,101,u+2,101),'#a98963')
-        if pose in (2,3):
-            d.ellipse((8,63,13,67),'#fff1b7' if bob else '#fe9d3b')
+        for x in range(49,142,16):
+            for k in (-1,1):
+                d.line((x,94,x+3*k,94+k*(2 if bob else -2)),'#826049')
         frames.append(frame)
     sheet('bastion',frames)
 

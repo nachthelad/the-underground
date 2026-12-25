@@ -1145,6 +1145,8 @@ def verify_all_outputs() -> None:
         "citadel/plate.png": (29, 19),
         "citadel/fuel.png": (288, 52),
         "citadel/sniper.png": (384, 64),
+        "citadel/barrels.png": (37, 15),
+        "citadel/cannon.png": (37, 21),
         "citadel/turret.png": (384, 40),
         "citadel/bastion.png": (2952, 104),
         "abyss/far.png": (960, 270),

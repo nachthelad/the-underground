@@ -76,6 +76,8 @@ export const ASSET_KEYS = {
   VULCAN_CLAW_SHEET: 'vulcan_claw_sheet',
 
   // Stage 4 - La Ciudad Sumergida
+  S5_BARRELS: 'front_barrels',
+  S5_CANNON: 'front_cannon',
   S5_EXIT: 'front_exit',
   S5_FAR: 'citadel_far',
   S5_MID: 'citadel_mid',
@@ -400,6 +402,8 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
   { key: ASSET_KEYS.MINE_MIST, path: 'assets/mine/mist.png', width: 30, height: 20, category: 'tile' },
   { key: ASSET_KEYS.MINE_DROP, path: 'assets/mine/drop.png', width: 6, height: 8, category: 'tile' },
   { key: ASSET_KEYS.MINE_WRECK, path: 'assets/mine/wreck.png', width: 136, height: 116, category: 'boss' },
+  { key: ASSET_KEYS.S5_BARRELS, path: 'assets/citadel/barrels.png', width: 37, height: 15, category: 'tile' },
+  { key: ASSET_KEYS.S5_CANNON, path: 'assets/citadel/cannon.png', width: 37, height: 21, category: 'tile' },
   { key: ASSET_KEYS.S5_EXIT, path: 'assets/citadel/exit.png', width: 480, height: 270, category: 'background' },
   { key: ASSET_KEYS.S5_FAR, path: 'assets/citadel/far.png', width: 1440, height: 270, category: 'background', tileableX: true },
   { key: ASSET_KEYS.S5_MID, path: 'assets/citadel/mid.png', width: 2880, height: 270, category: 'background', tileableX: true },
