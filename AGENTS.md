@@ -23,7 +23,7 @@ Guidance for coding agents working on **The Underground** (2D Neo Geo–style ar
   - `constants.ts`: physics, depths, player/crate constants, scene & fallback texture keys.
 - `src/scenes/` — `BootScene` (loads real PNGs, generates procedural fallbacks, registers all animations from `SPRITESHEET_ASSETS`), `TitleScene`, `ControlsScene`, `CharacterSelectScene`, `GameScene` (side-scrolling Stages 1, 2, 4 & 5), `ConvoyScene` (Stage 3), `HudScene`, `VictoryScene`.
 - `src/entities/` — `Player`, `Enemy`, `Rifleman`, `ShieldTrooper`, `SpiderDrone`, `MechWalker`, `VoltRay`, `DepthMine`, `Dynamo`, `TerraDreadnought`, `VulcanBoss`, `Leviathan` (with pure pattern module `leviathanPattern.ts`), `AllyNpc`, `Pickup`, `Projectile`.
-- `src/systems/` — `GameClock`, `InputManager` (unified keyboard/mouse/touch), `SoundManager` (procedural Web Audio SFX + BGM), `WaveManager`, `PixelFont`, `HighScoreManager`, plus pure stage-math modules & scene controllers (`tide.ts` + `TideEffects.ts`, `mineMath.ts` + `MineDecor.ts` + `MineEquipment.ts`).
+- `src/systems/` — `GameClock`, `InputManager` (unified keyboard/mouse/touch), `SoundManager` and `CombatSamples` (sampled effects, procedural Web Audio SFX and BGM), `WaveManager`, `PixelFont`, `HighScoreManager`, plus pure stage-math modules & scene controllers (`tide.ts` + `TideEffects.ts`, `mineMath.ts` + `MineDecor.ts` + `MineEquipment.ts`).
 - `src/utils/spriteHelpers.ts` — `applyAnchoredHitbox`, `safePlay`.
 - `src/ui/TouchControls.ts`, `src/ui/controlSchemes.ts`, `src/ui/touchInputModel.ts`, `src/systems/ControlScheme.ts`, `src/ui/joystickMath.ts` & `src/ui/gestureMath.ts` — mobile DOM touch overlay supporting 3 persisted schemes (`button-tap` default, `gestures`, `classic`) via a pure `TouchInputModel` + `ControlScheme` (`localStorage` key `the_underground_control_scheme`) and touch-only `ControlsScene`; PWA service worker (`vite-plugin-pwa` `generateSW` with `autoUpdate`) is registered in production via `src/pwa/registerSw.ts` and reloads once on SW controller update (deferred while in `GameScene` until scene exit or visibility change).
 - `scripts/process_assets.py` — normalizes static assets, builds horizontal PNG sprite sheets with `NEAREST` resampling, and verifies exact output dimensions in `verify_all_outputs()`.
@@ -81,7 +81,10 @@ Every new or reworked stage, scene, enemy, or boss MUST match the 16-bit Neo Geo
    - **Directional ShieldTrooper blocking**: Riot shields block frontal bullets only; explosions, lasers, melee strikes, shots from above, and flanking shots from behind must bypass the shield. Blocked hits must play `soundManager.playShieldBlock()`, emit `PARTICLE_SHIELD_SPARK`, apply shield dent/recoil feedback, and spawn `'BLOCK'` floating text.
    - **Pause parity**: Pausing (`PAUSE_OPENED` / `ORIENTATION_LOCKED`) must pause `GameClock`, `this.tweens`, `this.time`, and `soundManager.pauseMusic()`, and resume them cleanly.
 
-5. **Dedicated Stage Audio (`SoundManager.ts`)**:
+5. **Required sound effects and stage music**
+   - **Every new gameplay feature or UI interaction MUST ship with sound effects in the same PR.** This includes weapons, enemies, bosses, attack patterns, machinery, hazards, interactive props, pickups, stage events and menus. Create distinct sounds for new actions and reuse the established cue when the same action appears elsewhere.
+   - Trigger effects through `SoundManager` at the moment the action occurs. Play one sound per volley for simultaneous projectiles and one per round for timed bursts. Preserve SFX volume, mute, pause and background behavior.
+   - For new combat sounds, follow [the ElevenLabs sample workflow](./docs/combat-audio.md). Update `src/audio/combat.wav`, `COMBAT_CLIPS`, the source list and audio tests together. Keep a procedural fallback for loading or decode failures.
    - Every new stage must have its own original procedural BGM track in `SoundManager.ts` (`MusicTrackId` / `MUSIC_PATTERNS`, e.g. `'stage1'`, `'stage2'`, `'stage3'`, `'stage4'`, `'stage5'`, `'boss'`) with a distinct tempo, key, and rhythmic identity — never reuse an earlier stage's BGM for a new stage. Add dedicated throttled Web Audio SFX helpers for new stage mechanics (`playMachinery`, `playSwim`, `playDischarge`, `playSonar`).
 
 6. **Clean UI Overlays & Menus**:
@@ -92,7 +95,7 @@ Before finishing a task:
 1. If assets changed, run the relevant generator (`assets:mine`, `assets:abyss`, etc.) and `npm run assets:resize` to confirm all expected dimensions pass verification.
 2. Run `npm test` and confirm all deterministic unit tests (physics, fairness proofs, manifest integrity) pass.
 3. Run `npm run build` (`tsc --noEmit && vite build`) with zero errors.
-4. For gameplay/visual changes, verify in a live browser (`npx vite --port 5173`) with zero console errors, then stop any background dev server before finishing.
+4. For gameplay, visual or audio changes, verify in a live browser (`npx vite --port 5173`) with zero console errors. Trigger each new action and listen for missing, delayed or duplicate sounds. Check SFX volume, mute and pause, then stop any background dev server before finishing.
 
 ## Roadmap
 See [ROADMAP.md](./ROADMAP.md) for planned features and future milestones.
