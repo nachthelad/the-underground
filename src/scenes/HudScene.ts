@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { phaseFor } from '../entities/citadelPattern';
 import { ASSET_KEYS } from '../config/assets';
 import {
   DEFAULT_CHARACTER_ID,
@@ -1578,9 +1579,9 @@ export class HudScene extends Phaser.Scene {
     const top = GAME_CONFIG.HEIGHT - 14;
     const ratio = Phaser.Math.Clamp(payload.hp / Math.max(1, payload.maxHp), 0, 1);
 
-    this.bossNameText.setText(
-      payload.enraged ? `${payload.name} [OVERDRIVE]` : payload.name
-    );
+    const bastion = payload.name === ENEMY_CONFIG.BASTION.NAME;
+    const label = bastion ? ` [FASE ${phaseFor(payload.hp, payload.maxHp)}]` : payload.enraged ? ' [OVERDRIVE]' : '';
+    this.bossNameText.setText(payload.name + label);
     this.bossNameText.setTint(payload.enraged ? 0xfbbf24 : 0xfca5a5);
 
     this.bossHpFill.clear();
@@ -1589,6 +1590,13 @@ export class HudScene extends Phaser.Scene {
     this.bossHpFill.fillRect(left, top, Math.ceil(barW * ratio), barH);
     this.bossHpFill.fillStyle(0xffffff, 0.25);
     this.bossHpFill.fillRect(left, top, Math.ceil(barW * ratio), 2);
+    if (bastion) {
+      for (const threshold of [0.33, 0.66]) {
+        const x = left + Math.round(barW * threshold);
+        this.bossHpFill.fillStyle(0x181323).fillRect(x - 1, top, 3, barH);
+        this.bossHpFill.fillStyle(0xffd689).fillRect(x, top, 1, barH);
+      }
+    }
   }
 
   public getStageClearTally(): StageTally | null {

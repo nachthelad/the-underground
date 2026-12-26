@@ -1,16 +1,17 @@
-import { STAGE_4 } from './abyss';
+import { STAGE_5 } from './citadel.ts';
+import { STAGE_4 } from './abyss.ts';
 import {
   FOUNDRY_GROUND_SEGMENTS,
   FOUNDRY_LAVA_PITS,
   FOUNDRY_LAVA_SURFACE_Y,
   FOUNDRY_MAGMA_HAZARDS,
-} from './foundry';
+} from './foundry.ts';
 import {
   CRATE_CONFIG,
   ENEMY_CONFIG,
   GAME_CONFIG,
   TEXTURE_KEYS,
-} from './constants';
+} from './constants.ts';
 import type { CharacterId } from './characters';
 import type { WeaponId } from './weapons';
 import type { PickupKind } from '../entities/Pickup';
@@ -21,9 +22,9 @@ import type {
 } from '../systems/WaveManager';
 
 // Side-scrolling stages share GameScene. The convoy uses its own scene.
-export type StageId = 1 | 2 | 4;
-export type CampaignNextStageId = 2 | 3;
-export type BossType = 'TERRA_DREADNOUGHT' | 'VULCAN_02' | 'LEVIATHAN';
+export type StageId = 1 | 2 | 4 | 5;
+export type CampaignNextStageId = 2 | 3 | 5;
+export type BossType = 'TERRA_DREADNOUGHT' | 'VULCAN_02' | 'LEVIATHAN' | 'BASTION_TANK';
 
 export interface CarryOverState {
   score: number;
@@ -824,10 +825,11 @@ export const STAGES: Record<StageId, StageConfig> = {
   1: STAGE_1,
   2: STAGE_2,
   4: STAGE_4,
+  5: STAGE_5,
 };
 
 export function getStageConfig(stageId?: number): StageConfig {
-  return stageId === 2 || stageId === 4 ? STAGES[stageId] : STAGE_1;
+  return stageId === 2 || stageId === 4 || stageId === 5 ? STAGES[stageId] : STAGE_1;
 }
 
 export function getInitialStageFromUrl(): StageId | 3 {
@@ -841,5 +843,6 @@ export function getInitialStageFromUrl(): StageId | 3 {
   if (stage === '2') return 2;
   if (stage === '3') return 3;
   if (stage === '4') return 4;
+  if (stage === '5') return 5;
   return 1;
 }

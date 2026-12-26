@@ -70,7 +70,7 @@ test.describe('Production preview smoke & security checks', () => {
     expect(stored).toBe('12345');
   });
 
-  test('ignores stage query parameters and F2–F4 debug shortcuts in production build', async ({
+  test('ignores stage query parameters and F2–F4 and F6 debug shortcuts in production build', async ({
     page,
   }) => {
     const pageErrors: Error[] = [];
@@ -82,6 +82,8 @@ test.describe('Production preview smoke & security checks', () => {
     await page.goto('/play?stage=3');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await page.goto('/play?stage=4');
+    await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
+    await page.goto('/play?stage=5');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
     await page.goto('/play?preview=convoy');
     await expect(page.locator('html')).toHaveAttribute('data-scene', 'TitleScene');
@@ -104,6 +106,7 @@ test.describe('Production preview smoke & security checks', () => {
 
     await page.keyboard.press('F3');
     await page.keyboard.press('F4');
+    await page.keyboard.press('F6');
     await page.waitForTimeout(250);
     await expect(page.locator('html')).toHaveAttribute('data-stage', '1');
     await expect(page.locator('html')).toHaveAttribute('data-boss-arena', 'false');

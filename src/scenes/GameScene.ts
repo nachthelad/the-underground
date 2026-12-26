@@ -52,6 +52,14 @@ import type {
 } from '../config/weapons';
 import { AllyNpc } from '../entities/AllyNpc';
 import { DepthMine } from '../entities/DepthMine';
+import { CITADEL_SIGNS, FUEL_SITES } from '../config/citadel';
+import { CitadelDecor } from '../systems/CitadelDecor';
+import { BastionEntrance, wreckBastion } from '../systems/BastionEffects';
+import { FuelDepot } from '../systems/CitadelEquipment';
+import { CitadelTimeline } from '../systems/citadelMath';
+import { Sniper } from '../entities/Sniper';
+import { WallTurret } from '../entities/WallTurret';
+import { BastionTank } from '../entities/BastionTank';
 import { Dynamo } from '../entities/Dynamo';
 import { Leviathan } from '../entities/Leviathan';
 import { VoltRay } from '../entities/VoltRay';
@@ -123,7 +131,7 @@ interface CrateObject extends Phaser.Physics.Arcade.Sprite {
   dropKind?: PickupKind;
 }
 
-type ActiveBoss = TerraDreadnought | VulcanBoss | Leviathan;
+type ActiveBoss = TerraDreadnought | VulcanBoss | Leviathan | BastionTank;
 
 interface MagmaHazardRuntime {
   readonly def: MagmaHazardDef;
@@ -159,7 +167,10 @@ export class GameScene extends Phaser.Scene {
   private equipment: MineEquipment | null = null;
   private foundry: FoundryDecor | null = null;
   private foundryEquipment: FoundryEquipment | null = null;
-  private dynamosDestroyed = 0;
+  private citadel: CitadelDecor | null = null;
+  private bastionEntrance?: BastionEntrance;
+  private timeline?: CitadelTimeline;
+  private generatorsDestroyed = 0;
 
   private crates!: Phaser.Physics.Arcade.StaticGroup;
   private projectiles!: Phaser.Physics.Arcade.Group;
@@ -180,8 +191,8 @@ export class GameScene extends Phaser.Scene {
   private enemyCallbacks!: EnemyCallbacks;
   private boss: ActiveBoss | null = null;
 
-  private bossSupplyEvent: Phaser.Time.TimerEvent | null = null;
-  private bossSpawnTimer: Phaser.Time.TimerEvent | null = null;
+  private bossSupplyEvent: Pick<Phaser.Time.TimerEvent, 'remove'> | null = null;
+  private bossSpawnTimer: Pick<Phaser.Time.TimerEvent, 'remove'> | null = null;
   private stageTransitionTimer: Phaser.Time.TimerEvent | null = null;
   private bossSupplyIndex = 0;
   private supplyCageActive = false;
@@ -268,6 +279,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.timeScale = 1;
     this.physics.world.resume();
     this.boss = null;
+    this.bastionEntrance = undefined;
     this.bossSupplyEvent = null;
     this.bossSpawnTimer = null;
     this.stageTransitionTimer = null;
@@ -277,7 +289,7 @@ export class GameScene extends Phaser.Scene {
     this.magmaHazards = [];
     this.openingShield = null;
     this.meleeHint = null;
-    this.dynamosDestroyed = 0;
+    this.generatorsDestroyed = 0;
     this.idleAdvanceX = this.stageConfig.spawnX;
     this.idleTimerMs = 0;
     this.lastSafePos = {
@@ -306,6 +318,12 @@ export class GameScene extends Phaser.Scene {
         ? new FoundryDecor(this, this.bgFar, this.bgMid, this.stageConfig.worldWidth)
         : null;
     this.tide = this.stageConfig.id === 4 ? new TideEffects(this) : null;
+    this.citadel = this.stageConfig.id === 5 ? new CitadelDecor(this, this.bgFar, this.bgMid, (x,y) => {
+      soundManager.playExplosion(false);
+      this.spawnExplosionFx(x, y, 60);
+      this.cameras.main.shake(120, 0.004);
+    }) : null;
+    this.timeline = this.citadel ? new CitadelTimeline(this.gameClock) : undefined;
     this.createStageGeometry();
     this.createLavaAndHazards();
     this.createCrates();
@@ -408,6 +426,9 @@ export class GameScene extends Phaser.Scene {
     }
     this.player.updatePlayer(now, delta, this.cameraLockX, maxPlayerX, this.tide?.surfaceY);
     if (this.isStageEnding || this.isGameOver || this.isContinueActive) return;
+    this.timeline?.update();
+    this.citadel?.update(now, this.player, this.cameraLockX);
+    if (this.isGameOver || this.isContinueActive) return;
     this.updateLastSafePosition();
     this.waveManager.update(this.player.x);
     this.updateCamera();
@@ -447,6 +468,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    if (this.bastionEntrance?.update(now, this.boss)) this.bastionEntrance = undefined;
+
     const allyList = this.allies.getChildren() as AllyNpc[];
     for (const ally of [...allyList]) {
       if (ally.active) {
@@ -466,9 +489,10 @@ export class GameScene extends Phaser.Scene {
       Phaser.Input.Keyboard.KeyCodes.F2,
       Phaser.Input.Keyboard.KeyCodes.F3,
       Phaser.Input.Keyboard.KeyCodes.F4,
+      Phaser.Input.Keyboard.KeyCodes.F6,
     ]);
 
-    const onF2 = (event: KeyboardEvent): void => {
+    const jumpTo = (stageId: 2 | 5) => (event: KeyboardEvent): void => {
       event.preventDefault();
       if (
         this.runRules.isPractice ||
@@ -483,12 +507,14 @@ export class GameScene extends Phaser.Scene {
           ? this.captureCarryOverState()
           : undefined;
       this.scene.restart({
-        stageId: 2,
+        stageId,
         characterId: this.characterId,
         carryOverState: carryOver,
       });
     };
 
+    const onF2 = jumpTo(2);
+    const onF6 = jumpTo(5);
     const onF3 = (event: KeyboardEvent): void => {
       event.preventDefault();
       if (this.isPaused || this.isContinueActive || this.isTransitioning) {
@@ -516,10 +542,12 @@ export class GameScene extends Phaser.Scene {
       this.scene.start(SCENE_KEYS.CONVOY, data);
     };
 
+    kb.on('keydown-F6', onF6);
     kb.on('keydown-F2', onF2);
     kb.on('keydown-F3', onF3);
     kb.on('keydown-F4', onF4);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      kb.off('keydown-F6', onF6);
       kb.off('keydown-F2', onF2);
       kb.off('keydown-F3', onF3);
       kb.off('keydown-F4', onF4);
@@ -609,8 +637,8 @@ export class GameScene extends Phaser.Scene {
       }
       return;
     }
-    if (this.stageConfig.id === 4) {
-      for (const [x, label] of ABYSS_SIGNS) {
+    if (this.stageConfig.id === 4 || this.stageConfig.id === 5) {
+      for (const [x, label] of this.stageConfig.id === 5 ? CITADEL_SIGNS : ABYSS_SIGNS) {
         createHangingSectorSign(this, x, {
           label,
           theme: x >= this.stageConfig.boss.arenaLeftX ? 'boss' : 'industrial',
@@ -689,7 +717,7 @@ export class GameScene extends Phaser.Scene {
     const volcanic = this.stageConfig.id === 2;
 
     const markWalkableEdge = (x: number, y: number, width: number): void => {
-      if (this.stageConfig.id === 4) return; // Inlaid directly in the brass tiles.
+      if (this.stageConfig.id === 4 || this.citadel) return; // Inlaid in the tiles.
       surfaceEdges.fillStyle(volcanic ? 0xfed7aa : 0xbae6fd, 0.9);
       surfaceEdges.fillRect(x, y, width, 1);
       surfaceEdges.fillStyle(volcanic ? 0x9a3412 : 0x1e3a52, 0.88);
@@ -756,7 +784,7 @@ export class GameScene extends Phaser.Scene {
       ? ASSET_KEYS.MINE_POST
       : this.foundry
         ? ASSET_KEYS.FOUNDRY_POST
-        : ASSET_KEYS.S4_POLE;
+        : this.citadel ? ASSET_KEYS.S5_POLE : ASSET_KEYS.S4_POLE;
     for (const pole of this.stageConfig.scaffoldPoles) {
       this.add
         .tileSprite(pole.x, pole.y, 12, pole.height, poleKey)
@@ -980,6 +1008,10 @@ export class GameScene extends Phaser.Scene {
     const patrol = { patrolMinX, patrolMaxX };
     const waterline = () => this.tide?.surfaceY ?? TIDE.low;
     switch (def.kind) {
+      case 'SNIPER':
+        return new Sniper(this, x, y, this.enemyCallbacks);
+      case 'WALL_TURRET':
+        return new WallTurret(this, x, y, this.enemyCallbacks);
       case 'VOLT_RAY':
         return new VoltRay(this, x, y, this.enemyCallbacks, waterline, patrol);
       case 'DEPTH_MINE':
@@ -1004,6 +1036,9 @@ export class GameScene extends Phaser.Scene {
   private populateStageEntities(): void {
     if (this.tide) {
       for (const x of DYNAMO_SITES) this.enemies.add(new Dynamo(this, x, this.enemyCallbacks));
+    }
+    if (this.citadel) {
+      for (const x of FUEL_SITES) this.enemies.add(new FuelDepot(this, x, this.enemyCallbacks));
     }
     for (const def of this.stageConfig.roamingEnemies) {
       this.enemies.add(this.createEnemy(def));
@@ -1070,6 +1105,7 @@ export class GameScene extends Phaser.Scene {
 
   private createWaveManager(): void {
     this.waveManager = new WaveManager(this, this.stageConfig.waveZones, {
+      schedule: this.timeline?.schedule,
       spawnEnemy: (spawn, lockScrollX) =>
         this.spawnWaveEnemy(spawn, lockScrollX),
       onZoneLocked: zone => {
@@ -1110,14 +1146,43 @@ export class GameScene extends Phaser.Scene {
 
     this.bossSpawnTimer?.remove(false);
     const delay = this.mine ? ENEMY_CONFIG.TERRA_DREADNOUGHT.ENTRY_DELAY_MS : this.tide ? 1900 : 1200;
-    this.bossSpawnTimer = this.time.delayedCall(delay, () => {
+    if (this.citadel) {
+      this.bastionEntrance = new BastionEntrance(
+        this, this.stageConfig.boss.arenaLeftX, this.gameClock.now + delay,
+      );
+    }
+    const spawn = () => {
       if (this.isGameOver || this.isStageEnding || this.boss) return;
       this.spawnStageBoss();
-    });
+    };
+    this.bossSpawnTimer = this.timeline?.schedule(delay, spawn) ?? this.time.delayedCall(delay, spawn);
   }
 
   private spawnStageBoss(): void {
-    if (this.stageConfig.boss.type === 'LEVIATHAN') {
+    if (this.stageConfig.boss.type === 'BASTION_TANK') {
+      const boss = new BastionTank(this, {
+        ...this.enemyCallbacks,
+        hpChanged: (hp, max, angry) => this.emitBossHp(true, hp, max, angry),
+        summon: () => {
+          if (!this.enemies.getChildren().some(e => e instanceof Rifleman && e.active)) {
+            this.spawnWaveEnemy({ kind: 'RIFLEMAN', offsetX: 165, y: 128, patrolMinOffset: 133, patrolMaxOffset: 182 }, this.stageConfig.boss.arenaLeftX);
+          }
+        },
+        critical: (x, y) => {
+          this.sparkEmitter.emitParticleAt(x, y, 8);
+          this.spawnFloatingText(x - 18, y - 24, 'HIT x2', '#ffe375');
+        },
+        blast: (x, y) => {
+          soundManager.playExplosion(true);
+          this.spawnExplosionFx(x, y, 56);
+        },
+      });
+      this.boss = boss;
+      this.enemies.add(boss);
+      boss.forceActivate(this.gameClock.now);
+      this.emitBossHp(true, boss.hp, boss.maxHp, false);
+      this.startSupplyDrops(ENEMY_CONFIG.BASTION.SUPPLY_DROP_INTERVAL_MS);
+    } else if (this.stageConfig.boss.type === 'LEVIATHAN') {
       this.spawnLeviathan();
     } else if (this.stageConfig.boss.type === 'VULCAN_02') {
       this.spawnVulcanBoss();
@@ -1202,36 +1267,34 @@ export class GameScene extends Phaser.Scene {
   private startSupplyDrops(intervalMs: number): void {
     const weaponCycle: PickupKind[] = ['ROCKET', 'LASER', 'SHOTGUN'];
     const fullCycle: PickupKind[] = ['ROCKET', 'LASER', 'BOMB', 'SHOTGUN'];
-    this.bossSupplyEvent = this.time.addEvent({
-      delay: intervalMs,
-      loop: true,
-      callback: () => {
-        if (
-          this.isGameOver ||
-          this.isStageEnding ||
-          !this.boss ||
-          this.boss.getIsDead()
-        ) {
-          return;
-        }
-        const arenaPickups = (this.pickups.getChildren() as Pickup[]).filter(
-          (p) => p.active && p.x >= this.stageConfig.boss.arenaLeftX
-        );
-        if (arenaPickups.length >= 2) {
-          return;
-        }
+    const drop = () => {
+      if (
+        this.isGameOver ||
+        this.isStageEnding ||
+        !this.boss ||
+        this.boss.getIsDead()
+      ) {
+        return;
+      }
+      const arenaPickups = (this.pickups.getChildren() as Pickup[]).filter(
+        (p) => p.active && p.x >= this.stageConfig.boss.arenaLeftX
+      );
+      if (arenaPickups.length >= 2) {
+        return;
+      }
 
-        const onPistol = this.player.getAmmo() === null;
-        const pool = onPistol ? weaponCycle : fullCycle;
-        const kind = pool[this.bossSupplyIndex % pool.length];
-        this.bossSupplyIndex += 1;
+      const onPistol = this.player.getAmmo() === null;
+      const pool = onPistol ? weaponCycle : fullCycle;
+      const kind = pool[this.bossSupplyIndex % pool.length];
+      this.bossSupplyIndex += 1;
 
-        const dropX = this.stageConfig.boss.arenaLeftX + (this.tide ? 122 : 94);
-        const pickup = new Pickup(this, dropX, 42, kind, false);
-        this.pickups.add(pickup);
-        this.spawnFloatingText(dropX, 56, 'SUPPLY DROP!', '#38bdf8');
-      },
-    });
+      const dropX = this.stageConfig.boss.arenaLeftX + (this.tide ? 122 : 94);
+      const pickup = new Pickup(this, dropX, 42, kind, false);
+      this.pickups.add(pickup);
+      this.spawnFloatingText(dropX, 56, 'SUPPLY DROP!', '#38bdf8');
+    };
+    this.bossSupplyEvent = this.timeline?.schedule(intervalMs, drop, intervalMs) ??
+      this.time.addEvent({ delay: intervalMs, loop: true, callback: drop });
   }
 
   private spawnVulcanBoss(): void {
@@ -2525,7 +2588,7 @@ export class GameScene extends Phaser.Scene {
           enemy instanceof SpiderDrone ||
           enemy instanceof VoltRay ||
           enemy instanceof DepthMine ||
-          enemy instanceof Dynamo
+          enemy instanceof Dynamo || enemy instanceof FuelDepot || enemy instanceof Sniper
         )
       ) {
         continue;
@@ -2656,9 +2719,10 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (enemy instanceof Dynamo) {
-      const count = ++this.dynamosDestroyed;
-      const total = DYNAMO_SITES.length;
+    if (enemy instanceof Dynamo || enemy instanceof FuelDepot) {
+      const count = ++this.generatorsDestroyed;
+      const fuel = enemy instanceof FuelDepot;
+      const total = fuel ? FUEL_SITES.length : DYNAMO_SITES.length;
       const complete = count === total;
       if (complete) {
         this.player.addLife();
@@ -2666,7 +2730,7 @@ export class GameScene extends Phaser.Scene {
       }
       const left = this.cameras.main.scrollX;
       const textX = Phaser.Math.Clamp(ex, left + 62, left + GAME_CONFIG.WIDTH - 62);
-      this.spawnFloatingText(textX, ey - 32, `DINAMOS ${count}/${total}${complete ? '  1UP!' : ''}`, '#67e8f9');
+      this.spawnFloatingText(textX, ey - 32, `${fuel ? 'DEPOSITOS' : 'DINAMOS'} ${count}/${total}${complete ? '  1UP!' : ''}`, fuel ? '#ffde87' : '#67e8f9');
     }
 
     if (enemy instanceof MechWalker) {
@@ -2674,7 +2738,7 @@ export class GameScene extends Phaser.Scene {
       this.spawnChainedExplosions(ex, ey);
     } else {
       soundManager.playExplosion(false);
-      this.spawnExplosionFx(ex, ey, 32);
+      this.spawnExplosionFx(ex, ey, enemy instanceof FuelDepot ? 64 : 32);
       this.cameras.main.shake(
         CAMERA_CONFIG.CRATE_SHAKE_DURATION_MS,
         CAMERA_CONFIG.CRATE_SHAKE_INTENSITY
@@ -2717,6 +2781,9 @@ export class GameScene extends Phaser.Scene {
     this.spawnFloatingText(bx - 12, by - 24, `+${scoreValue}`, '#fbbf24');
     this.emitHudState();
 
+    if (defeatedBoss instanceof BastionTank) {
+      wreckBastion(this, defeatedBoss, this.sparkEmitter, this.smokeEmitter);
+    }
     if (defeatedBoss instanceof TerraDreadnought) {
       const hull = this.add.image(bx, GAME_CONFIG.GROUND_Y, ASSET_KEYS.MINE_WRECK)
         .setOrigin(0.5,1).setDepth(DEPTHS.ENEMIES);
@@ -2784,6 +2851,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     const nextStageId = this.stageConfig.nextStageId;
+    this.tide?.drain();
     if (nextStageId === null) {
       this.finishCampaign();
       return;
@@ -2795,7 +2863,6 @@ export class GameScene extends Phaser.Scene {
 
   private finishCampaign(): void {
     this.isTransitioning = true;
-    this.tide?.drain();
     this.bgFar.clearTint();
     this.bgMid.clearTint();
     soundManager.stopMusic();
@@ -2834,7 +2901,7 @@ export class GameScene extends Phaser.Scene {
   private presentStageClearTally(nextStageId: CampaignNextStageId): void {
     const nextStageName = nextStageId === 3
       ? 'STAGE 3-1 — ARMORED CONVOY'
-      : `${getStageConfig(2).name} — ${getStageConfig(2).subtitle}`;
+      : `${getStageConfig(nextStageId).name} — ${getStageConfig(nextStageId).subtitle}`;
     const tally = buildStageTally(this.buildCurrentStageTallyInput());
 
     this.stageBonusGuard = createStageBonusGuard(this.score);
@@ -3340,7 +3407,7 @@ export class GameScene extends Phaser.Scene {
       bombs: this.player.getBombs(),
       sonar: this.tide?.submerged,
       elapsedSeconds: getElapsedSeconds(this.gameClock.now),
-      stage: this.stageConfig.name,
+      stage: this.citadel ? formatStageCode(this.stageConfig.id) : this.stageConfig.name,
       isGameOver: this.isGameOver,
       muted: soundManager.isMuted(),
       characterId: this.characterId,

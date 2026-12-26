@@ -1,0 +1,281 @@
+"""Build the final front from registered paintings and native pixel details."""
+from math import sin
+from pathlib import Path
+from random import Random
+
+from PIL import Image, ImageDraw
+from bastion_art import build_bastion
+from front_units import build_units
+from terra_art import silhouette, cut
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / 'art-src'
+OUT = ROOT / 'public/assets/citadel'
+OUT.mkdir(exist_ok=True)
+NEAREST = Image.Resampling.NEAREST
+INK = '#17141a'
+rng = Random(51)
+
+
+def canvas(w, h):
+    return Image.new('RGBA', (w, h))
+
+
+def save(name, image):
+    image.save(OUT / (name + '.png'), optimize=True)
+
+
+def sheet(name, frames):
+    w, h = frames[0].size
+    strip = canvas(w * len(frames), h)
+    for i, frame in enumerate(frames):
+        strip.alpha_composite(silhouette(frame), (w*i, 0))
+    save(name, strip)
+
+
+def sprite(name):
+    return Image.open(ART / ('front-' + name + '.png')).convert('RGBA')
+
+
+props = sprite('props')
+bounds = [(0,110,488,296), (512,25,1022,299), (1050,25,1535,299),
+          (0,350,512,672), (620,309,915,685), (1026,440,1536,667),
+          (12,740,482,994), (492,696,1024,997), (1040,710,1510,996)]
+
+
+def prop(index, w, h):
+    # Trace the damaged roof lines so the source's translucent dust cannot
+    # become an opaque box when the parallax layer is keyed.
+    outlines = {
+        1: [(516,288),(519,219),(531,218),(541,152),(607,141),(649,101),(697,85),
+            (703,48),(894,36),(1006,52),(1015,228),(981,238),(1016,287)],
+        3: [(0,627),(48,480),(164,442),(233,419),(288,360),(455,456),(490,531),
+            (512,663),(0,669)],
+        7: [(495,992),(501,917),(562,872),(511,826),(572,754),(572,698),(622,698),
+            (629,754),(682,727),(760,816),(841,827),(907,739),(995,816),
+            (967,830),(995,913),(1020,955),(1020,992)],
+    }
+    part = (cut(props,outlines[index]) if index in outlines else props).crop(bounds[index])
+    part.putalpha(part.getchannel('A').point(lambda a: 255 if a>195 else 0))
+    box = part.getchannel('A').point(lambda a: 255 if a > 140 else 0).getbbox()
+    return part.crop(box).resize((w, h), NEAREST)
+
+
+def landscape():
+    # The full camera travel samples [0,1430] and [0,2856] respectively.
+    sky = sprite('valley').resize((1440,270), NEAREST)
+    sky = sky.convert('RGB').quantize(192, dither=Image.Dither.NONE).convert('RGBA')
+    # Lift the two aircraft out of the painted valley before scrolling it.
+    flight = canvas(106,18)
+    for x in range(442,548):
+        for y in range(57,75):
+            color = sky.getpixel((x,y))
+            if color[0] < 145:
+                flight.putpixel((x-442,y-57), color)
+    # Replace complete scanlines so the antialiased edge of a wing cannot
+    # leave a second, stationary formation in the clouds.
+    for left, right, top, bottom in [(442,504,58,67),(500,548,68,75)]:
+        for x in range(left,right):
+            for y in range(top,bottom):
+                source = top-1 if (y-top)*2+(x%2) < bottom-top else bottom
+                sky.putpixel((x,y), sky.getpixel((x,source)))
+    save('flight', flight)
+    save('far', sky)
+    mid = canvas(2880,270)
+    d = ImageDraw.Draw(mid)
+    # A heaped earth parapet, a field telephone line, barbed wire and shell craters.
+    for x in range(mid.width):
+        y = round(217 + 5*sin(x/47) - 3*sin(x/17)) + rng.randrange(6)
+        d.line((x,y,x,269), '#292326')
+        for i in range(4):
+            v = y + rng.randrange(17)
+            d.line((x,v,x+rng.randint(1,6),v),rng.choice(['#15141b','#463632','#665242']))
+    for x in range(0,2880,50):
+        y = 192 + rng.randrange(11)
+        d.line((x,y,x+6,219),INK,4)
+        d.line((x,y,x+5,218),'#7c5537')
+        for v in [199,207]:
+            for k in range(0,50,5):
+                h = round(3*sin(k/16))
+                d.line((x+k,v+h,x+k+5,v+round(3*sin((k+5)/16))),INK)
+                if k%10==0:
+                    d.line((x+k-1,v+h-2,x+k+2,v+h+2),INK)
+    for x,y in [(333,101),(1150,96),(2045,82),(2600,123)]:
+        for u,v in [(x,y),(x+172,y+21)]:
+            d.line((u,v,u+3,226),INK,5)
+            d.line((u-1,v,u+2,226),'#816147',2)
+            for dy in (6,17):
+                d.line((u-12,v+dy,u+12,v+dy),INK,3)
+                for dx in (-10,10):
+                    d.line((u+dx,v+dy,u+dx,v+dy-5),'#47423b',3)
+        for offset in (3,14):
+            d.line([(x+i,y+offset+int(i*21/172+23*sin(i/55))) for i in range(173)],INK)
+    # Riveted side girders on the field crossing above the ruined railway.
+    for x in range(1430, 1870, 55):
+        for a,b in [(188,238),(238,188)]:
+            d.line((x,a,x+55,b),INK,7)
+            d.line((x,a,x+55,b),'#473e38',4)
+            d.line((x,a-1,x+55,b-1),'#916443')
+        d.line((x,188,x,238),INK,7)
+        d.line((x,188,x,238),'#544a42',4)
+        d.line((x-2,188,x-2,238),'#a58260')
+        d.rectangle((x,185,x+55,193),'#423837',INK)
+        d.line((x,186,x+55,186),'#a48566')
+        d.line((x,191,x+55,191),'#2b2526')
+        for dx in range(4,55,9):
+            d.point((x+dx,188),'#d5a874')
+            d.point((x+dx,189),INK)
+    for x,index,w,h in [
+        (198,5,134,53),(400,4,86,121),(532,0,103,31),(655,1,171,89),
+        (862,7,143,92),(1010,3,170,101),(1178,0,130,42),(1349,1,126,64),
+        (1495,5,108,49),(1672,5,148,56),(1867,7,147,89),(2100,2,165,94),
+        (2286,4,115,154),(2430,0,142,44),(2580,2,201,105),(2770,5,119,51),
+    ]:
+        mid.alpha_composite(prop(index,w,h),(x,239-h))
+    for x in (96,310,504,641,811,924,1255,1483,1620,1834,2060,2201,2373,2536,2748):
+        mid.alpha_composite(prop(0,107,31),(x,215))
+    # Keep recesses cooler and quieter than the playable deck.
+    mid.putalpha(mid.getchannel('A').point(lambda a: 255 if a>128 else 0))
+    save('mid', mid)
+
+    # Reuse the mine's actual rock and girders around the opening to daylight.
+    bg = OUT.parent / 'backgrounds'
+    cave = Image.open(bg / 'stage1_far.png').convert('RGBA')
+    cave = cave.resize((480,270), NEAREST)
+    cave.alpha_composite(Image.open(bg / 'stage1_mid.png').convert('RGBA').resize((480,270), NEAREST))
+    edge = [(0,0),(420,0),(410,29),(352,44),(336,62),(292,54),(253,74),
+            (231,70),(211,92),(194,119),(193,157),(165,177),(168,197),(180,238),(0,238)]
+    cave = cut(cave,edge)
+    d = ImageDraw.Draw(cave)
+    d.line(edge[2:-1],INK,5)
+    for a,b in zip(edge[2:-2],edge[3:-1]):
+        x,y = a
+        count = max(2, int(max(abs(a[0]-b[0]),abs(a[1]-b[1])) / 8))
+        for i in range(count):
+            u = int(x+(b[0]-x)*i/count)
+            v = int(y+(b[1]-y)*i/count)
+            h = rng.randrange(4,16)
+            d.polygon([(u-8,v-6),(u+1,v-8),(u+4,v+3),(u-4,v+h),(u-11,v+2)],
+                      rng.choice(['#342b28','#282429','#423630']),INK)
+            d.polygon([(u-8,v-5),(u-2,v-6),(u,v-1),(u-5,v+4)],'#453c37')
+            d.polygon([(u-4,v+1),(u+2,v-1),(u+3,v+3),(u-4,v+h-2)],'#564237')
+            d.line([(u-4,v+h-2),(u-1,v+h//2),(u+3,v+2)],'#b07343')
+            d.line((u+3,v+2,u+2,v-3),'#87654a')
+            for j in range(7):
+                d.point((u-8+(j*7+h)%10,v-4+(j*5+h)%8),INK if j%3 else '#80604b')
+    save('exit',cave)
+
+
+def deck():
+    ground = canvas(128,32)
+    d = ImageDraw.Draw(ground)
+    d.rectangle((0,0,127,31),'#1b171a')
+    for y in range(0,32,6):
+        for x in range(-12,128,8):
+            u = x+rng.randrange(6)
+            w = rng.randint(5,14)
+            d.polygon([(u,y+2),(u+3,y),(u+w,y+1),(u+w-1,y+5),(u+3,y+6)],
+                      rng.choice(['#564537','#3d332f','#453933','#342a27']),INK)
+            d.line((u+1,y+2,u+6,y+1),'#79624a')
+    for x in range(0,128,16):
+        d.rectangle((x,0,x+15,7),'#856546',INK)
+        d.line((x+1,1,x+14,1),'#ffd28a')
+        for _ in range(11):
+            u,v = x+rng.randrange(13),rng.randint(2,6)
+            d.line((u,v,u+3,v),rng.choice(['#4c392c','#b18655','#664a34']))
+        d.point((x+3,4),INK)
+    save('ground',ground)
+    wood = canvas(64,12)
+    d = ImageDraw.Draw(wood)
+    d.rectangle((0,0,63,11),INK)
+    for x in (0,32):
+        d.rectangle((x,1,x+30,8),'#805135')
+        for _ in range(26):
+            u,v=x+rng.randrange(26),rng.randrange(2,9)
+            d.line((u,v,u+5,v),rng.choice(['#a1744a','#563c2c','#51362b']))
+        d.line((x,0,x+31,0),'#ffdb91')
+        d.line((x,9,x+30,9),'#4e372d')
+        for u in (x+4,x+26):
+            d.rectangle((u,1,u+3,10),'#403839',INK)
+            d.point((u+1,3),'#fed793')
+    # Steel corner braces, notched flanges and paired brass fasteners.
+    for x in (0,32):
+        d.line((x,9,x+31,9),'#201d26')
+        for i in range(4):
+            u = x+9+i*4
+            d.line((u,6,u+2,3),'#36292c',2)
+            d.line((u,5,u+2,2),'#db974c')
+        for u in (x+2,x+25):
+            d.polygon([(u,1),(u+4,1),(u+4,8),(u+2,11),(u,8)],'#52505a',INK)
+            d.line((u+1,2,u+1,7),'#a9a39b')
+            for y in (3,7):
+                d.point((u+2,y),'#ffe498')
+                d.point((u+2,y+1),INK)
+    save('platform',wood)
+    post = canvas(12,32)
+    d = ImageDraw.Draw(post)
+    d.rectangle((1,0,10,31),'#533f32',INK)
+    for x in range(2,10):
+        for _ in range(5):
+            y = rng.randrange(30)
+            d.line((x,y,x,y+rng.randrange(2,10)),rng.choice(['#976c47','#413028','#634331']))
+    d.rectangle((0,8,11,14),'#50463c',INK)
+    d.line((1,9,10,9),'#9a927a')
+    d.rectangle((5,10,7,12),INK)
+    d.point((5,10),'#dcc890')
+    d.line((2,0,2,31),'#b38962')
+    d.line((9,0,9,31),'#372931')
+    for y in (8,24):
+        d.rectangle((0,y,11,y+6),'#424150',INK)
+        d.line((1,y+1,10,y+1),'#969097')
+        d.line((1,y+5,10,y+5),'#282536')
+        for x in (2,8):
+            d.rectangle((x,y+2,x+1,y+4),INK)
+            d.point((x,y+2),'#ffd49a')
+    save('pole',post)
+    shell = canvas(10,19)
+    d = ImageDraw.Draw(shell)
+    d.polygon([(2,1),(7,1),(6,5),(8,8),(7,14),(5,18),(2,14),(1,8),(3,5)],'#554b32',INK)
+    d.line((3,7,3,13),'#ffe197')
+    d.line((2,13,7,13),'#ed7038')
+    save('shell',shell)
+
+
+def equipment():
+    flags = []
+    for i in range(6):
+        flag = canvas(36,20)
+        d = ImageDraw.Draw(flag)
+        for u in range(33):
+            x = 34-u
+            wave = sin(u*.31-i*1.047)
+            y = 4+round(u*.1*wave)
+            length = 12-max(0,u-24)//2
+            shade = int(1.5+wave*1.49)
+            d.line((x,y,x,y+length),INK)
+            d.line((x,y+1,x,y+length-1),['#731e30','#ac2c29','#d64c30'][shade])
+            d.point((x,y+1),'#ff9361')
+            for v in range(2,length-1):
+                if u-abs(v-6) in (7,8,14,15):
+                    d.point((x,y+v),['#a66b4a','#ebae63','#ffe793'][shade])
+            if u>25:
+                d.line((x,y+4,x,y+5),(0,0,0,0))
+        flags.append(flag)
+    sheet('pennant',flags)
+    drums = []
+    for i in range(4):
+        frame = canvas(72,52)
+        frame.alpha_composite(prop(6,70,45),(1,6))
+        d = ImageDraw.Draw(frame)
+        d.line((39,26,43,26),['#e99c38','#f9c54f','#ffe991','#ffb33e'][i],2)
+        d.line((41,26,40,22-i),'#fff9bd')
+        drums.append(frame)
+    sheet('fuel', drums)
+    build_units(OUT.parent / 'sprites', sheet, save)
+
+
+if __name__ == '__main__':
+    landscape()
+    deck()
+    equipment()
+    build_bastion(sprite('tank'), save, sheet)

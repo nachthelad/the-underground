@@ -1,5 +1,5 @@
-import { ASSET_KEYS } from './assets';
-import { CRATE_MAX_HP, getCrateHitDamage } from '../systems/crateDamage';
+import { ASSET_KEYS } from './assets.ts';
+import { CRATE_MAX_HP, getCrateHitDamage } from '../systems/crateDamage.ts';
 
 export { getCrateHitDamage };
 
@@ -56,6 +56,10 @@ export const ENEMY_CONFIG = {
   VOLT_RAY: { HP: 4, SCORE: 600 },
   DEPTH_MINE: { HP: 5, SCORE: 700 },
   DYNAMO: { HP: 12, SCORE: 800 },
+  SNIPER: { HP: 4, SCORE: 700 },
+  WALL_TURRET: { HP: 6, SCORE: 800 },
+  FUEL: { HP: 10, SCORE: 900 },
+  BASTION: { NAME: 'BASTION 05', HP: 270, SCORE: 20000, SUPPLY_DROP_INTERVAL_MS: 9400 },
   LEVIATHAN: {
     NAME: 'LEVIATHAN',
     HP: 150,

@@ -17,10 +17,12 @@ Ideas y features planificadas para futuras iteraciones (post-implementación de 
 
 - [ ] **2do personaje jugable (`slot_2` en `src/config/characters.ts`)**: aprovechar la arquitectura ya armada (`CharacterSelectScene` + `stats`) para sumar un personaje más ágil (mayor velocidad/salto o doble salto, menor armadura o distinta arma base).
 - [x] **Stage 3 — El Convoy**. Abordajes, soldados con propulsores y combate contra la locomotora.
-- [x] **Stage 4 — Ciudad Sumergida**. Cuatro zonas con mareas, natación, pulso sónico, dínamos y combate final contra Leviathan.
+- [x] **Stage 4 — Ciudad Sumergida**. Cuatro zonas con mareas, natación, pulso sónico, dínamos y combate contra Leviathan y salida a la superficie.
+- [x] **Stage 5 — Último Frente**. Salí del túnel, cruzá las trincheras y el puente bajo fuego de mortero y destruí los cuatro depósitos de combustible para ganar una vida. Las ametralladoras giran y fijan la mira antes de cada ráfaga. El blindado Bastión 05 avanza y dispara salvas de hasta tres proyectiles que atraviesan las plataformas.
+- [ ] **Posible expansión — Ciudadela Orbital**. Prototipo conservado en la rama `codex/orbital-citadel` y en el [PR #14](https://github.com/nachthelad/the-underground/pull/14), fuera de la campaña principal.
 - [ ] **Otras ideas de enemigos**
-  - **Sniper / Lanzagranadas en plataformas elevadas** (para explotar `aim_up` y `jump_up`).
-  - **Torreta de techo/pared** y/o **enemigo kamikaze rápido** para variar el ritmo entre `ShieldTrooper` y `SpiderDrone`.
+  - **Lanzagranadas en plataformas elevadas** (para explotar `aim_up` y `jump_up`).
+  - **Enemigo kamikaze rápido** para variar el ritmo entre `ShieldTrooper` y `SpiderDrone`.
 - [ ] **Nuevas armas**:
   - **Heavy Machine Gun (HMG)**: ráfaga rápida con ligera dispersión.
   - **Flamethrower**: corto alcance, daño continuo que atraviesa escudos.

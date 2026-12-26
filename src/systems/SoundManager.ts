@@ -1,7 +1,7 @@
 import type { WeaponId } from '../config/weapons';
 import { audioSettings } from './AudioSettings.ts';
 
-export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'boss' | 'victory';
+export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5' | 'boss' | 'victory';
 
 interface MusicPattern {
   readonly bpm: number;
@@ -21,6 +21,9 @@ interface MusicPattern {
 const MUSIC_VOLUME = 0.2;
 const LOOKAHEAD_MS = 40;
 const SCHEDULE_AHEAD_SEC = 0.14;
+const BASTION_SFX_INTERVAL_MS = {
+  tracks: 145, ram: 420, cannon: 150, burst: 55, breach: 90, vent: 400,
+} as const;
 
 const MUSIC_PATTERNS: Record<MusicTrackId, MusicPattern> = {
   // Atmospheric dark subterranean synth arpeggio (D minor, 104 BPM)
@@ -143,6 +146,25 @@ const MUSIC_PATTERNS: Record<MusicTrackId, MusicPattern> = {
       1, 0, 3, 3, 0, 1, 2, 0, 3, 1, 0, 3,  1, 0, 3, 3, 0, 1, 2, 0, 3, 3, 0, 3,
       1, 0, 3, 3, 0, 1, 2, 0, 3, 1, 0, 3,  1, 0, 3, 1, 0, 3, 2, 0, 2, 2, 3, 2,
     ],
+  },
+
+  // Last Front, F# minor. Low brass and a marching snare.
+  stage5: {
+    bpm: 134, leadWave: 'sawtooth', bassWave: 'triangle',
+    leadVol: 0.21, bassVol: 0.4, drumVol: 0.28,
+    lead: [
+      54,0,61,0,66,0,0,66, 69,0,68,0,66,0,61,0,
+      62,0,0,62,66,0,69,0, 73,0,0,0,69,0,66,0,
+      59,0,66,0,71,0,0,71, 74,0,73,0,71,0,66,0,
+      68,0,0,65,61,0,68,0, 73,0,71,0,68,0,65,0,
+    ],
+    bass: [
+      30,0,42,30,0,37,42,0, 30,0,42,30,0,37,42,0,
+      38,0,45,38,0,33,45,0, 38,0,45,38,0,33,45,0,
+      35,0,47,35,0,42,47,0, 35,0,47,35,0,42,47,0,
+      37,0,49,37,0,44,49,0, 37,0,44,37,41,44,49,0,
+    ],
+    drums: Array(4).fill([1,0,3,0,2,0,2,2, 1,0,3,0,2,2,3,2]).flat(),
   },
 
   // High-intensity boss battle ostinato (C minor chromatic, 168 BPM)
@@ -991,6 +1013,63 @@ export class SoundManager {
     if (!ctx) return;
     this.playTone(ctx, 'sawtooth', 880, 100, 0.24, 0.09, ctx.currentTime);
     this.playNoise(ctx, 0.32, 0.1, 1950, 'bandpass', ctx.currentTime);
+  }
+
+  public playCitadel(kind: 'incoming' | 'bolt' | 'wind' | 'burst'): void {
+    const ctx = this.getThrottledContext('citadel-' + kind, kind === 'burst' ? 70 : 220);
+    if (!ctx) return;
+    if (kind === 'wind') this.playNoise(ctx, 0.8, 0.13, 1350, 'bandpass', ctx.currentTime);
+    else if (kind === 'incoming') this.playTone(ctx, 'sine', 1280, 240, 1.25, 0.09, ctx.currentTime);
+    else if (kind === 'burst') {
+      this.playNoise(ctx, 0.11, 0.18, 1900, 'lowpass', ctx.currentTime);
+      this.playTone(ctx, 'triangle', 160, 46, 0.09, 0.19, ctx.currentTime);
+    } else {
+      this.playNoise(ctx, 0.08, 0.15, 2450, 'bandpass', ctx.currentTime);
+      this.playNoise(ctx, 0.09, 0.11, 1420, 'bandpass', ctx.currentTime + 0.14);
+    }
+  }
+
+  public playBastion(kind: keyof typeof BASTION_SFX_INTERVAL_MS): void {
+    // Keep the two guns independent during a siege. Consecutive shells are
+    // 260 ms apart, while the coaxial gun fires every 100 ms.
+    const ctx = this.getThrottledContext('bastion-' + kind, BASTION_SFX_INTERVAL_MS[kind]);
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (kind === 'tracks') {
+      // Each engine pulse carries a pair of tread links. Short tails let
+      // the tank fall silent on pause, destruction or a stationary reload.
+      this.playTone(ctx, 'sawtooth', 58, 39, 0.24, 0.065, t);
+      this.playNoise(ctx, 0.12, 0.11, 530, 'lowpass', t);
+      this.playNoise(ctx, 0.06, 0.055, 1470, 'bandpass', t + 0.068);
+    } else if (kind === 'ram') {
+      this.playTone(ctx, 'sawtooth', 49, 154, 0.48, 0.12, t);
+      this.playTone(ctx, 'sawtooth', 78, 186, 0.32, 0.065, t + 0.14);
+      this.playNoise(ctx, 0.32, 0.13, 920, 'bandpass', t + 0.18);
+    } else if (kind === 'cannon') {
+      // Sharp report, pressure wave, then the breech sliding home.
+      this.playNoise(ctx, 0.09, 0.21, 2600, 'bandpass', t);
+      this.playTone(ctx, 'triangle', 126, 32, 0.44, 0.26, t + 0.008);
+      this.playNoise(ctx, 0.48, 0.27, 680, 'lowpass', t + 0.012);
+      this.playNoise(ctx, 0.08, 0.105, 1650, 'bandpass', t + 0.165);
+      this.playTone(ctx, 'square', 370, 149, 0.065, 0.05, t + 0.176);
+    } else if (kind === 'burst') {
+      this.playNoise(ctx, 0.085, 0.19, 2950, 'lowpass', t);
+      this.playTone(ctx, 'triangle', 228, 68, 0.11, 0.16, t);
+      this.playNoise(ctx, 0.04, 0.075, 1770, 'bandpass', t + 0.058);
+    } else if (kind === 'vent') {
+      // Latch release followed by a short pressure hiss.
+      this.playTone(ctx, 'square', 460, 180, 0.07, 0.07, t);
+      this.playNoise(ctx, 0.54, 0.105, 3500, 'highpass', t + 0.04);
+      this.playNoise(ctx, 0.36, 0.115, 1200, 'bandpass', t + 0.13);
+    } else {
+      // The explosion is handled by the scene. Layer torn steel and
+      // loose armor fragments above it so the phase change cuts through.
+      this.playNoise(ctx, 0.32, 0.14, 3200, 'highpass', t);
+      this.playTone(ctx, 'sawtooth', 1160, 205, 0.29, 0.075, t + 0.026);
+      this.playTone(ctx, 'triangle', 1780, 1130, 0.18, 0.08, t + 0.11);
+      this.playNoise(ctx, 0.13, 0.13, 930, 'bandpass', t + 0.26);
+      this.playTone(ctx, 'square', 560, 138, 0.105, 0.065, t + 0.27);
+    }
   }
 
   public playSonar(): void {
