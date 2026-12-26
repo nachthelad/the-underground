@@ -62,7 +62,7 @@ export class TerraDreadnought extends Enemy {
   private ramAt = -1;
   private ramPending = false;
   private coreOpen = false;
-  private brake = false;
+  private ramPhase: 'warning' | 'advancing' | 'braking' = 'warning';
   private chargeAt = 0;
   private entryAt = 0;
 
@@ -255,8 +255,11 @@ export class TerraDreadnought extends Enemy {
         this.fxGraphics.lineStyle(2,0xffda70).lineBetween(dx,y-5,dx-6,y).lineBetween(dx-6,y,dx,y+5);
       }
       this.fxGraphics.fillStyle(0xff3800,0.7).fillCircle(this.x + TERRA_PORTS.beam.x, this.y + TERRA_PORTS.beam.y, 6+age/95);
-    } else if (!this.brake && age>=1660) {
-      this.brake=true;
+    } else if (advancing && this.ramPhase === 'warning') {
+      this.ramPhase = 'advancing';
+      soundManager.playTankRam();
+    } else if (this.ramPhase !== 'braking' && age>=1660) {
+      this.ramPhase = 'braking';
       soundManager.playMachinery('vent');
       this.scene.cameras.main.shake(180,0.009);
       for (let i=0;i<8;i++) this.callbacks.onSmoke?.(this.x-57,this.y-i*3);
@@ -465,7 +468,7 @@ export class TerraDreadnought extends Enemy {
     if (this.ramPending) {
       this.ramPending = false;
       this.ramAt=time;
-      this.brake=false;
+      this.ramPhase = 'warning';
       soundManager.playMachinery('alarm');
       return;
     }
@@ -518,6 +521,7 @@ export class TerraDreadnought extends Enemy {
         : Phaser.Math.Clamp(rawAngle, minAngle, maxAngle);
 
     this.callbacks.onFire({
+      sound: 'cannon',
       x: muzzleX,
       y: muzzleY,
       angleRad: clampedAngle,

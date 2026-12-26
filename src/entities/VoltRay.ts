@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ANIM_KEYS, ASSET_KEYS } from '../config/assets';
 import { DEPTHS, ENEMY_CONFIG, GAME_CONFIG, TEXTURE_KEYS } from '../config/constants';
 import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
+import { soundManager } from '../systems/SoundManager';
 import { Enemy, type EnemyCallbacks } from './Enemy';
 import type { Player } from './Player';
 
@@ -115,6 +116,7 @@ export class VoltRay extends Enemy {
         return;
       }
       this.aiState = 'dive';
+      soundManager.playAttack('dive');
       this.setChargeTint(0);
       this.dealsContactDamage = true;
       this.nextActionAt = time + (distance / DIVE_SPEED) * 1000 + 100;

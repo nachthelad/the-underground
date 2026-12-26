@@ -229,12 +229,13 @@ export class BastionTank extends Enemy {
     }
     if (!this.fired) {
       this.fired = true;
-      if (a.kind === 'ram') soundManager.playBastion('ram');
+      if (a.kind === 'ram') soundManager.playTankRam();
       if (a.kind === 'summon') this.hooks.summon();
       if (a.kind === 'fan') {
         this.rig.fireBurst(now);
         for (const angle of FAN)
           this.hooks.onFire({
+            sound: 'burst',
             x,
             y,
             angleRad: Math.PI + angle,
@@ -250,6 +251,7 @@ export class BastionTank extends Enemy {
       while (this.rounds < roundsDue(elapsed)) {
         this.rounds++;
         this.hooks.onFire({
+          sound: 'burst',
           x,
           y,
           angleRad: Math.PI,

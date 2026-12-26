@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ANIM_KEYS, ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import { DEPTHS, ENEMY_CONFIG, TEXTURE_KEYS } from '../config/constants';
 import { RIFLEMAN_MELEE, isInRiflemanMeleeArc } from '../systems/riflemanMelee';
+import { soundManager } from '../systems/SoundManager';
 import { applyAnchoredHitbox, hasTextureFrame, safePlay } from '../utils/spriteHelpers';
 import { Enemy, type EnemyCallbacks } from './Enemy';
 import type { Player } from './Player';
@@ -133,6 +134,7 @@ export class Rifleman extends Enemy {
       this.meleeWindup = null;
       this.meleeSwingUntil = time + RIFLEMAN_MELEE.SWING_MS;
       this.nextMeleeAt = time + RIFLEMAN_MELEE.COOLDOWN_MS;
+      soundManager.playAttack('strike');
       if (isInRiflemanMeleeArc(dx, dy, facing)) {
         player.takeHit(time, this.x);
       }
@@ -221,6 +223,7 @@ export class Rifleman extends Enemy {
       this.telegraphUntil = 0;
       this.callbacks.onFire({
         ...this.muzzlePosition(),
+        sound: 'rifle',
         angleRad: this.facing === 1 ? 0 : Math.PI,
         speed: cfg.BULLET_SPEED,
         textureKey: TEXTURE_KEYS.ENEMY_BULLET,

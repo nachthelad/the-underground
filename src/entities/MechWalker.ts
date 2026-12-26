@@ -176,7 +176,7 @@ export class MechWalker extends Enemy {
         .setDepth(DEPTHS.FX).setFlipX(this.flipX);
       safePlay(this.shock,ANIM_KEYS.MINE_SHOCK);
       this.scene.cameras.main.shake(150,0.009);
-      soundManager.playMachinery('step');
+      soundManager.playAttack('stomp');
       this.aiState='stride';
       this.nextActionAt=time+1600;
     }
@@ -350,6 +350,7 @@ export class MechWalker extends Enemy {
     const angleRad = baseAngle + Phaser.Math.DegToRad(spreadDeg);
 
     this.callbacks.onFire({
+      sound: 'walker',
       x: muzzleX,
       y: muzzleY,
       angleRad,

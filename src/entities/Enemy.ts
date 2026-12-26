@@ -5,6 +5,7 @@ import {
   GAME_CONFIG,
 } from '../config/constants';
 import type { Player } from './Player';
+import type { EnemyShot } from '../systems/CombatSamples';
 
 export type DamageKind = 'bullet' | 'pellet' | 'rocket' | 'laser' | 'explosion' | 'melee';
 
@@ -19,6 +20,7 @@ export interface DamageSource {
 export type HitResult = 'damaged' | 'killed' | 'blocked' | 'ignored';
 
 export interface EnemyFireRequest {
+  sound: EnemyShot;
   x: number;
   y: number;
   angleRad: number;

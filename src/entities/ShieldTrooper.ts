@@ -200,6 +200,7 @@ export class ShieldTrooper extends Enemy {
       const angleRad = this.facing === 1 ? 0 : Math.PI;
 
       this.callbacks.onFire({
+        sound: 'sidearm',
         x: muzzleX,
         y: muzzleY,
         angleRad,

@@ -1,5 +1,6 @@
 import type { WeaponId } from '../config/weapons';
 import { audioSettings } from './AudioSettings.ts';
+import { CombatSamples, type EnemyShot } from './CombatSamples.ts';
 
 export type MusicTrackId = 'title' | 'stage1' | 'stage2' | 'stage3' | 'stage4' | 'stage5' | 'boss' | 'victory';
 
@@ -22,7 +23,7 @@ const MUSIC_VOLUME = 0.2;
 const LOOKAHEAD_MS = 40;
 const SCHEDULE_AHEAD_SEC = 0.14;
 const BASTION_SFX_INTERVAL_MS = {
-  tracks: 145, ram: 420, cannon: 150, burst: 55, breach: 90, vent: 400,
+  tracks: 145, cannon: 150, burst: 55, breach: 90, vent: 400,
 } as const;
 
 const MUSIC_PATTERNS: Record<MusicTrackId, MusicPattern> = {
@@ -217,7 +218,7 @@ function midiToFreq(midi: number): number {
 }
 
 /**
- * Lightweight 16-bit procedural retro synthesizer + BGM sequencer using pure Web Audio API.
+ * Web Audio combat samples, procedural fallback voices and BGM sequencer.
  * Includes per-sound cooldown throttling and a dynamics compressor so
  * simultaneous explosions/ricochets never clip or distort.
  */
@@ -226,6 +227,7 @@ export class SoundManager {
   private masterOut: AudioNode | null = null;
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+  private combat?: CombatSamples;
   private noiseBuffer: AudioBuffer | null = null;
   private sfxMuted: boolean;
   private musicMuted: boolean;
@@ -246,6 +248,7 @@ export class SoundManager {
       this.sfxVolume = state.sfxVolume;
       this.musicMuted = state.musicMuted;
       this.sfxMuted = state.sfxMuted;
+      if (this.sfxMuted) this.combat?.stopAll();
       this.syncMusicGain();
       this.syncSfxGain();
     });
@@ -314,6 +317,7 @@ export class SoundManager {
     this.backgroundSuspended = suspended;
 
     if (suspended) {
+      this.combat?.stopAll();
       this.clearMusicInterval();
       this.syncMusicGain(true);
       this.syncSfxGain(true);
@@ -489,6 +493,7 @@ export class SoundManager {
   }
 
   public pauseMusic(): void {
+    this.combat?.stopAll();
     if (!this.currentTrack || this.musicPaused) return;
     this.musicPaused = true;
     this.clearMusicInterval();
@@ -817,7 +822,7 @@ export class SoundManager {
 
   public playPistol(): void {
     const ctx = this.getThrottledContext('pistol', 45);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('pistol')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'square', 760, 190, 0.065, 0.11, now);
@@ -826,7 +831,7 @@ export class SoundManager {
 
   public playShotgun(): void {
     const ctx = this.getThrottledContext('shotgun', 80);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('shotgun')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'sawtooth', 240, 58, 0.12, 0.15, now);
@@ -835,7 +840,7 @@ export class SoundManager {
 
   public playRocket(): void {
     const ctx = this.getThrottledContext('rocket', 90);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('rocket')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'sawtooth', 160, 390, 0.09, 0.11, now);
@@ -845,11 +850,43 @@ export class SoundManager {
 
   public playLaser(): void {
     const ctx = this.getThrottledContext('laser', 45);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('laser')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'sawtooth', 1520, 340, 0.11, 0.1, now);
     this.playTone(ctx, 'sine', 960, 260, 0.09, 0.07, now);
+  }
+
+  public playEnemyFire(shot: EnemyShot): void {
+    // Independent cooldowns keep simultaneous fire distinct and collapse a
+    // multi-projectile fan into a single report.
+    if (shot === 'burst') return this.playBastion('burst');
+    if (shot === 'turret') return this.playCitadel('burst');
+    const ctx = this.getThrottledContext(shot, 55);
+    if (!ctx || this.combat?.play(shot)) return;
+    const heavy = shot === 'cannon' || shot === 'walker';
+    const energy = shot === 'orb' || shot === 'orbFan' || shot === 'drone';
+    const duration = heavy ? 0.18 : 0.09;
+    this.playTone(ctx, 'triangle', energy ? 1200 : heavy ? 170 : 460,
+      energy ? 320 : 50, duration, 0.1, ctx.currentTime);
+    this.playNoise(ctx, duration, 0.09, heavy ? 680 : 2200, 'bandpass', ctx.currentTime);
+  }
+
+  public playAttack(kind: 'grenade' | 'strike' | 'stomp' | 'dive' | 'drop' | 'fireball' | 'missile'): void {
+    const ctx = this.getThrottledContext(kind, 75);
+    if (!ctx || this.combat?.play(kind)) return;
+    const t = ctx.currentTime;
+    if (kind === 'strike') {
+      this.playTone(ctx, 'triangle', 340, 80, 0.13, 0.11, t);
+      this.playNoise(ctx, 0.08, 0.085, 900, 'bandpass', t);
+    } else if (kind === 'grenade') {
+      this.playNoise(ctx, 0.12, 0.075, 3200, 'highpass', t);
+    } else if (kind === 'dive' || kind === 'drop') {
+      this.playTone(ctx, 'sine', 1120, 190, 0.38, 0.085, t);
+    } else {
+      this.playTone(ctx, 'triangle', 160, 36, 0.2, 0.14, t);
+      this.playNoise(ctx, 0.23, 0.11, kind === 'stomp' ? 460 : 1300, 'bandpass', t);
+    }
   }
 
   public playExplosion(heavy = false): void {
@@ -857,7 +894,7 @@ export class SoundManager {
       heavy ? 'explosion_heavy' : 'explosion',
       heavy ? 75 : 60
     );
-    if (!ctx) return;
+    if (!ctx || this.combat?.play(heavy ? 'explosion' : 'blast')) return;
     const now = ctx.currentTime;
 
     const dur = heavy ? 0.4 : 0.25;
@@ -876,7 +913,7 @@ export class SoundManager {
 
   public playMelee(): void {
     const ctx = this.getThrottledContext('melee', 80);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('melee')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'sawtooth', 520, 140, 0.08, 0.09, now);
@@ -885,7 +922,7 @@ export class SoundManager {
 
   public playShieldBlock(): void {
     const ctx = this.getThrottledContext('shield_block', 55);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('shield')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'square', 1780, 1340, 0.07, 0.085, now);
@@ -956,7 +993,7 @@ export class SoundManager {
 
   public playBossMortar(): void {
     const ctx = this.getThrottledContext('boss_mortar', 90);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('mortar')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'triangle', 190, 80, 0.14, 0.13, now);
@@ -965,16 +1002,17 @@ export class SoundManager {
 
   public playBossLaserCharge(): void {
     const ctx = this.getThrottledContext('boss_laser_charge', 250);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('charge')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'sawtooth', 180, 920, 0.72, 0.09, now);
     this.playTone(ctx, 'sine', 360, 1440, 0.72, 0.06, now);
   }
 
-  public playBossLaserFire(): void {
+  public playBossLaserFire(boss: 'terra' | 'vulcan' | 'leviathan'): void {
     const ctx = this.getThrottledContext('boss_laser_fire', 250);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play(boss === 'leviathan' ? 'abyss' : 'beam',
+      boss === 'terra' ? 0.92 : 1.1)) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'sawtooth', 620, 140, 0.55, 0.13, now);
@@ -1010,7 +1048,7 @@ export class SoundManager {
 
   public playDischarge(): void {
     const ctx = this.getThrottledContext('discharge', 190);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('arc')) return;
     this.playTone(ctx, 'sawtooth', 880, 100, 0.24, 0.09, ctx.currentTime);
     this.playNoise(ctx, 0.32, 0.1, 1950, 'bandpass', ctx.currentTime);
   }
@@ -1018,6 +1056,9 @@ export class SoundManager {
   public playCitadel(kind: 'incoming' | 'bolt' | 'wind' | 'burst'): void {
     const ctx = this.getThrottledContext('citadel-' + kind, kind === 'burst' ? 70 : 220);
     if (!ctx) return;
+    if (kind === 'incoming' && this.combat?.play('drop', 0.82)) return;
+    if (kind === 'bolt' && this.combat?.play('bolt')) return;
+    if (kind === 'burst' && this.combat?.play('turret')) return;
     if (kind === 'wind') this.playNoise(ctx, 0.8, 0.13, 1350, 'bandpass', ctx.currentTime);
     else if (kind === 'incoming') this.playTone(ctx, 'sine', 1280, 240, 1.25, 0.09, ctx.currentTime);
     else if (kind === 'burst') {
@@ -1029,11 +1070,22 @@ export class SoundManager {
     }
   }
 
+  public playTankRam(): void {
+    const ctx = this.getThrottledContext('ram', 420);
+    if (!ctx || this.combat?.play('ram')) return;
+    const t = ctx.currentTime;
+    this.playTone(ctx, 'sawtooth', 49, 154, 0.48, 0.12, t);
+    this.playTone(ctx, 'sawtooth', 78, 186, 0.32, 0.065, t + 0.14);
+    this.playNoise(ctx, 0.32, 0.13, 920, 'bandpass', t + 0.18);
+  }
+
   public playBastion(kind: keyof typeof BASTION_SFX_INTERVAL_MS): void {
     // Keep the two guns independent during a siege. Consecutive shells are
     // 260 ms apart, while the coaxial gun fires every 100 ms.
     const ctx = this.getThrottledContext('bastion-' + kind, BASTION_SFX_INTERVAL_MS[kind]);
     if (!ctx) return;
+    if ((kind === 'cannon' || kind === 'burst') &&
+        this.combat?.play(kind, kind === 'cannon' ? 0.84 : 1)) return;
     const t = ctx.currentTime;
     if (kind === 'tracks') {
       // Each engine pulse carries a pair of tread links. Short tails let
@@ -1041,10 +1093,6 @@ export class SoundManager {
       this.playTone(ctx, 'sawtooth', 58, 39, 0.24, 0.065, t);
       this.playNoise(ctx, 0.12, 0.11, 530, 'lowpass', t);
       this.playNoise(ctx, 0.06, 0.055, 1470, 'bandpass', t + 0.068);
-    } else if (kind === 'ram') {
-      this.playTone(ctx, 'sawtooth', 49, 154, 0.48, 0.12, t);
-      this.playTone(ctx, 'sawtooth', 78, 186, 0.32, 0.065, t + 0.14);
-      this.playNoise(ctx, 0.32, 0.13, 920, 'bandpass', t + 0.18);
     } else if (kind === 'cannon') {
       // Sharp report, pressure wave, then the breech sliding home.
       this.playNoise(ctx, 0.09, 0.21, 2600, 'bandpass', t);
@@ -1074,7 +1122,7 @@ export class SoundManager {
 
   public playSonar(): void {
     const ctx = this.getThrottledContext('sonar', 210);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('sonar')) return;
     this.playTone(ctx, 'sine', 1300, 988, 0.26, 0.15, ctx.currentTime);
     this.playTone(ctx, 'sine', 1000, 988, 0.37, 0.08, ctx.currentTime + 0.13);
   }
@@ -1090,7 +1138,7 @@ export class SoundManager {
 
   public playClawSlam(): void {
     const ctx = this.getThrottledContext('claw_slam', 150);
-    if (!ctx) return;
+    if (!ctx || this.combat?.play('claw')) return;
     const now = ctx.currentTime;
 
     this.playTone(ctx, 'square', 140, 36, 0.28, 0.17, now);
@@ -1195,7 +1243,7 @@ export class SoundManager {
     if (!ctx) return null;
 
     const nowMs = performance.now();
-    const last = this.lastPlayedAt.get(key) ?? 0;
+    const last = this.lastPlayedAt.get(key) ?? -Infinity;
     if (nowMs - last < minIntervalMs) {
       return null;
     }
@@ -1249,6 +1297,8 @@ export class SoundManager {
       this.musicGain = musicGain;
       this.sfxGain = sfxGain;
       this.noiseBuffer = this.createNoiseBuffer(ctx);
+      this.combat = new CombatSamples(ctx, sfxGain);
+      void this.combat.load();
     } catch {
       this.ctx = null;
       this.masterOut = null;

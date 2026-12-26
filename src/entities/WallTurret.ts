@@ -70,8 +70,9 @@ export class WallTurret extends Enemy {
     } else if (volley) {
       this.setChargeTint(0);
       while (volley.fired < 3 && now >= volley.at + volley.fired * 145) {
-        this.callbacks.onFire({ ...tip, angleRad: angle, speed: 245, textureKey: TEXTURE_KEYS.ENEMY_BULLET });
-        soundManager.playCitadel('burst');
+        this.callbacks.onFire({
+          ...tip, sound: 'turret', angleRad: angle, speed: 245, textureKey: TEXTURE_KEYS.ENEMY_BULLET,
+        });
         this.lastRound = now;
         volley.fired++;
       }

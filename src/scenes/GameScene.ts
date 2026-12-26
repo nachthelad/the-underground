@@ -1201,7 +1201,7 @@ export class GameScene extends Phaser.Scene {
         soundManager.playBossLaserCharge();
       },
       onBeamFireStart: () => {
-        soundManager.playBossLaserFire();
+        soundManager.playBossLaserFire('terra');
         this.cameras.main.shake(cfg.BEAM_ACTIVE_MS, 0.009);
       },
       onBeamHitPlayer: (fromX) => {
@@ -1236,8 +1236,9 @@ export class GameScene extends Phaser.Scene {
     const boss = new Leviathan(this, left, {
       ...this.enemyCallbacks,
       onBeamChargeStart: () => soundManager.playBossLaserCharge(),
-      onBeamFireStart: () => {
-        soundManager.playBossLaserFire();
+      onBeamFireStart: (beam, curtain) => {
+        if (beam) soundManager.playBossLaserFire('leviathan');
+        if (curtain) soundManager.playDischarge();
         this.cameras.main.shake(cfg.BEAM_ACTIVE_MS, 0.009);
       },
       onHazardHitPlayer: (x) => this.player.takeHit(this.gameClock.now, x),
@@ -1311,7 +1312,7 @@ export class GameScene extends Phaser.Scene {
         soundManager.playBossLaserCharge();
       },
       onBeamFireStart: () => {
-        soundManager.playBossLaserFire();
+        soundManager.playBossLaserFire('vulcan');
         this.cameras.main.shake(cfg.BEAM_ACTIVE_MS, 0.01);
       },
       onHazardHitPlayer: (fromX) => {
@@ -1516,7 +1517,7 @@ export class GameScene extends Phaser.Scene {
     if (this.isGameOver || this.isStageEnding) return;
     const mortar = this.bossMortars.get(req.x, req.y) as BossMortar | null;
     if (!mortar) return;
-    soundManager.playBossMortar();
+    soundManager.playAttack(req.textureKey === TEXTURE_KEYS.VULCAN_MISSILE ? 'missile' : 'fireball');
     mortar.launch(req.x, req.y, req.vx, req.vy, req.gravityY, {
       textureKey: req.textureKey,
       rotateToVelocity: req.rotateToVelocity,
@@ -2683,6 +2684,7 @@ export class GameScene extends Phaser.Scene {
     const grenade = this.grenades.get(event.x, event.y) as Grenade | null;
     if (!grenade) return;
     grenade.launch(event.x, event.y, event.facing, event.aimingUp);
+    soundManager.playAttack('grenade');
   }
 
   private handleEnemyFire(req: EnemyFireRequest): void {
@@ -2692,6 +2694,7 @@ export class GameScene extends Phaser.Scene {
       req.y
     ) as EnemyProjectile | null;
     if (!proj) return;
+    soundManager.playEnemyFire(req.sound);
     proj.fire(
       req.x,
       req.y,
