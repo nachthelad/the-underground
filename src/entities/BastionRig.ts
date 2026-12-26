@@ -86,7 +86,6 @@ export class BastionRig {
       },
       onComplete: () => casing.destroy(),
     });
-    soundManager.playBastion('burst');
   }
 
   public fireMortar(now: number) {

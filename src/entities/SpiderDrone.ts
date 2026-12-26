@@ -144,6 +144,7 @@ export class SpiderDrone extends Enemy {
 
     if (time >= this.stateEndsAt) {
       this.callbacks.onFire({
+        sound: 'drone',
         x: this.x,
         y: this.usesRealSheet ? this.y : this.y + 4,
         angleRad: this.lockedAimAngle,

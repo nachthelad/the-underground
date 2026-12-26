@@ -14,7 +14,7 @@ import type { Player } from './Player';
 
 export interface LeviathanCallbacks extends EnemyCallbacks {
   onBeamChargeStart: () => void;
-  onBeamFireStart: () => void;
+  onBeamFireStart: (beam: boolean, curtain: boolean) => void;
   onHazardHitPlayer: (fromX: number) => void;
   onCoreCritHit: (x: number, y: number) => void;
   onHpChanged: (hp: number, maxHp: number, enraged: boolean) => void;
@@ -137,9 +137,10 @@ export class Leviathan extends Enemy {
       this.lockTargets(time, player);
     } else if (this.aiState === 'charge' && elapsed >= this.attack.chargeMs) {
       this.enter('fire', time);
-      this.bossCallbacks.onBeamFireStart();
+      this.bossCallbacks.onBeamFireStart(this.attack.beam, this.attack.curtain);
       for (const angleRad of this.fanAngles) {
         this.callbacks.onFire({
+          sound: 'orbFan',
           x: this.x - 56,
           y: this.attack.mouthY,
           angleRad,

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SoundManager } from '../src/systems/SoundManager.ts';
+import { COMBAT_CLIPS, type CombatClip } from '../src/systems/CombatSamples.ts';
 
 interface FakeGainParam {
   value: number;
@@ -129,6 +130,79 @@ function withFakeBrowserEnv(fn: (ctx: FakeAudioContext) => Promise<void> | void)
 }
 
 describe('SoundManager background suspension', () => {
+  it('uses the SFX bus for all combat clips, throttles fans and cancels samples on pause', async t => {
+    await withFakeBrowserEnv(async ctx => {
+      const shots: CombatClip[] = [];
+      let stopped = 0;
+      let time = 0;
+      t.mock.method(performance, 'now', () => time);
+      t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array(10)));
+      Object.assign(ctx, {
+        async decodeAudioData() { return { duration: 13 }; },
+        createBufferSource() {
+          return {
+            playbackRate: { value: 1 },
+            connect(level: { connect: (dest: unknown) => void }) {
+              level.connect = dest => assert.equal(dest, ctx.gains[2]);
+            },
+            start(_now: number, offset: number, duration: number) {
+              const key = (Object.keys(COMBAT_CLIPS) as CombatClip[]).find(
+                id => offset === COMBAT_CLIPS[id].startMs / 1000
+              );
+              assert.ok(key);
+              assert.equal(duration, COMBAT_CLIPS[key].lengthMs / 1000);
+              shots.push(key);
+            },
+            stop() { stopped++; },
+          };
+        },
+      });
+      const sm = new SoundManager();
+      sm.setMuted(false);
+      sm.unlock();
+      await new Promise(resolve => setImmediate(resolve));
+      for (const weapon of ['PISTOL', 'SHOTGUN', 'ROCKET', 'LASER'] as const) sm.playWeaponFire(weapon);
+      for (const id of ['rifle', 'sidearm', 'sniper', 'turret', 'drone', 'walker', 'orb', 'orbFan', 'cannon', 'burst'] as const) {
+        sm.playEnemyFire(id);
+        sm.playEnemyFire(id);
+        assert.equal(shots.at(-1), id);
+      }
+      for (const id of ['grenade', 'strike', 'stomp', 'dive', 'drop', 'fireball', 'missile'] as const) sm.playAttack(id);
+      sm.playCitadel('bolt');
+      sm.playExplosion(false);
+      sm.playExplosion(true);
+      sm.playMelee();
+      sm.playShieldBlock();
+      sm.playBossMortar();
+      sm.playBossLaserCharge();
+      sm.playBossLaserFire('terra');
+      sm.playClawSlam();
+      sm.playDischarge();
+      sm.playSonar();
+      sm.playTankRam();
+      time += 300;
+      sm.playBossLaserFire('leviathan');
+      assert.deepEqual([...shots].sort(), Object.keys(COMBAT_CLIPS).sort());
+
+      sm.pauseMusic();
+      assert.equal(stopped, shots.length);
+      sm.playBastion('cannon');
+      sm.playEnemyFire('burst');
+      time += 100;
+      sm.playEnemyFire('burst');
+      assert.deepEqual(shots.slice(-3), ['cannon', 'burst', 'burst']);
+      sm.setBackgroundSuspended(true);
+      assert.equal(stopped, shots.length);
+      const count = shots.length;
+      sm.playWeaponFire('PISTOL');
+      sm.setBackgroundSuspended(false);
+      sm.setSfxMuted(true);
+      sm.playEnemyFire('rifle');
+      assert.equal(shots.length, count);
+      sm.setSfxMuted(false);
+    });
+  });
+
   it('suspends AudioContext and mutes gains when app goes to background, then resumes cleanly on foreground', async () => {
     await withFakeBrowserEnv(async (ctx) => {
       const sm = new SoundManager();

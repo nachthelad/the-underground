@@ -1442,7 +1442,9 @@ export class ConvoyScene extends Phaser.Scene {
           startY,
           sprite,
         });
-        soundManager.playBossMortar();
+        if (incendiary) soundManager.playAttack('fireball');
+        else if (this.boss) soundManager.playBossMortar();
+        else soundManager.playAttack('drop');
         break;
       }
       case 'impact': {
@@ -1830,7 +1832,7 @@ export class ConvoyScene extends Phaser.Scene {
           hostile: true,
         });
         guard.flashUntil = now + 130;
-        soundManager.playWeaponFire('PISTOL');
+        soundManager.playEnemyFire(guard.kind === 'shield' ? 'sidearm' : 'rifle');
         guard.nextShot = now + (guard.kind === 'shield' ? 2100 : 1900);
       }
 
@@ -2096,6 +2098,7 @@ export class ConvoyScene extends Phaser.Scene {
   private throwBomb(now: number, aimingUp: boolean): void {
     this.lastGrenade = now;
     this.bombs -= 1;
+    soundManager.playAttack('grenade');
     const sprite = this.add
       .sprite(this.playerX + this.facing * 10, this.playerY - 29, TEXTURE_KEYS.GRENADE)
       .setDepth(DEPTHS.PROJECTILES);

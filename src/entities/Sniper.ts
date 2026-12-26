@@ -80,6 +80,7 @@ export class Sniper extends Enemy {
       charge(g, x, y, 3 + heat * 4);
       if (now >= at) {
         this.callbacks.onFire({
+          sound: 'sniper',
           x,
           y,
           angleRad: angle,

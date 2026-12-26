@@ -110,6 +110,7 @@ export class DepthMine extends Enemy {
       return;
     }
     this.callbacks.onFire({
+      sound: 'orb',
       x: this.x, y: this.y,
       angleRad: this.aim,
       speed: 135,
