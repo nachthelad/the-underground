@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ASSET_KEYS } from '../config/assets';
+import { ASSET_KEYS, PARALLAX_CONFIG } from '../config/assets';
 import { SHELL_SITES, STAGE_5 } from '../config/citadel';
 import { DEPTHS, GAME_CONFIG } from '../config/constants';
 import type { Player } from '../entities/Player';
@@ -29,6 +29,8 @@ export function markImpact(
 }
 
 export class CitadelDecor {
+  private readonly flight: Phaser.GameObjects.Image;
+  private readonly pennants: Phaser.GameObjects.Image[];
   private readonly air: Phaser.GameObjects.Graphics;
   private readonly fx: Phaser.GameObjects.Graphics;
   private readonly hint: Phaser.GameObjects.Container;
@@ -49,6 +51,13 @@ export class CitadelDecor {
       .setScrollFactor(0);
     this.fx = scene.add.graphics().setDepth(DEPTHS.PROJECTILES);
     frame.setTint(0xb7b5ae);
+    this.flight = scene.add.image(0, 0, ASSET_KEYS.S5_FLIGHT)
+      .setScrollFactor(0).setDepth(DEPTHS.BG_FAR + 0.5);
+    // Anchor to the crossarms in mid.png. Sample poses from the pausable clock.
+    this.pennants = [[333, 101], [1150, 96], [2045, 82], [2600, 123]].map(([x, y]) =>
+      scene.add.image(x, y, ASSET_KEYS.S5_PENNANT).setOrigin(1, 0)
+        .setScrollFactor(PARALLAX_CONFIG.MID_FACTOR, 0).setDepth(DEPTHS.BG_MID + 0.1),
+    );
     scene.add
       .image(0, 0, ASSET_KEYS.S5_EXIT)
       .setOrigin(0)
@@ -73,6 +82,19 @@ export class CitadelDecor {
       Phaser.Display.Color.GetColor(255, 255 - Math.round(heat * 39), 255 - Math.round(heat * 61)),
     );
     const g = this.air.clear();
+    const travel = (now * 0.036 + scroll * PARALLAX_CONFIG.FAR_FACTOR + 210) % 780;
+    this.flight.setPosition(590 - travel, 71 + 7 * Math.sin(travel / 90));
+    this.pennants.forEach((flag, i) => {
+      if (flag.texture.frameTotal > 1) flag.setFrame((Math.floor(now / 100) + i * 2) % 6);
+    });
+    // Cinders peel off the burning ridge as the player approaches the bunker.
+    for (let i = 0; i < Math.floor(heat * 32); i++) {
+      const age = (now + i * 791) % 3200;
+      const x = 490 - ((i * 119 + age * 0.042 + scroll * 0.68) % 500);
+      const y = 228 - age * (0.015 + (i % 5) * 0.006) + 5 * Math.sin(age / 210 + i);
+      g.fillStyle(i % 3 ? 0xffad51 : 0xffebaa, Math.sin(Math.PI * age / 3200))
+        .fillPoint(Math.round(x), Math.round(y), i % 4 ? 1 : 2);
+    }
     // Distant anti-aircraft fire crosses the valley, below the nearer tree line.
     for (let i = 0; i < 3; i++) {
       const age = (now + 1700 * i) % 5300;

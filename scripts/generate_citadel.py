@@ -3,7 +3,8 @@ from math import sin
 from pathlib import Path
 from random import Random
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw
+from front_units import build_units
 from terra_art import silhouette, cut
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +64,21 @@ def landscape():
     # The full camera travel samples [0,1430] and [0,2856] respectively.
     sky = sprite('valley').resize((1440,270), NEAREST)
     sky = sky.convert('RGB').quantize(192, dither=Image.Dither.NONE).convert('RGBA')
+    # Lift the two aircraft out of the painted valley before scrolling it.
+    flight = canvas(106,18)
+    for x in range(442,548):
+        for y in range(57,75):
+            color = sky.getpixel((x,y))
+            if color[0] < 145:
+                flight.putpixel((x-442,y-57), color)
+    # Replace complete scanlines so the antialiased edge of a wing cannot
+    # leave a second, stationary formation in the clouds.
+    for left, right, top, bottom in [(442,504,58,67),(500,548,68,75)]:
+        for x in range(left,right):
+            for y in range(top,bottom):
+                source = top-1 if (y-top)*2+(x%2) < bottom-top else bottom
+                sky.putpixel((x,y), sky.getpixel((x,source)))
+    save('flight', flight)
     save('far', sky)
     mid = canvas(2880,270)
     d = ImageDraw.Draw(mid)
@@ -181,6 +197,19 @@ def deck():
         for u in (x+4,x+26):
             d.rectangle((u,1,u+3,10),'#403839',INK)
             d.point((u+1,3),'#fed793')
+    # Steel corner braces, notched flanges and paired brass fasteners.
+    for x in (0,32):
+        d.line((x,9,x+31,9),'#201d26')
+        for i in range(4):
+            u = x+9+i*4
+            d.line((u,6,u+2,3),'#36292c',2)
+            d.line((u,5,u+2,2),'#db974c')
+        for u in (x+2,x+25):
+            d.polygon([(u,1),(u+4,1),(u+4,8),(u+2,11),(u,8)],'#52505a',INK)
+            d.line((u+1,2,u+1,7),'#a9a39b')
+            for y in (3,7):
+                d.point((u+2,y),'#ffe498')
+                d.point((u+2,y+1),INK)
     save('platform',wood)
     post = canvas(12,32)
     d = ImageDraw.Draw(post)
@@ -193,6 +222,15 @@ def deck():
     d.line((1,9,10,9),'#9a927a')
     d.rectangle((5,10,7,12),INK)
     d.point((5,10),'#dcc890')
+    d.line((2,0,2,31),'#b38962')
+    d.line((9,0,9,31),'#372931')
+    for y in (8,24):
+        d.rectangle((0,y,11,y+6),'#424150',INK)
+        d.line((1,y+1,10,y+1),'#969097')
+        d.line((1,y+5,10,y+5),'#282536')
+        for x in (2,8):
+            d.rectangle((x,y+2,x+1,y+4),INK)
+            d.point((x,y+2),'#ffd49a')
     save('pole',post)
     shell = canvas(10,19)
     d = ImageDraw.Draw(shell)
@@ -203,8 +241,27 @@ def deck():
 
 
 def equipment():
-    drums, guns, scouts = [], [], []
-    rifle = Image.open(OUT.parent / 'sprites/rifleman.png').convert('RGBA')
+    flags = []
+    for i in range(6):
+        flag = canvas(36,20)
+        d = ImageDraw.Draw(flag)
+        for u in range(33):
+            x = 34-u
+            wave = sin(u*.31-i*1.047)
+            y = 4+round(u*.1*wave)
+            length = 12-max(0,u-24)//2
+            shade = int(1.5+wave*1.49)
+            d.line((x,y,x,y+length),INK)
+            d.line((x,y+1,x,y+length-1),['#731e30','#ac2c29','#d64c30'][shade])
+            d.point((x,y+1),'#ff9361')
+            for v in range(2,length-1):
+                if u-abs(v-6) in (7,8,14,15):
+                    d.point((x,y+v),['#a66b4a','#ebae63','#ffe793'][shade])
+            if u>25:
+                d.line((x,y+4,x,y+5),(0,0,0,0))
+        flags.append(flag)
+    sheet('pennant',flags)
+    drums = []
     for i in range(4):
         frame = canvas(72,52)
         frame.alpha_composite(prop(6,70,45),(1,6))
@@ -212,73 +269,8 @@ def equipment():
         d.line((39,26,43,26),['#e99c38','#f9c54f','#ffe991','#ffb33e'][i],2)
         d.line((41,26,40,22-i),'#fff9bd')
         drums.append(frame)
-    for i in range(6):
-        frame = canvas(64,40)
-        frame.alpha_composite(prop(8,58,36),(2,3))
-        # Leave the pivot fixed to the pedestal. The guns pitch independently.
-        if i == 0:
-            barrels = canvas(37,15)
-            bd = ImageDraw.Draw(barrels)
-            for x,y in [(5,3),(1,9)]:
-                bd.rectangle((x,y-1,35,y+2),'#584735',INK)
-                bd.line((x+1,y,30,y),'#e7bc7a')
-                bd.rectangle((x,y-1,x+3,y+2),INK)
-                bd.line((x,y,x,y+1),'#989384')
-                for v in range(16,30,4):
-                    bd.line((v,y,v,y+1),'#251e20')
-            bd.polygon([(27,1),(36,2),(36,12),(28,14),(24,10),(24,4)],'#6c573a',INK)
-            bd.line([(25,5),(28,2),(34,3)],'#efc068')
-            bd.ellipse((28,5,33,10),'#393130','#a18759')
-            save('barrels',silhouette(barrels))
-        frame.paste((0,0,0,0),(0,0,25,26))
-        d = ImageDraw.Draw(frame)
-        d.rectangle((42,10,45,12),['#332c21','#af8440','#d64320','#ffca40','#ffa230','#754526'][i])
-        d.line((36,20,36+2*(i%2),25),'#c58d40',2)
-        guns.append(frame)
-        frame = canvas(64,64)
-        j = [0,1,6,6,7,6][i]
-        pose = ImageOps.mirror(rifle.crop((64*j,0,64*j+64,64)))
-        mapped = ImageOps.colorize(pose.convert('L'),INK,'#f7dfab',mid='#797644')
-        frame.paste(mapped,(0,0),pose)
-        d = ImageDraw.Draw(frame)
-        y = 22+(i==1)
-        d.polygon([(28,y+1),(40,y-2),(48,43),(43,40),(39,44),(34,32)],'#42442f',INK)
-        d.pieslice((23,y-11,42,y+7),180,360,'#73704b',INK)
-        # Broken camouflage, helmet webbing, exposed cheek and canvas shoulder roll.
-        d.polygon([(33,y-10),(40,y-6),(41,y-2),(36,y-2)],'#45453a')
-        d.line([(25,y-6),(28,y-9),(34,y-10),(38,y-8)],'#e8c37c')
-        for k in range(14):
-            u,v = 26+(5*k)%13, y-4-(3*k)%5
-            d.line((u,v,u+1,v+(k%2)),['#9b925a','#3b3729','#625337'][k%3])
-        d.line((24,y-4,39,y-4),'#373031')
-        d.line((25,y-3,32,y-3),'#b7935d')
-        d.polygon([(26,y-1),(34,y-1),(32,y+5),(28,y+4)],'#ac6b40',INK)
-        d.line((26,y,29,y),'#f8c585')
-        d.line((30,y,33,y-1),'#402b28')
-        d.polygon([(33,y+4),(37,y),(42,y+2),(45,y+11),(40,y+13)],'#60573d',INK)
-        d.line([(35,y+4),(38,y+2),(41,y+3)],'#c49e64')
-        d.line((38,y+7,43,y+6),'#37332c',2)
-        for k in range(17):
-            u,v = 36+(k*3)%7, y+5+(k*7)%12
-            d.line((u,v,u+1,v+1),['#817444','#2a2924','#a38653'][k%3])
-        d.line([(17,y+6),(20,y+10),(28,y+11),(34,y+8)],INK)
-        d.line((22,y-2,41,y-2),INK,2)
-        x = 2+3*(i==4)
-        d.rectangle((x,y+3,32,y+6),'#58392b',INK)
-        d.line((x,y+4,22,y+4),'#b69a6d')
-        d.line((22,y+4,29,y+4),'#797068')
-        d.line((19,y+5,21,y+7),'#c68651',2)
-        d.rectangle((14,y,25,y+3),'#2a2525',INK)
-        d.line((16,y+1,23,y+1),'#9d8c77')
-        d.line((14,y,14,y+2),'#ffae58' if i>=2 else '#897145')
-        if i==3:
-            d.line((11,y+1,17,y+1),'#fff2b5')
-        if i==4:
-            d.ellipse((0,y+2,6,y+8),'#ffc647')
-        scouts.append(frame)
-    sheet('fuel',drums)
-    sheet('sniper',scouts)
-    sheet('turret',guns)
+    sheet('fuel', drums)
+    build_units(OUT.parent / 'sprites', sheet, save)
 
 
 def tank():

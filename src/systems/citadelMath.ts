@@ -20,6 +20,14 @@ export function muzzle(x: number, y: number, angle: number, length: number) {
   return { x: x + Math.cos(angle) * length, y: y + Math.sin(angle) * length };
 }
 
+// The scope pivots at the shoulder, 34 native pixels behind the muzzle.
+export function sniperAim(x: number, y: number, targetX: number, targetY: number) {
+  const facing = targetX < x ? -1 : 1;
+  const shoulder = { x: x - facing * 3, y: y - 38 };
+  const angle = Math.atan2(targetY - shoulder.y, targetX - shoulder.x);
+  return { shoulder, angle, tip: muzzle(shoulder.x, shoulder.y, angle, 34) };
+}
+
 export function shellAt(now: number, index: number) {
   const t = Math.round(now) + index * 730;
   const age = t % BARRAGE.period;

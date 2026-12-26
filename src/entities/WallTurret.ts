@@ -82,7 +82,7 @@ export class WallTurret extends Enemy {
     }
     const kick = Math.max(0, 1 - (now - this.lastRound) / 135);
     const mount = muzzle(this.x, y, angle, -5 * kick);
-    this.barrels.setPosition(mount.x, mount.y).setRotation(angle - Math.PI);
+    this.barrels.setPosition(mount.x, mount.y).setFlipY(this.facing === 1).setRotation(angle - Math.PI);
     if (kick > 0.5) charge(g, tip.x, tip.y, 7 * kick);
     safePlay(this, kick ? A.S5_TURRET_FIRE : this.volley ? A.S5_TURRET_CHARGE : A.S5_TURRET_IDLE);
   }

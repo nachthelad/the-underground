@@ -7,7 +7,7 @@ import { STAGE_1, getStageConfig } from '../src/config/levels.ts';
 import { ASSET_KEYS, ANIM_KEYS, IMAGE_ASSETS, SPRITESHEET_ASSETS } from '../src/config/assets.ts';
 import { formatStageCode, parseStoredRankingEntry } from '../src/systems/ranking.ts';
 import { GameClock } from '../src/systems/GameClock.ts';
-import { CitadelTimeline, BARRAGE, shellAt, gustAt, SIGHT_MS, trackAngle, muzzle, crossesBody } from '../src/systems/citadelMath.ts';
+import { CitadelTimeline, BARRAGE, shellAt, gustAt, SIGHT_MS, trackAngle, muzzle, sniperAim, crossesBody } from '../src/systems/citadelMath.ts';
 import { PLAYER_CONFIG as player } from '../src/config/constants.ts';
 
 it('hands the abyss to the final citadel and retains the fallback stage', () => {
@@ -111,12 +111,23 @@ it('sweeps through the full shell path above and below pass-through platforms', 
   }
 });
 
+it('keeps the scope, muzzle and locked tracer collinear on both sides of a perch', () => {
+  for (const x of [10, 240, 460]) {
+    for (const y of [42, 224]) {
+      const { shoulder, tip, angle } = sniperAim(240, 143, x, y);
+      assert.ok(Math.abs(Math.hypot(tip.x - shoulder.x, tip.y - shoulder.y) - 34) < 1e-8);
+      const hit = muzzle(tip.x, tip.y, angle, Math.hypot(x - tip.x, y - tip.y));
+      assert.ok(Math.hypot(hit.x - x, hit.y - y) < 1e-8);
+    }
+  }
+});
+
 it('checks every citadel PNG, manifest key, animation and frame', () => {
   const assets = [...IMAGE_ASSETS, ...SPRITESHEET_ASSETS].filter((a) =>
     a.path.startsWith('assets/citadel/'),
   );
   const dir = new URL('../public/assets/citadel/', import.meta.url);
-  assert.equal(assets.length, 14);
+  assert.equal(assets.length, 17);
   assert.deepEqual(assets.map((a) => a.path.split('/').pop()).sort(), readdirSync(dir).sort());
   for (const a of assets) {
     const png = readFileSync(new URL('../public/' + a.path, import.meta.url));

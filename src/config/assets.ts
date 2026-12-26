@@ -76,6 +76,9 @@ export const ASSET_KEYS = {
   VULCAN_CLAW_SHEET: 'vulcan_claw_sheet',
 
   // Stage 4 - La Ciudad Sumergida
+  S5_FLIGHT: 'front_flight',
+  S5_PENNANT: 'front_pennant',
+  S5_RIFLE: 'front_rifle',
   S5_BARRELS: 'front_barrels',
   S5_CANNON: 'front_cannon',
   S5_EXIT: 'front_exit',
@@ -273,6 +276,7 @@ export const ANIM_KEYS = {
   DEPTH_MINE_HOVER: 'depth_mine_hover',
   DEPTH_MINE_CHARGE: 'depth_mine_charge',
   DEPTH_MINE_SHOOT: 'depth_mine_shoot',
+  S5_FLUTTER: 'front_flutter',
   S5_FUEL_IDLE: 's5_fuel_idle',
   S5_SNIPER_IDLE: 's5_sniper_idle',
   S5_SNIPER_CHARGE: 's5_sniper_charge',
@@ -402,6 +406,8 @@ export const IMAGE_ASSETS: ReadonlyArray<ImageAssetDef> = [
   { key: ASSET_KEYS.MINE_MIST, path: 'assets/mine/mist.png', width: 30, height: 20, category: 'tile' },
   { key: ASSET_KEYS.MINE_DROP, path: 'assets/mine/drop.png', width: 6, height: 8, category: 'tile' },
   { key: ASSET_KEYS.MINE_WRECK, path: 'assets/mine/wreck.png', width: 136, height: 116, category: 'boss' },
+  { key: ASSET_KEYS.S5_FLIGHT, path: 'assets/citadel/flight.png', width: 106, height: 18, category: 'tile' },
+  { key: ASSET_KEYS.S5_RIFLE, path: 'assets/citadel/rifle.png', width: 43, height: 18, category: 'tile' },
   { key: ASSET_KEYS.S5_BARRELS, path: 'assets/citadel/barrels.png', width: 37, height: 15, category: 'tile' },
   { key: ASSET_KEYS.S5_CANNON, path: 'assets/citadel/cannon.png', width: 37, height: 21, category: 'tile' },
   { key: ASSET_KEYS.S5_EXIT, path: 'assets/citadel/exit.png', width: 480, height: 270, category: 'background' },
@@ -1025,12 +1031,19 @@ export const SPRITESHEET_ASSETS: ReadonlyArray<SpritesheetAssetDef> = [
     ],
   },
   {
+    key: ASSET_KEYS.S5_PENNANT, path: 'assets/citadel/pennant.png',
+    frameWidth: 36, frameHeight: 20, expectedFrames: 6, category: 'sprite',
+    animations: [
+      { key: ANIM_KEYS.S5_FLUTTER, start: 0, end: 5, frameRate: 10, repeat: -1 },
+    ],
+  },
+  {
     key: ASSET_KEYS.S5_SNIPER, path: 'assets/citadel/sniper.png',
     frameWidth: 64, frameHeight: 64, expectedFrames: 6, category: 'sprite',
     animations: [
       { key: ANIM_KEYS.S5_SNIPER_IDLE, start: 0, end: 1, frameRate: 7, repeat: -1 },
       { key: ANIM_KEYS.S5_SNIPER_CHARGE, start: 2, end: 3, frameRate: 12, repeat: -1 },
-      { key: ANIM_KEYS.S5_SNIPER_FIRE, start: 4, end: 5, frameRate: 12, repeat: -1 },
+      { key: ANIM_KEYS.S5_SNIPER_FIRE, start: 4, end: 5, frameRate: 10, repeat: 0 },
     ],
   },
   {

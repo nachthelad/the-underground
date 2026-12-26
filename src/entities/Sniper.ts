@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { ANIM_KEYS, ASSET_KEYS } from '../config/assets';
 import { DEPTHS, ENEMY_CONFIG, TEXTURE_KEYS } from '../config/constants';
-import { SIGHT_MS } from '../systems/citadelMath';
+import { muzzle, sniperAim, SIGHT_MS } from '../systems/citadelMath';
 import { charge } from '../systems/CitadelDecor';
 import { soundManager } from '../systems/SoundManager';
 import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
@@ -15,7 +15,9 @@ export class Sniper extends Enemy {
   protected readonly sight: Phaser.GameObjects.Graphics;
   private ready = 0;
   private recoilUntil = 0;
-  private shot?: { x: number; y: number; angle: number; at: number };
+  private readonly rifle: Phaser.GameObjects.Image;
+  private aim: ReturnType<typeof sniperAim>;
+  private fireAt?: number;
 
   constructor(
     scene: Phaser.Scene,
@@ -38,7 +40,13 @@ export class Sniper extends Enemy {
     (this.body as Phaser.Physics.Arcade.Body).setAllowGravity(false).setImmovable(true);
     applyAnchoredHitbox(this, 22, 50);
     this.sight = scene.add.graphics().setDepth(DEPTHS.PROJECTILES);
-    this.once('destroy', () => this.sight.destroy());
+    this.aim = sniperAim(x, y, x - 120, y - 10);
+    this.rifle = scene.add.image(x + 3, y - 38, ASSET_KEYS.S5_RIFLE)
+      .setDepth(DEPTHS.ENEMIES + 0.1).setOrigin(35 / 43, 7.5 / 18);
+    this.once('destroy', () => {
+      this.sight.destroy();
+      this.rifle.destroy();
+    });
     safePlay(this, poses[0]);
   }
 
@@ -49,17 +57,18 @@ export class Sniper extends Enemy {
   protected override updateAI(now: number, _delta: number, player: Player) {
     const g = this.sight.clear();
     const duration = SIGHT_MS.SNIPER;
-    if (!this.shot && now >= this.ready && !player.getIsDead()) {
+    if (this.fireAt === undefined && now >= this.recoilUntil && !player.getIsDead()) {
       this.facing = player.x < this.x ? -1 : 1;
       this.setFlipX(this.facing === 1);
-      const x = this.x + this.facing * 30;
-      const y = this.y - 37;
-      const angle = Math.atan2(player.y - 14 - y, player.x - x);
-      this.shot = { x, y, angle, at: now + duration };
-      soundManager.playCitadel('bolt');
+      this.aim = sniperAim(this.x, this.y, player.x, player.y - 14);
+      if (now >= this.ready) {
+        this.fireAt = now + duration;
+        soundManager.playCitadel('bolt');
+      }
     }
-    if (this.shot) {
-      const { x, y, angle, at } = this.shot;
+    const { shoulder, tip: { x, y }, angle } = this.aim;
+    if (this.fireAt !== undefined) {
+      const at = this.fireAt;
       const heat = 1 - (at - now) / duration;
       this.setChargeTint(heat * 0.55);
       g.lineStyle(1, Math.floor(now / 65) % 2 ? 0xfef08a : 0xef4444, 0.86).lineBetween(
@@ -78,11 +87,16 @@ export class Sniper extends Enemy {
           textureKey: TEXTURE_KEYS.ENEMY_HEAVY_BULLET,
         });
         this.setChargeTint(0);
-        this.shot = undefined;
+        this.fireAt = undefined;
         this.ready = now + 1450;
         this.recoilUntil = now + 195;
       }
     }
-    safePlay(this, poses[this.shot ? 1 : now < this.recoilUntil ? 2 : 0]);
+    const kick = Math.max(0, (this.recoilUntil - now) / 195);
+    const mount = muzzle(shoulder.x, shoulder.y, angle, -4 * kick);
+    this.rifle.setPosition(mount.x, mount.y).setFlipY(this.facing === 1)
+      .setRotation(angle - Math.PI - this.facing * kick * 0.12);
+    if (kick > 0.72) charge(g, x, y, 8 * kick);
+    safePlay(this, poses[this.fireAt !== undefined ? 1 : kick ? 2 : 0]);
   }
 }
