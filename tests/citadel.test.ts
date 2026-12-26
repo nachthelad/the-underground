@@ -127,14 +127,15 @@ it('checks every citadel PNG, manifest key, animation and frame', () => {
     a.path.startsWith('assets/citadel/'),
   );
   const dir = new URL('../public/assets/citadel/', import.meta.url);
-  assert.equal(assets.length, 17);
+  assert.equal(assets.length, 22);
   assert.deepEqual(assets.map((a) => a.path.split('/').pop()).sort(), readdirSync(dir).sort());
   for (const a of assets) {
     const png = readFileSync(new URL('../public/' + a.path, import.meta.url));
     assert.ok(Object.values(ASSET_KEYS).includes(a.key));
     const size = [png.readUInt32BE(16), png.readUInt32BE(20)];
     if ('frameWidth' in a) {
-      assert.deepEqual(size, [a.expectedFrames * a.frameWidth, a.frameHeight]);
+      const rows = a.key === ASSET_KEYS.S5_BASTION ? 3 : 1;
+      assert.deepEqual(size, [a.expectedFrames / rows * a.frameWidth, rows * a.frameHeight]);
       const frames = [];
       for (const anim of a.animations) {
         assert.ok(Object.values(ANIM_KEYS).some((k) => k === anim.key));

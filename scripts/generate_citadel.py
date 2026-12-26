@@ -4,6 +4,7 @@ from pathlib import Path
 from random import Random
 
 from PIL import Image, ImageDraw
+from bastion_art import build_bastion
 from front_units import build_units
 from terra_art import silhouette, cut
 
@@ -273,69 +274,8 @@ def equipment():
     build_units(OUT.parent / 'sprites', sheet, save)
 
 
-def tank():
-    raw = sprite('tank')
-    # Work in the painting's coordinate system. Recess the barrel before sampling.
-    gun = cut(raw,[(0,330),(340,330),(338,507),(0,519)])
-    # The trunnion stays buried in the mantlet through elevation and recoil.
-    tube = gun.crop((0,320,349,520)).resize((37,21),NEAREST)
-    save('cannon',silhouette(tube))
-    cloth = cut(raw,[(1036,42),(1240,60),(1240,212),(1040,180)])
-    base = raw.copy()
-    base.paste((0,0,0,0),mask=gun.getchannel('A'))
-    base.paste((0,0,0,0),mask=cloth.getchannel('A'))
-    plate_box = (144,618,420,804)
-    plate = raw.crop(plate_box).resize((29,19),NEAREST)
-    save('plate',plate)
-    frames = []
-    for i in range(18):
-        phase, pose = divmod(i,6)
-        bob = pose % 2
-        image = base.copy()
-        mount = ImageDraw.Draw(image)
-        mount.ellipse((297,346,417,497),'#39251d',INK,10)
-        mount.arc((303,353,411,490),130,302,'#ba8151',11)
-        for x in range(1036,1236,4):
-            image.alpha_composite(cloth.crop((x,0,x+4,223)),(x,int((x-1036)*0.08*sin(x/33+i*2.5))))
-        d = ImageDraw.Draw(image)
-        if phase:
-            # Shattered glacis and exposed transmission.
-            d.polygon([(145,624),(345,612),(314,672),(271,693),(261,792),(141,790)],INK)
-            for u in range(161,281,22):
-                d.line((u,644,u-8,772),'#996044',11)
-                d.line((u+4,644,u-4,772),'#c79352',4)
-            d.line((156,620,340,616,312,671,277,682,261,774),'#f9b464',9)
-        if phase==2:
-            d.polygon([(1040,552),(1170,605),(1260,573),(1235,675),(1285,723),
-                       (1160,706),(1070,751),(1106,665)],INK)
-            for x in range(1100,1220,24):
-                d.line((x,620,x+8,692),'#b54922',13)
-                d.line((x,640,x+8,684),'#ffbe45' if bob else '#f9722b',7)
-            d.line((1040,552,1170,605,1260,573,1235,675,1285,723),'#ecad62',9)
-        if pose>=4:
-            d.rounded_rectangle((754,371,890,509),20,INK,'#ffa948',10)
-            for y in range(386,500,23):
-                d.line((772,y,870,y),'#ff6c27' if bob else '#ffc14d',12)
-            d.polygon([(887,385),(955,354),(953,482),(887,505)],'#63412b',INK)
-            d.line((890,386,952,359),'#f1d394',9)
-        frame = image.crop((0,-50,1572,951)).resize((164,104),NEAREST)
-        d = ImageDraw.Draw(frame)
-        # Coaxial gun fixed at 32 pixels above the deck.
-        d.rectangle((3,69,29,74),'#423a32',INK)
-        d.line((4,70,27,70),'#d4bd86')
-        d.rectangle((2,70,6,74),INK)
-        d.line((3,71,3,73),'#ff982e' if pose in (2,3) else '#857353')
-        for u in range(49+3*bob,143,6):
-            d.line((u,101,u+2,101),'#a98963')
-        for x in range(49,142,16):
-            for k in (-1,1):
-                d.line((x,94,x+3*k,94+k*(2 if bob else -2)),'#826049')
-        frames.append(frame)
-    sheet('bastion',frames)
-
-
 if __name__ == '__main__':
     landscape()
     deck()
     equipment()
-    tank()
+    build_bastion(sprite('tank'), save, sheet)

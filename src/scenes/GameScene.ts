@@ -54,6 +54,7 @@ import { AllyNpc } from '../entities/AllyNpc';
 import { DepthMine } from '../entities/DepthMine';
 import { CITADEL_SIGNS, FUEL_SITES } from '../config/citadel';
 import { CitadelDecor } from '../systems/CitadelDecor';
+import { BastionEntrance, wreckBastion } from '../systems/BastionEffects';
 import { FuelDepot } from '../systems/CitadelEquipment';
 import { CitadelTimeline } from '../systems/citadelMath';
 import { Sniper } from '../entities/Sniper';
@@ -167,6 +168,7 @@ export class GameScene extends Phaser.Scene {
   private foundry: FoundryDecor | null = null;
   private foundryEquipment: FoundryEquipment | null = null;
   private citadel: CitadelDecor | null = null;
+  private bastionEntrance?: BastionEntrance;
   private timeline?: CitadelTimeline;
   private generatorsDestroyed = 0;
 
@@ -277,6 +279,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.timeScale = 1;
     this.physics.world.resume();
     this.boss = null;
+    this.bastionEntrance = undefined;
     this.bossSupplyEvent = null;
     this.bossSpawnTimer = null;
     this.stageTransitionTimer = null;
@@ -464,6 +467,8 @@ export class GameScene extends Phaser.Scene {
         enemy.destroy();
       }
     }
+
+    if (this.bastionEntrance?.update(now, this.boss)) this.bastionEntrance = undefined;
 
     const allyList = this.allies.getChildren() as AllyNpc[];
     for (const ally of [...allyList]) {
@@ -1141,6 +1146,11 @@ export class GameScene extends Phaser.Scene {
 
     this.bossSpawnTimer?.remove(false);
     const delay = this.mine ? ENEMY_CONFIG.TERRA_DREADNOUGHT.ENTRY_DELAY_MS : this.tide ? 1900 : 1200;
+    if (this.citadel) {
+      this.bastionEntrance = new BastionEntrance(
+        this, this.stageConfig.boss.arenaLeftX, this.gameClock.now + delay,
+      );
+    }
     const spawn = () => {
       if (this.isGameOver || this.isStageEnding || this.boss) return;
       this.spawnStageBoss();
@@ -2772,9 +2782,7 @@ export class GameScene extends Phaser.Scene {
     this.emitHudState();
 
     if (defeatedBoss instanceof BastionTank) {
-      const wreck = this.add.image(bx, defeatedBoss.y, defeatedBoss.texture.key, defeatedBoss.frame.name)
-        .setOrigin(0.5, 1).setDepth(DEPTHS.ENEMIES);
-      this.tweens.add({ targets: wreck, angle: 12, y: wreck.y + 82, alpha: 0, duration: 1420 });
+      wreckBastion(this, defeatedBoss, this.sparkEmitter, this.smokeEmitter);
     }
     if (defeatedBoss instanceof TerraDreadnought) {
       const hull = this.add.image(bx, GAME_CONFIG.GROUND_Y, ASSET_KEYS.MINE_WRECK)

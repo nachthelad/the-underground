@@ -4,6 +4,9 @@ import { STAGE_5 } from '../src/config/citadel.ts';
 import { PLAYER_CONFIG as player } from '../src/config/constants.ts';
 import {
   hullPosition,
+  cannonMount,
+  cannonPose,
+  trackFrame,
   FALL_MS,
   STAGGER_MS,
   phaseFor,
@@ -113,5 +116,50 @@ it('keeps the ram clear of both scaffolds and leaves time to retreat', () => {
     const ram = plan(135, 2, left + 290);
     assert.equal(ram.kind, 'ram');
     assert.ok(((ram.warning - 350) * player.MOVE_SPEED) / 1000 > HOME - STOP + 22);
+  }
+});
+
+it('registers the bore and recoil at both elevations and restores it before each shell', () => {
+  for (const frame of [0, 12]) {
+    const angle = frame * 0.06;
+    const rested = cannonMount(100, 100, angle, 0);
+    assert.equal(rested.frame, frame);
+    assert.deepEqual(rested.pivot, { x: 57, y: 45 });
+    const kicked = cannonMount(100, 100, angle, 9);
+    for (const mount of [rested, kicked]) {
+      assert.ok(Math.abs(mount.tip.x + 48 * Math.cos(angle) - mount.pivot.x) < 1e-6);
+      assert.ok(Math.abs(mount.tip.y + 48 * Math.sin(angle) - mount.pivot.y) < 1e-6);
+    }
+    assert.ok(Math.abs(Math.hypot(kicked.tip.x - rested.tip.x, kicked.tip.y - rested.tip.y) - 9) < 1e-6);
+  }
+  const siege = plan(55, 0, left + 55);
+  for (let i = 0; i < siege.targets.length; i++) {
+    const time = i * STAGGER_MS;
+    assert.equal(cannonPose(siege, time).kick, 0);
+    assert.equal(cannonPose(siege, time).angle, 0.72);
+    assert.equal(cannonPose(siege, time + 42).kick, 9);
+    assert.equal(cannonPose(siege, time + 230).kick, 0);
+  }
+});
+
+it('samples the gun and track motion at 30/60/120 Hz without drifting through a ram', () => {
+  const edge = Math.max(...STAGE_5.platforms.map((p) => p.x + p.width)) - left;
+  for (const attack of [plan(55, 0, left + 55), plan(135, 2, left + 80)]) {
+    const poses = (fps: number) => {
+      const results = [];
+      for (let i = 0; i <= fps * 2; i++) {
+        const elapsed = i * 1000 / fps;
+        const x = hullPosition(attack, elapsed);
+        const { angle, kick } = cannonPose(attack, elapsed);
+        const mount = cannonMount(x, 238, angle, kick);
+        assert.ok(mount.frame >= 0 && mount.frame <= 12);
+        assert.ok(mount.tip.x - 5 > edge);
+        assert.equal(trackFrame(x), trackFrame(x + 6));
+        if (i % (fps / 30) === 0) results.push([mount, trackFrame(x)]);
+      }
+      return results;
+    };
+    assert.deepEqual(poses(60), poses(30));
+    assert.deepEqual(poses(120), poses(30));
   }
 });

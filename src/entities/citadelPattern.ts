@@ -1,4 +1,5 @@
 export type Phase = 1 | 2 | 3;
+export const ARRIVAL_MS = 1500;
 export const HOME = 386;
 export const STOP = 286;
 export const HALF_WIDTH = 82;
@@ -81,4 +82,33 @@ export function ramOffset(ms: number) {
 
 export function shieldBlocks(phase: Phase, open: boolean, dx: number, dy: number, vx = 0, vy = 0) {
   return phase === 1 && !open && dx <= 0 && dy >= -70 && vx >= 0 && vy <= 0;
+}
+
+/** The pre-rendered gun pivots around (60, 50) with a 48 px bore offset. */
+export function cannonMount(x: number, y: number, elevation: number, recoil: number) {
+  const frame = Math.round(Math.max(0, Math.min(12, elevation / 0.06)));
+  const angle = frame * 0.06;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const pivot = { x: x - 43 + recoil * cos, y: y - 55 + recoil * sin };
+  const tip = { x: pivot.x - 48 * cos, y: pivot.y - 48 * sin };
+  return { frame, pivot, tip, angle };
+}
+
+export function cannonPose(attack: Attack, elapsed: number) {
+  const lift = Math.max(0, Math.min(1, 1 + elapsed / attack.warning,
+    1 - (elapsed - attack.active + 180) / 550));
+  if (!attack.mortar) {
+    // Lift clear of the scaffolding even at full extension of the ram.
+    return { angle: attack.kind === 'ram' ? 0.12 + lift * 0.48 : 0.12, kick: 0 };
+  }
+  const last = Math.min(attack.targets.length - 1, Math.floor(elapsed / STAGGER_MS));
+  const age = elapsed - last * STAGGER_MS;
+  // Slide in fast, then ease the sleeve out before the next round.
+  const kick = elapsed < 0 ? 0 : Math.min(age / 42, Math.max(0, (230 - age) / 188) ** 2);
+  return { angle: 0.12 + lift * 0.6, kick: kick * 9 };
+}
+
+export function trackFrame(x: number) {
+  return ((Math.round(x) % 6) + 6) % 6;
 }

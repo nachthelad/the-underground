@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
-import { ANIM_KEYS as A, ASSET_KEYS } from '../config/assets';
+import { ASSET_KEYS, isRealAssetLoaded } from '../config/assets';
 import { STAGE_5 } from '../config/citadel';
 import { DEPTHS, ENEMY_CONFIG, GAME_CONFIG, TEXTURE_KEYS } from '../config/constants';
-import { crossesBody, muzzle } from '../systems/citadelMath';
+import { crossesBody } from '../systems/citadelMath';
 import { charge, markImpact } from '../systems/CitadelDecor';
 import { soundManager } from '../systems/SoundManager';
-import { applyAnchoredHitbox, safePlay } from '../utils/spriteHelpers';
+import { applyAnchoredHitbox } from '../utils/spriteHelpers';
 import { Enemy, type DamageSource, type EnemyCallbacks, type HitResult } from './Enemy';
 import {
+  ARRIVAL_MS,
+  cannonPose,
   GUN_HEIGHT,
   HULL_HALF_WIDTH,
   roundsDue,
@@ -23,13 +25,9 @@ import {
   shieldBlocks,
   type Attack,
 } from './citadelPattern';
+import { BastionRig } from './BastionRig';
 import type { Player } from './Player';
 
-const poses = {
-  1: [A.S5_BASTION_1_IDLE, A.S5_BASTION_1_CHARGE, A.S5_BASTION_1_OPEN],
-  2: [A.S5_BASTION_2_IDLE, A.S5_BASTION_2_CHARGE, A.S5_BASTION_2_OPEN],
-  3: [A.S5_BASTION_3_IDLE, A.S5_BASTION_3_CHARGE, A.S5_BASTION_3_OPEN],
-};
 const floor = GAME_CONFIG.GROUND_Y;
 const left = STAGE_5.boss.arenaLeftX;
 const cfg = ENEMY_CONFIG.BASTION;
@@ -52,7 +50,7 @@ export class BastionTank extends Enemy {
   private rounds = 0;
   private nextSmoke = 0;
   private readonly shells: Phaser.GameObjects.Image[];
-  private readonly cannon: Phaser.GameObjects.Image;
+  private readonly rig: BastionRig;
   private open = false;
   private entered = false;
   private now = 0;
@@ -70,15 +68,17 @@ export class BastionTank extends Enemy {
     this.shells = Array.from({ length: 3 }, () =>
       scene.add.image(0, 0, ASSET_KEYS.S5_SHELL).setDepth(DEPTHS.PROJECTILES).setVisible(false),
     );
-    this.cannon = scene.add.image(this.x - 47, floor - 55, ASSET_KEYS.S5_CANNON)
-      .setOrigin(35 / 37, 0.5).setDepth(DEPTHS.ENEMIES + 0.1);
+    this.rig = new BastionRig(this);
     this.once('destroy', () => {
       for (const shell of this.shells) shell.destroy();
-      this.cannon.destroy();
     });
     this.fx = scene.add.graphics().setDepth(DEPTHS.PROJECTILES);
     this.once('destroy', () => this.fx.destroy());
-    safePlay(this, poses[1][0]);
+    this.rig.update(0, 1, 0.12, 0, false, false);
+  }
+
+  public detachCannon() {
+    return this.rig.detachCannon();
   }
 
   public clearTelegraphFx() {
@@ -118,43 +118,38 @@ export class BastionTank extends Enemy {
     this.hooks.hpChanged(this.hp, this.maxHp, next === 3);
     if (phase !== next) {
       this.index = 0;
-      if (phase === 1) {
-        const shield = this.scene.add
-          .image(this.x - 52, this.y - 25, ASSET_KEYS.S5_PLATE)
-          .setDepth(DEPTHS.FX);
-        this.scene.tweens.add({
-          targets: shield,
-          x: shield.x - 90,
-          y: floor + 50,
-          angle: -143,
-          duration: 590,
-          onComplete: () => shield.destroy(),
-        });
-      }
+      soundManager.playBastion('breach');
+      if (phase === 1) this.rig.breakArmor(true);
+      if (next === 3) this.rig.breakArmor(false);
       this.hooks.blast(this.x + (phase === 1 ? -52 : 40), this.y - (phase === 1 ? 25 : 31));
       this.scene.cameras.main.shake(220, 0.012);
     }
     return result;
   }
 
-  protected override updateAI(now: number, _delta: number, player: Player) {
+  protected override updateAI(now: number, delta: number, player: Player) {
     this.now = now;
     const g = this.fx.clear();
+    const phase = phaseFor(this.hp, this.maxHp);
+    const tick = Math.floor(now / 100) % 4;
     if (now >= this.nextSmoke) {
-      this.hooks.onSmoke?.(this.x + 59, this.y - 71);
-      if (this.isEnraged()) this.hooks.onSmoke?.(this.x + 38, this.y - 34);
-      this.nextSmoke = now + (this.isEnraged() ? 85 : 215);
+      this.hooks.onSmoke?.(this.x + (phase === 3 ? 48 : 59), this.y - (phase === 3 ? 88 : 71));
+      if (phase >= 2) this.hooks.onSmoke?.(this.x - 55, this.y - 38);
+      this.nextSmoke = now + (phase === 3 ? 85 : 215);
     }
     if (!this.entered) {
-      const t = Math.min(1, (now - this.started) / 1500);
+      const t = Math.min(1, (now - this.started) / ARRIVAL_MS);
       this.x = left + HOME + 184 * (1 - t) ** 2;
-      this.y = floor - Math.round(Math.abs(Math.sin(t * 4 * Math.PI)) * 4);
-      this.cannon.setPosition(this.x - 47, this.y - 55).setRotation(0.04 * Math.sin(t * 18));
-      if (t < 1) return;
+      this.y = floor - Math.round(Math.abs(Math.sin(t * 4 * Math.PI)) * 2);
+      if (t < 1) {
+        if (isRealAssetLoaded(ASSET_KEYS.S5_BASTION)) this.setFrame(tick);
+        const mount = this.rig.update(now, 1, 0.12 + (1 - t) * 0.36, 0, false, true);
+        this.rig.drawEffects(g, now, mount, true, 1);
+        return;
+      }
       this.entered = true;
       this.scene.cameras.main.shake(180, 0.009);
     }
-    const phase = phaseFor(this.hp, this.maxHp);
     if (!this.attack) {
       this.attack = planAttack(phase, this.index++, player.x, left);
       this.started = now;
@@ -167,16 +162,32 @@ export class BastionTank extends Enemy {
     const a = this.attack;
     const elapsed = now - this.started - a.warning;
     const travel = hullPosition(a, elapsed);
-    const moving = Math.abs(left + travel - this.x) > 0.1;
+    const moving = Math.abs(hullPosition(a, elapsed - 16) - travel) > 0.1;
     this.x = left + travel;
-    this.y = floor - (moving ? Math.round(1 + Math.sin(now / 48)) : 0);
-    const tip = this.pitchCannon(a, elapsed, now);
+    const { angle, kick } = cannonPose(a, elapsed);
+    this.y = floor - (moving ? Math.round(0.6 + 0.6 * Math.sin(travel / 4)) : 0) + Math.round(kick * 0.25);
+    if (!this.open && elapsed >= a.active) {
+      soundManager.playBastion('vent');
+      for (const dx of [-11, 19]) this.hooks.onSmoke?.(this.x + dx, this.y - 60);
+    }
     this.open = elapsed >= a.active;
     this.dealsContactDamage = a.kind === 'ram' && elapsed >= 0 && elapsed < 530;
-    safePlay(this, poses[phase][this.open ? 2 : elapsed < 0 ? 1 : 0]);
-    this.setChargeTint(elapsed < 0 ? 0.35 * (1 + elapsed / a.warning) : 0);
+    // Keep the flag, fan and flame cycle continuous through armor changes.
+    const pose = this.open ? 2 : elapsed < 0 ? 1 : 0;
+    if (isRealAssetLoaded(ASSET_KEYS.S5_BASTION)) {
+      this.setFrame((phase - 1) * 12 + pose * 4 + tick);
+    }
+    this.setChargeTint(elapsed < 0 ? 0.22 * (1 + elapsed / a.warning) : 0);
+    const mount = this.rig.update(now, phase, angle, kick, this.open, moving);
+    const { tip } = mount;
     if (this.open && this.impacted === a.targets.length) {
-      g.lineStyle(1, 0xffed93).strokeCircle(this.x + 4, floor - 53, 12 + Math.sin(now / 90) * 2);
+      this.rig.drawEffects(g, now, mount, moving, phase);
+      const radius = 16 + Math.sin(now / 90) * 2;
+      for (let i = 0; i < 4; i++) {
+        const start = now / 340 + i * Math.PI / 2;
+        g.lineStyle(2, 0xffed93).beginPath()
+          .arc(this.x + 4, this.y - 53, radius, start, start + 0.77).strokePath();
+      }
       if (elapsed >= a.active + a.recovery) this.attack = undefined;
       return;
     }
@@ -186,6 +197,7 @@ export class BastionTank extends Enemy {
     const flash = Math.floor(now / 65) % 2 ? 0xfef08a : 0xef4444;
     const body = player.body as Phaser.Physics.Arcade.Body;
     if (elapsed < 0) {
+      this.rig.drawEffects(g, now, mount, moving, phase);
       if (a.mortar) charge(g, tip.x, tip.y, 4 + 4 * (1 + elapsed / a.warning));
       if (a.burst || a.kind === 'fan') charge(g, x, y, 3 + 3 * (1 + elapsed / a.warning));
       if (a.burst || a.kind === 'ram') {
@@ -217,8 +229,10 @@ export class BastionTank extends Enemy {
     }
     if (!this.fired) {
       this.fired = true;
+      if (a.kind === 'ram') soundManager.playBastion('ram');
       if (a.kind === 'summon') this.hooks.summon();
       if (a.kind === 'fan') {
+        this.rig.fireBurst(now);
         for (const angle of FAN)
           this.hooks.onFire({
             x,
@@ -228,9 +242,8 @@ export class BastionTank extends Enemy {
             textureKey: TEXTURE_KEYS.ENEMY_HEAVY_BULLET,
           });
       }
-      if (a.kind === 'fan') soundManager.playCitadel('burst');
     }
-    if (a.kind === 'ram') {
+    if (a.kind === 'ram' && moving && Math.floor(now / 60) !== Math.floor((now - delta) / 60)) {
       this.hooks.onSmoke?.(this.x + 48, floor - 5);
     }
     if (a.burst) {
@@ -243,7 +256,7 @@ export class BastionTank extends Enemy {
           speed: 365,
           textureKey: TEXTURE_KEYS.ENEMY_HEAVY_BULLET,
         });
-        soundManager.playCitadel('burst');
+        this.rig.fireBurst(now);
         charge(g, x, y, 6);
       }
     }
@@ -254,7 +267,7 @@ export class BastionTank extends Enemy {
       if (age < 0) continue;
       const shell = this.shells[i];
       if (!shell.visible) {
-        soundManager.playBossMortar();
+        this.rig.fireMortar(now);
         this.hooks.onSmoke?.(tip.x, tip.y);
         this.scene.cameras.main.shake(90, 0.003);
       }
@@ -269,16 +282,6 @@ export class BastionTank extends Enemy {
       if (hit || (age >= FALL_MS && Math.hypot(body.center.x - tx, body.center.y - floor) <= BLAST))
         player.takeHit(now, tx);
     }
-  }
-
-  private pitchCannon(attack: Attack, elapsed: number, now: number) {
-    const lift = Math.max(0, Math.min(1, 1 + elapsed / attack.warning,
-      1 - (elapsed - attack.active + 180) / 550));
-    const angle = attack.mortar ? lift * 0.64 : 0.055 * Math.sin(now / 250);
-    const age = elapsed - Math.min(attack.targets.length - 1, Math.floor(elapsed / STAGGER_MS)) * STAGGER_MS;
-    const kick = attack.mortar && elapsed >= 0 ? 8 * Math.max(0, 1 - age / 220) ** 2 : 0;
-    const mount = muzzle(this.x - 47, this.y - 55, angle, kick);
-    this.cannon.setPosition(mount.x, mount.y).setRotation(angle);
-    return muzzle(mount.x, mount.y, angle, -29);
+    this.rig.drawEffects(g, now, mount, moving, phase);
   }
 }
